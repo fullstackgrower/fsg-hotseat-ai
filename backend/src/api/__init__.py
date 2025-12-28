@@ -1,0 +1,22 @@
+"""API routes and middleware for Hotseat AI."""
+
+from fastapi import APIRouter
+
+from .routes import profiles, personas, sessions, jobs, reports, media, system, ws_session
+
+# Main API router
+router = APIRouter()
+
+# Include route modules
+router.include_router(profiles.router, prefix="/profiles", tags=["Profiles"])
+router.include_router(personas.router, tags=["Personas"])
+router.include_router(sessions.router, tags=["Sessions"])
+router.include_router(jobs.router, tags=["Job Descriptions"])
+router.include_router(reports.router, tags=["Reports"])
+router.include_router(media.router, prefix="/media", tags=["Media"])
+router.include_router(system.router, prefix="/system", tags=["System"])
+
+# WebSocket router (no prefix - already includes /ws)
+ws_router = ws_session.router
+
+__all__ = ["router", "ws_router"]

@@ -1,0 +1,50 @@
+# =============================================================================
+# Hotseat-AI: Development Dockerfile with Hot Reload Support
+# =============================================================================
+
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    HOTSEAT_DATA_DIR=/data \
+    HOTSEAT_MODEL_DIR=/data/models
+
+# Install system dependencies (updated for Debian Trixie/Bookworm)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libgl1 \
+    libglib2.0-0 \
+    libsm6 \
+    libxext6 \
+    libxrender1 \
+    libsndfile1 \
+    ffmpeg \
+    libpango-1.0-0 \
+    libpangocairo-1.0-0 \
+    libgdk-pixbuf-2.0-0 \
+    libffi-dev \
+    # Development tools
+    git \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# Install Python dependencies
+COPY backend/requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Install development dependencies
+RUN pip install --no-cache-dir \
+    watchfiles \
+    pytest \
+    pytest-asyncio \
+    pytest-cov \
+    ruff \
+    mypy
+
+# Create data directories
+RUN mkdir -p /data/models /data/profiles
+
+EXPOSE 8000
+
+CMD ["python", "-m", "uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]

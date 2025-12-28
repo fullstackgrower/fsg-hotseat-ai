@@ -1,0 +1,207 @@
+# =============================================================================
+# SECURITY-SENSITIVE FILES (NEVER COMMIT)
+# =============================================================================
+
+# Environment variables and secrets
+.env
+.env.*
+.env.local
+.env.development
+.env.production
+*.env
+
+# Private keys and certificates
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.cer
+id_rsa*
+id_ed25519*
+*.pub
+
+# Firmware signing keys
+firmware-signing-key*
+signing-key*
+*.secret
+
+# Credentials and tokens
+credentials.json
+service-account*.json
+*-credentials.json
+*.credentials
+.gcp-credentials.json
+google-cloud-key.json
+
+# =============================================================================
+# NODE.JS / WEB APP (webapp/)
+# =============================================================================
+
+node_modules/
+dist/
+build/
+.cache/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# Vite
+*.local
+
+# PWA / Service Worker
+sw.js
+workbox-*.js
+
+# =============================================================================
+# PYTHON / DEVICE FIRMWARE (device/)
+# =============================================================================
+
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Virtual environments
+venv/
+.venv/
+env/
+.env/
+ENV/
+
+# Distribution / packaging
+*.egg
+*.egg-info/
+dist/
+build/
+eggs/
+.eggs/
+*.whl
+
+# pytest / coverage
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.nox/
+
+# mypy
+.mypy_cache/
+.dmypy.json
+dmypy.json
+
+# =============================================================================
+# DATABASE
+# =============================================================================
+
+# SQLite (device local storage)
+*.db
+*.sqlite
+*.sqlite3
+
+# PostgreSQL data directory
+pgdata/
+postgres-data/
+
+# =============================================================================
+# BUILD ARTIFACTS
+# =============================================================================
+
+# Firmware binaries
+*.bin
+*.hex
+*.elf
+firmware-*.tar.gz
+
+# Compiled files
+*.o
+*.a
+*.lib
+
+# =============================================================================
+# IDE / EDITORS
+# =============================================================================
+
+# VS Code (keep shared settings, ignore personal)
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+!.vscode/launch.json
+
+# JetBrains
+.idea/
+*.iml
+
+# Vim
+*.swp
+*.swo
+*~
+
+# Emacs
+*~
+\#*\#
+.#*
+
+# =============================================================================
+# OPERATING SYSTEM
+# =============================================================================
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# Linux
+*~
+
+# =============================================================================
+# TESTING & COVERAGE
+# =============================================================================
+
+coverage/
+*.lcov
+.nyc_output/
+test-results/
+playwright-report/
+
+# =============================================================================
+# DOCKER
+# =============================================================================
+
+docker-compose.override.yml
+
+# =============================================================================
+# MISCELLANEOUS
+# =============================================================================
+
+# Logs
+logs/
+*.log
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+*.temp
+
+# Backup files
+*.bak
+*.backup
+
+# =============================================================================
+# PROJECT-SPECIFIC
+# =============================================================================
+
+# Local random files to ignore
+prompts.md
+
+# Claude settings
+.claude/settings.local.json

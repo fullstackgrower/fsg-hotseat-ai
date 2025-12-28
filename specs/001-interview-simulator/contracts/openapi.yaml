@@ -1,0 +1,1071 @@
+openapi: 3.1.0
+info:
+  title: Hotseat-AI Interview Practice API
+  description: |
+    Local API for the hotseat-ai interview practice application.
+    All endpoints are served locally and require no authentication.
+  version: 1.0.0
+  license:
+    name: MIT
+
+servers:
+  - url: http://localhost:8000/api/v1
+    description: Local development server
+
+tags:
+  - name: Profiles
+    description: User profile management
+  - name: Personas
+    description: Interviewer persona configuration
+  - name: Sessions
+    description: Interview session lifecycle
+  - name: Jobs
+    description: Job description analysis
+  - name: Reports
+    description: Performance reports and history
+  - name: Media
+    description: Audio/video device and recording management
+  - name: System
+    description: System status and configuration
+
+paths:
+  # ============================================
+  # PROFILES
+  # ============================================
+  /profiles:
+    get:
+      tags: [Profiles]
+      operationId: listProfiles
+      summary: List all user profiles
+      description: Returns all profiles for the profile selection screen (FR-001a)
+      responses:
+        '200':
+          description: List of profiles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProfileSummary'
+
+    post:
+      tags: [Profiles]
+      operationId: createProfile
+      summary: Create a new user profile
+      description: Creates a profile with name and optional resume (FR-001)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  maxLength: 100
+                resume:
+                  type: string
+                  format: binary
+                  description: PDF or TXT resume file
+      responses:
+        '201':
+          description: Profile created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '409':
+          description: Profile name already exists
+
+  /profiles/{profileId}:
+    parameters:
+      - $ref: '#/components/parameters/profileId'
+
+    get:
+      tags: [Profiles]
+      operationId: getProfile
+      summary: Get profile details
+      responses:
+        '200':
+          description: Profile details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '404':
+          description: Profile not found
+
+    patch:
+      tags: [Profiles]
+      operationId: updateProfile
+      summary: Update profile settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfileUpdate'
+      responses:
+        '200':
+          description: Profile updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+
+    delete:
+      tags: [Profiles]
+      operationId: deleteProfile
+      summary: Delete profile and all data
+      description: Permanently deletes profile with confirmation (FR-041, FR-042)
+      responses:
+        '204':
+          description: Profile deleted
+
+  # ============================================
+  # PERSONAS
+  # ============================================
+  /profiles/{profileId}/personas:
+    parameters:
+      - $ref: '#/components/parameters/profileId'
+
+    get:
+      tags: [Personas]
+      operationId: listPersonas
+      summary: List interviewer personas
+      description: Returns available personas including defaults (FR-003)
+      responses:
+        '200':
+          description: List of personas
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Persona'
+
+    post:
+      tags: [Personas]
+      operationId: createPersona
+      summary: Create custom interviewer persona
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [name, gender, role, voiceModel]
+              properties:
+                name:
+                  type: string
+                  maxLength: 100
+                gender:
+                  $ref: '#/components/schemas/Gender'
+                role:
+                  type: string
+                  maxLength: 200
+                voiceModel:
+                  type: string
+                avatar:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Persona created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Persona'
+
+  # ============================================
+  # SESSIONS
+  # ============================================
+  /profiles/{profileId}/sessions:
+    parameters:
+      - $ref: '#/components/parameters/profileId'
+
+    get:
+      tags: [Sessions]
+      operationId: listSessions
+      summary: List interview sessions
+      description: Returns session history for the profile (FR-028)
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/SessionStatus'
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+      responses:
+        '200':
+          description: List of sessions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionList'
+
+    post:
+      tags: [Sessions]
+      operationId: createSession
+      summary: Create and start a new interview session
+      description: Initializes session with configuration (FR-012)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SessionConfig'
+      responses:
+        '201':
+          description: Session created and started
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+
+  /profiles/{profileId}/sessions/{sessionId}:
+    parameters:
+      - $ref: '#/components/parameters/profileId'
+      - $ref: '#/components/parameters/sessionId'
+
+    get:
+      tags: [Sessions]
+      operationId: getSession
+      summary: Get session details
+      responses:
+        '200':
+          description: Session details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+
+    delete:
+      tags: [Sessions]
+      operationId: deleteSession
+      summary: Delete session and all data
+      description: Permanently deletes session files (FR-041, FR-042)
+      responses:
+        '204':
+          description: Session deleted
+
+  /profiles/{profileId}/sessions/{sessionId}/control:
+    parameters:
+      - $ref: '#/components/parameters/profileId'
+      - $ref: '#/components/parameters/sessionId'
+
+    post:
+      tags: [Sessions]
+      operationId: controlSession
+      summary: Control session state
+      description: Pause, resume, advance question, or stop session (FR-013, FR-014)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action:
+                  type: string
+                  enum: [pause, resume, next_question, stop]
+      responses:
+        '200':
+          description: Action completed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+
+  /profiles/{profileId}/sessions/{sessionId}/transcript:
+    parameters:
+      - $ref: '#/components/parameters/profileId'
+      - $ref: '#/components/parameters/sessionId'
+
+    get:
+      tags: [Sessions]
+      operationId: getTranscript
+      summary: Get session transcript
+      responses:
+        '200':
+          description: Session transcript
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transcript'
+
+  # ============================================
+  # JOB DESCRIPTIONS
+  # ============================================
+  /profiles/{profileId}/jobs:
+    parameters:
+      - $ref: '#/components/parameters/profileId'
+
+    get:
+      tags: [Jobs]
+      operationId: listJobDescriptions
+      summary: List saved job descriptions
+      responses:
+        '200':
+          description: List of job descriptions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/JobDescriptionSummary'
+
+    post:
+      tags: [Jobs]
+      operationId: analyzeJobDescription
+      summary: Analyze and save job description
+      description: Parses JD to extract requirements and question themes (FR-006)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rawText]
+              properties:
+                rawText:
+                  type: string
+                  minLength: 50
+      responses:
+        '201':
+          description: Job description analyzed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobDescription'
+
+  /profiles/{profileId}/jobs/{jobId}:
+    parameters:
+      - $ref: '#/components/parameters/profileId'
+      - $ref: '#/components/parameters/jobId'
+
+    get:
+      tags: [Jobs]
+      operationId: getJobDescription
+      summary: Get job description details
+      responses:
+        '200':
+          description: Job description with analysis
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobDescription'
+
+  # ============================================
+  # REPORTS
+  # ============================================
+  /profiles/{profileId}/sessions/{sessionId}/report:
+    parameters:
+      - $ref: '#/components/parameters/profileId'
+      - $ref: '#/components/parameters/sessionId'
+
+    get:
+      tags: [Reports]
+      operationId: getReport
+      summary: Get performance report
+      description: Returns the analysis report for a completed session (FR-024)
+      responses:
+        '200':
+          description: Performance report
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PerformanceReport'
+        '404':
+          description: Report not yet generated
+
+    post:
+      tags: [Reports]
+      operationId: generateReport
+      summary: Generate/regenerate report
+      description: Triggers report generation after session completion
+      responses:
+        '202':
+          description: Report generation started
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [generating]
+                  estimatedSeconds:
+                    type: integer
+
+  /profiles/{profileId}/sessions/{sessionId}/report/pdf:
+    parameters:
+      - $ref: '#/components/parameters/profileId'
+      - $ref: '#/components/parameters/sessionId'
+
+    get:
+      tags: [Reports]
+      operationId: exportReportPdf
+      summary: Export report as PDF
+      description: Generates and downloads PDF report (FR-029)
+      responses:
+        '200':
+          description: PDF file
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+
+  /profiles/{profileId}/progress:
+    parameters:
+      - $ref: '#/components/parameters/profileId'
+
+    get:
+      tags: [Reports]
+      operationId: getProgressTrends
+      summary: Get progress trends across sessions
+      description: Returns improvement metrics over time (US3)
+      parameters:
+        - name: roleFilter
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Progress trends
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProgressTrends'
+
+  # ============================================
+  # MEDIA
+  # ============================================
+  /media/devices:
+    get:
+      tags: [Media]
+      operationId: listMediaDevices
+      summary: List available audio/video devices
+      description: Detects system media devices (FR-007, FR-008)
+      responses:
+        '200':
+          description: Available devices
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaDevices'
+
+  /media/test:
+    post:
+      tags: [Media]
+      operationId: testMediaDevice
+      summary: Test selected device
+      description: Validates device works correctly (FR-009)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [deviceId, type]
+              properties:
+                deviceId:
+                  type: string
+                type:
+                  type: string
+                  enum: [audio, video]
+      responses:
+        '200':
+          description: Test result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  error:
+                    type: string
+
+  # ============================================
+  # REAL-TIME (WebSocket)
+  # ============================================
+  # Note: WebSocket endpoints documented here for reference
+  # Actual implementation uses ws://localhost:8000/ws/session/{sessionId}
+
+  # ============================================
+  # SYSTEM
+  # ============================================
+  /system/status:
+    get:
+      tags: [System]
+      operationId: getSystemStatus
+      summary: Get system status
+      description: Returns model status, storage info, etc.
+      responses:
+        '200':
+          description: System status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemStatus'
+
+  /system/storage:
+    get:
+      tags: [System]
+      operationId: getStorageInfo
+      summary: Get storage location and usage
+      description: Returns current data location (FR-034)
+      responses:
+        '200':
+          description: Storage information
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StorageInfo'
+
+    patch:
+      tags: [System]
+      operationId: updateStorageLocation
+      summary: Change storage location
+      description: Updates data storage path (FR-035)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path]
+              properties:
+                path:
+                  type: string
+      responses:
+        '200':
+          description: Storage location updated
+
+  /system/models:
+    get:
+      tags: [System]
+      operationId: getModelStatus
+      summary: Get AI model download status
+      responses:
+        '200':
+          description: Model status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelStatus'
+
+    post:
+      tags: [System]
+      operationId: downloadModels
+      summary: Trigger model download
+      description: Starts downloading required AI models (FR-040)
+      responses:
+        '202':
+          description: Download started
+
+components:
+  parameters:
+    profileId:
+      name: profileId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+    sessionId:
+      name: sessionId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+    jobId:
+      name: jobId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  schemas:
+    # --- Enums ---
+    Gender:
+      type: string
+      enum: [male, female, neutral]
+
+    SessionStatus:
+      type: string
+      enum: [active, paused, completed, abandoned]
+
+    SessionPhase:
+      type: string
+      enum: [greeting, qa, closing, completed]
+
+    SeniorityLevel:
+      type: string
+      enum: [entry, mid, senior, lead, executive]
+
+    # --- Profiles ---
+    ProfileSummary:
+      type: object
+      required: [id, name, sessionCount, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        sessionCount:
+          type: integer
+        lastSessionAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+
+    Profile:
+      allOf:
+        - $ref: '#/components/schemas/ProfileSummary'
+        - type: object
+          properties:
+            resumeSkills:
+              type: array
+              items:
+                type: string
+            preferences:
+              $ref: '#/components/schemas/Preferences'
+            storagePath:
+              type: string
+
+    ProfileUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+        preferences:
+          $ref: '#/components/schemas/Preferences'
+
+    Preferences:
+      type: object
+      properties:
+        defaultDurationMinutes:
+          type: integer
+          minimum: 5
+          maximum: 60
+        defaultPersonaId:
+          type: string
+          format: uuid
+        videoEnabled:
+          type: boolean
+        theme:
+          type: string
+          enum: [light, dark]
+
+    # --- Personas ---
+    Persona:
+      type: object
+      required: [id, name, gender, role, voiceModel]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        gender:
+          $ref: '#/components/schemas/Gender'
+        role:
+          type: string
+        voiceModel:
+          type: string
+        avatarUrl:
+          type: string
+        isDefault:
+          type: boolean
+
+    # --- Sessions ---
+    SessionConfig:
+      type: object
+      required: [personaId, durationMinutes]
+      properties:
+        personaId:
+          type: string
+          format: uuid
+        durationMinutes:
+          type: integer
+          minimum: 5
+          maximum: 60
+        jobDescriptionId:
+          type: string
+          format: uuid
+        videoEnabled:
+          type: boolean
+          default: true
+        rounds:
+          type: array
+          items:
+            type: object
+            properties:
+              topic:
+                type: string
+              durationMinutes:
+                type: integer
+
+    Session:
+      type: object
+      required: [id, profileId, personaId, status, phase, durationMinutes, startedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        profileId:
+          type: string
+          format: uuid
+        personaId:
+          type: string
+          format: uuid
+        persona:
+          $ref: '#/components/schemas/Persona'
+        jobDescriptionId:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/SessionStatus'
+        phase:
+          $ref: '#/components/schemas/SessionPhase'
+        durationMinutes:
+          type: integer
+        elapsedSeconds:
+          type: integer
+        remainingSeconds:
+          type: integer
+        currentQuestion:
+          type: string
+        questionCount:
+          type: integer
+        startedAt:
+          type: string
+          format: date-time
+        endedAt:
+          type: string
+          format: date-time
+        hasReport:
+          type: boolean
+
+    SessionList:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Session'
+        total:
+          type: integer
+        hasMore:
+          type: boolean
+
+    # --- Transcript ---
+    Transcript:
+      type: object
+      required: [sessionId, entries]
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/TranscriptEntry'
+
+    TranscriptEntry:
+      type: object
+      required: [timestampMs, speaker, text, phase]
+      properties:
+        timestampMs:
+          type: integer
+        speaker:
+          type: string
+          enum: [interviewer, candidate]
+        text:
+          type: string
+        phase:
+          $ref: '#/components/schemas/SessionPhase'
+        confidenceIndicators:
+          type: object
+          properties:
+            fillerWords:
+              type: integer
+            paceWpm:
+              type: integer
+
+    # --- Job Descriptions ---
+    JobDescriptionSummary:
+      type: object
+      required: [id, title, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        company:
+          type: string
+        seniorityLevel:
+          $ref: '#/components/schemas/SeniorityLevel'
+        createdAt:
+          type: string
+          format: date-time
+
+    JobDescription:
+      allOf:
+        - $ref: '#/components/schemas/JobDescriptionSummary'
+        - type: object
+          properties:
+            rawText:
+              type: string
+            extractedRequirements:
+              type: object
+              properties:
+                required:
+                  type: array
+                  items:
+                    type: string
+                preferred:
+                  type: array
+                  items:
+                    type: string
+                responsibilities:
+                  type: array
+                  items:
+                    type: string
+            keySkills:
+              type: array
+              items:
+                type: string
+            questionThemes:
+              type: array
+              items:
+                type: string
+
+    # --- Reports ---
+    PerformanceReport:
+      type: object
+      required: [id, sessionId, overallScore, scores, feedbackItems, generatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        sessionId:
+          type: string
+          format: uuid
+        overallScore:
+          type: integer
+          minimum: 0
+          maximum: 100
+        scores:
+          type: object
+          required: [clarity, technicalAccuracy, confidence, relevance]
+          properties:
+            clarity:
+              type: integer
+              minimum: 0
+              maximum: 100
+            technicalAccuracy:
+              type: integer
+              minimum: 0
+              maximum: 100
+            confidence:
+              type: integer
+              minimum: 0
+              maximum: 100
+            relevance:
+              type: integer
+              minimum: 0
+              maximum: 100
+        feedbackItems:
+          type: array
+          items:
+            $ref: '#/components/schemas/FeedbackItem'
+        nonverbalFeedback:
+          $ref: '#/components/schemas/NonverbalFeedback'
+        recommendations:
+          type: array
+          items:
+            type: string
+        generatedAt:
+          type: string
+          format: date-time
+
+    FeedbackItem:
+      type: object
+      required: [timestampMs, question, category, score, feedback]
+      properties:
+        timestampMs:
+          type: integer
+        question:
+          type: string
+        responseExcerpt:
+          type: string
+        category:
+          type: string
+          enum: [clarity, technicalAccuracy, confidence, relevance]
+        score:
+          type: integer
+          minimum: 0
+          maximum: 100
+        feedback:
+          type: string
+        suggestion:
+          type: string
+
+    NonverbalFeedback:
+      type: object
+      properties:
+        eyeContactPercentage:
+          type: integer
+          minimum: 0
+          maximum: 100
+        observations:
+          type: array
+          items:
+            type: object
+            properties:
+              timestampMs:
+                type: integer
+              type:
+                type: string
+              finding:
+                type: string
+              suggestion:
+                type: string
+        postureNotes:
+          type: string
+
+    ProgressTrends:
+      type: object
+      properties:
+        totalSessions:
+          type: integer
+        averageScore:
+          type: number
+        scoreHistory:
+          type: array
+          items:
+            type: object
+            properties:
+              sessionId:
+                type: string
+                format: uuid
+              date:
+                type: string
+                format: date
+              overallScore:
+                type: integer
+              scores:
+                type: object
+        improvement:
+          type: object
+          properties:
+            overall:
+              type: number
+            clarity:
+              type: number
+            technicalAccuracy:
+              type: number
+            confidence:
+              type: number
+            relevance:
+              type: number
+
+    # --- Media ---
+    MediaDevices:
+      type: object
+      properties:
+        audioInputs:
+          type: array
+          items:
+            $ref: '#/components/schemas/MediaDevice'
+        videoInputs:
+          type: array
+          items:
+            $ref: '#/components/schemas/MediaDevice'
+
+    MediaDevice:
+      type: object
+      required: [id, label, isDefault]
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        isDefault:
+          type: boolean
+
+    # --- System ---
+    SystemStatus:
+      type: object
+      required: [modelsReady, version]
+      properties:
+        modelsReady:
+          type: boolean
+        version:
+          type: string
+        uptime:
+          type: integer
+        memoryUsageMb:
+          type: integer
+
+    StorageInfo:
+      type: object
+      required: [path, usedBytes, availableBytes]
+      properties:
+        path:
+          type: string
+        usedBytes:
+          type: integer
+        availableBytes:
+          type: integer
+        profileCount:
+          type: integer
+        sessionCount:
+          type: integer
+
+    ModelStatus:
+      type: object
+      properties:
+        models:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              status:
+                type: string
+                enum: [not_downloaded, downloading, ready, error]
+              sizeMb:
+                type: integer
+              downloadProgress:
+                type: number
+                minimum: 0
+                maximum: 1
+        totalSizeMb:
+          type: integer
+        allReady:
+          type: boolean
