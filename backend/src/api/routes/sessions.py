@@ -1,0 +1,1031 @@
+"""Session API routes."""
+
+import asyncio
+import json
+from datetime import datetime
+from typing import Optional, AsyncGenerator
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ...models import (
+    InterviewSession,
+    UserProfile,
+    InterviewerPersona,
+    SessionStatus,
+    SessionPhase,
+    generate_uuid,
+)
+from ...models.job_description import JobDescription
+from ...storage.database import get_db, get_session as get_db_session
+from ...storage.filesystem import storage
+from ...ai.llm import LLMService
+from ...ai.text_to_speech import TextToSpeech
+from ...services.question_generator import QuestionGenerator
+from ...services.jd_analyzer import JDAnalyzer
+from ...services.resume_parser import ResumeParser
+from ...services.report_generator import ReportGenerator
+from ...services.transcript_service import TranscriptService
+
+router = APIRouter()
+
+# In-memory cache for prepared session content
+# In production, this should be stored in Redis or database
+_prepared_sessions: dict[str, dict] = {}
+
+
+class CreateSessionRequest(BaseModel):
+    """Request to create a new session."""
+
+    persona_id: str
+    duration_minutes: int = Field(..., ge=5, le=60)
+    job_description_id: Optional[str] = None
+    video_enabled: bool = True
+
+
+class SessionControlRequest(BaseModel):
+    """Request to control a session."""
+
+    action: str = Field(..., pattern="^(pause|resume|next_question|stop|skip_greeting)$")
+
+
+class SessionResponse(BaseModel):
+    """Session response."""
+
+    id: str
+    profile_id: str
+    persona_id: str
+    job_description_id: Optional[str] = None
+    session_folder: str
+    duration_minutes: int
+    actual_duration_seconds: Optional[int] = None
+    phase: str
+    status: str
+    audio_path: Optional[str] = None
+    started_at: str
+    ended_at: Optional[str] = None
+    created_at: str
+
+    class Config:
+        from_attributes = True
+
+
+class PaginatedSessionsResponse(BaseModel):
+    """Paginated sessions response."""
+
+    items: list[SessionResponse]
+    total: int
+    page: int
+    page_size: int
+    has_more: bool
+
+
+@router.post(
+    "/profiles/{profile_id}/sessions",
+    response_model=SessionResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_session(
+    profile_id: str,
+    request: CreateSessionRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """Start a new interview session."""
+    # Verify profile exists
+    profile_result = await db.execute(
+        select(UserProfile).where(UserProfile.id == profile_id)
+    )
+    profile = profile_result.scalar_one_or_none()
+    if not profile:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Profile not found: {profile_id}",
+        )
+
+    # Verify persona exists and belongs to profile
+    persona_result = await db.execute(
+        select(InterviewerPersona).where(
+            InterviewerPersona.id == request.persona_id,
+            InterviewerPersona.profile_id == profile_id,
+        )
+    )
+    persona = persona_result.scalar_one_or_none()
+    if not persona:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Persona not found: {request.persona_id}",
+        )
+
+    # Create session directory
+    session_path, folder_name = storage.create_session_directory(profile.name)
+
+    # Create session with CREATED status - transitions to ACTIVE when WebSocket connects
+    now = datetime.utcnow()
+    session = InterviewSession(
+        id=generate_uuid(),
+        profile_id=profile_id,
+        persona_id=request.persona_id,
+        job_description_id=request.job_description_id,
+        session_folder=folder_name,
+        duration_minutes=request.duration_minutes,
+        phase=SessionPhase.GREETING.value,
+        status=SessionStatus.CREATED.value,
+        started_at=now,
+    )
+
+    db.add(session)
+    await db.commit()
+    await db.refresh(session)
+
+    return SessionResponse(
+        id=session.id,
+        profile_id=session.profile_id,
+        persona_id=session.persona_id,
+        job_description_id=session.job_description_id,
+        session_folder=session.session_folder,
+        duration_minutes=session.duration_minutes,
+        actual_duration_seconds=session.actual_duration_seconds,
+        phase=session.phase,
+        status=session.status,
+        audio_path=session.audio_path,
+        started_at=session.started_at.isoformat(),
+        ended_at=session.ended_at.isoformat() if session.ended_at else None,
+        created_at=session.created_at.isoformat(),
+    )
+
+
+@router.get("/profiles/{profile_id}/sessions", response_model=PaginatedSessionsResponse)
+async def list_sessions(
+    profile_id: str,
+    page: int = 1,
+    page_size: int = 20,
+    status: Optional[str] = None,
+    db: AsyncSession = Depends(get_db),
+):
+    """List sessions for a profile with pagination."""
+    # Verify profile exists
+    profile_result = await db.execute(
+        select(UserProfile).where(UserProfile.id == profile_id)
+    )
+    if not profile_result.scalar_one_or_none():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Profile not found: {profile_id}",
+        )
+
+    # Build query
+    query = select(InterviewSession).where(InterviewSession.profile_id == profile_id)
+    count_query = select(InterviewSession).where(InterviewSession.profile_id == profile_id)
+
+    if status:
+        query = query.where(InterviewSession.status == status)
+        count_query = count_query.where(InterviewSession.status == status)
+
+    # Get total count
+    count_result = await db.execute(count_query)
+    total = len(count_result.scalars().all())
+
+    # Get paginated results
+    offset = (page - 1) * page_size
+    query = query.order_by(InterviewSession.created_at.desc()).offset(offset).limit(page_size)
+    result = await db.execute(query)
+    sessions = result.scalars().all()
+
+    return PaginatedSessionsResponse(
+        items=[
+            SessionResponse(
+                id=s.id,
+                profile_id=s.profile_id,
+                persona_id=s.persona_id,
+                job_description_id=s.job_description_id,
+                session_folder=s.session_folder,
+                duration_minutes=s.duration_minutes,
+                actual_duration_seconds=s.actual_duration_seconds,
+                phase=s.phase,
+                status=s.status,
+                audio_path=s.audio_path,
+                started_at=s.started_at.isoformat(),
+                ended_at=s.ended_at.isoformat() if s.ended_at else None,
+                created_at=s.created_at.isoformat(),
+            )
+            for s in sessions
+        ],
+        total=total,
+        page=page,
+        page_size=page_size,
+        has_more=(offset + len(sessions)) < total,
+    )
+
+
+@router.get("/profiles/{profile_id}/sessions/{session_id}", response_model=SessionResponse)
+async def get_session(
+    profile_id: str,
+    session_id: str,
+    db: AsyncSession = Depends(get_db),
+):
+    """Get a specific session."""
+    result = await db.execute(
+        select(InterviewSession).where(
+            InterviewSession.id == session_id,
+            InterviewSession.profile_id == profile_id,
+        )
+    )
+    session = result.scalar_one_or_none()
+
+    if not session:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Session not found: {session_id}",
+        )
+
+    return SessionResponse(
+        id=session.id,
+        profile_id=session.profile_id,
+        persona_id=session.persona_id,
+        job_description_id=session.job_description_id,
+        session_folder=session.session_folder,
+        duration_minutes=session.duration_minutes,
+        actual_duration_seconds=session.actual_duration_seconds,
+        phase=session.phase,
+        status=session.status,
+        audio_path=session.audio_path,
+        started_at=session.started_at.isoformat(),
+        ended_at=session.ended_at.isoformat() if session.ended_at else None,
+        created_at=session.created_at.isoformat(),
+    )
+
+
+@router.post("/profiles/{profile_id}/sessions/{session_id}/control")
+async def control_session(
+    profile_id: str,
+    session_id: str,
+    request: SessionControlRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """Control session state (pause, resume, stop, etc.)."""
+    result = await db.execute(
+        select(InterviewSession).where(
+            InterviewSession.id == session_id,
+            InterviewSession.profile_id == profile_id,
+        )
+    )
+    session = result.scalar_one_or_none()
+
+    if not session:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Session not found: {session_id}",
+        )
+
+    action = request.action
+
+    if action == "pause":
+        if session.status != SessionStatus.ACTIVE.value:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Can only pause active sessions",
+            )
+        session.status = SessionStatus.PAUSED.value
+
+    elif action == "resume":
+        if session.status != SessionStatus.PAUSED.value:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Can only resume paused sessions",
+            )
+        session.status = SessionStatus.ACTIVE.value
+
+    elif action == "stop":
+        # Handle case where session was already stopped (e.g., by WebSocket)
+        if session.status == SessionStatus.COMPLETED.value:
+            # Session already completed - just ensure report is generated
+            async def generate_report_if_missing():
+                try:
+                    # Use a new session for the background task
+                    async with get_db_session() as bg_db:
+                        from ...models.report import PerformanceReport
+                        # Check if report already exists
+                        existing = await bg_db.execute(
+                            select(PerformanceReport).where(PerformanceReport.session_id == session_id)
+                        )
+                        if existing.scalar_one_or_none():
+                            print(f"[Sessions] Report already exists for session {session_id}")
+                            return
+
+                        # Re-fetch session in new db context
+                        session_result = await bg_db.execute(
+                            select(InterviewSession).where(InterviewSession.id == session_id)
+                        )
+                        bg_session = session_result.scalar_one_or_none()
+                        if bg_session:
+                            generator = ReportGenerator(bg_db)
+                            await generator.generate(bg_session)
+                            print(f"[Sessions] Report generated for session {session_id}")
+                except Exception as e:
+                    print(f"[Sessions] Error generating report for session {session_id}: {e}")
+                    import traceback
+                    traceback.print_exc()
+
+            asyncio.create_task(generate_report_if_missing())
+            return {"status": session.status, "phase": session.phase}
+
+        if session.status not in [SessionStatus.ACTIVE.value, SessionStatus.PAUSED.value]:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Can only stop active or paused sessions",
+            )
+        session.status = SessionStatus.COMPLETED.value
+        session.phase = SessionPhase.COMPLETED.value
+        session.ended_at = datetime.utcnow()
+
+        # Commit the session status first
+        await db.commit()
+        await db.refresh(session)
+
+        # Generate report in background (don't block the response)
+        # Use session_id to re-fetch in new db context
+        the_session_id = session.id
+
+        async def generate_report():
+            try:
+                async with get_session() as bg_db:
+                    # Re-fetch session in new db context
+                    session_result = await bg_db.execute(
+                        select(InterviewSession).where(InterviewSession.id == the_session_id)
+                    )
+                    bg_session = session_result.scalar_one_or_none()
+                    if bg_session:
+                        generator = ReportGenerator(bg_db)
+                        await generator.generate(bg_session)
+                        print(f"[Sessions] Report generated for session {the_session_id}")
+            except Exception as e:
+                print(f"[Sessions] Error generating report for session {the_session_id}: {e}")
+                import traceback
+                traceback.print_exc()
+
+        asyncio.create_task(generate_report())
+
+        return {"status": session.status, "phase": session.phase}
+
+    elif action == "skip_greeting":
+        if session.phase != SessionPhase.GREETING.value:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Can only skip greeting during greeting phase",
+            )
+        session.phase = SessionPhase.QA.value
+
+    elif action == "next_question":
+        # This is handled by the WebSocket handler
+        pass
+
+    await db.commit()
+    await db.refresh(session)
+
+    return {"status": session.status, "phase": session.phase}
+
+
+@router.delete(
+    "/profiles/{profile_id}/sessions",
+    status_code=status.HTTP_200_OK,
+)
+async def delete_all_sessions(
+    profile_id: str,
+    confirm: bool = False,
+    db: AsyncSession = Depends(get_db),
+):
+    """Delete all sessions and their files for a profile.
+
+    Requires confirm=true query parameter to execute.
+    """
+    if not confirm:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Must confirm deletion with confirm=true query parameter",
+        )
+
+    # Get profile for name
+    profile_result = await db.execute(
+        select(UserProfile).where(UserProfile.id == profile_id)
+    )
+    profile = profile_result.scalar_one_or_none()
+    if not profile:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Profile not found: {profile_id}",
+        )
+
+    # Get all sessions for this profile
+    sessions_result = await db.execute(
+        select(InterviewSession).where(InterviewSession.profile_id == profile_id)
+    )
+    sessions = sessions_result.scalars().all()
+
+    deleted_count = 0
+    for session in sessions:
+        # Delete filesystem data
+        try:
+            storage.delete_session(profile.name, session.session_folder)
+        except Exception as e:
+            print(f"[Sessions] Error deleting files for session {session.id}: {e}")
+
+        # Delete database record (cascades to reports, transcripts via FK)
+        await db.delete(session)
+        deleted_count += 1
+
+    await db.commit()
+
+    return {"deleted": deleted_count, "profile_id": profile_id}
+
+
+@router.delete(
+    "/profiles/{profile_id}/sessions/{session_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def delete_session(
+    profile_id: str,
+    session_id: str,
+    db: AsyncSession = Depends(get_db),
+):
+    """Delete a session and its files."""
+    # Get profile for name
+    profile_result = await db.execute(
+        select(UserProfile).where(UserProfile.id == profile_id)
+    )
+    profile = profile_result.scalar_one_or_none()
+    if not profile:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Profile not found: {profile_id}",
+        )
+
+    result = await db.execute(
+        select(InterviewSession).where(
+            InterviewSession.id == session_id,
+            InterviewSession.profile_id == profile_id,
+        )
+    )
+    session = result.scalar_one_or_none()
+
+    if not session:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Session not found: {session_id}",
+        )
+
+    # Delete filesystem data
+    storage.delete_session(profile.name, session.session_folder)
+
+    # Delete database record
+    await db.delete(session)
+    await db.commit()
+
+
+class PreparationStatus(BaseModel):
+    """Preparation status response."""
+    session_id: str
+    status: str  # "pending", "preparing", "ready", "error"
+    progress: int  # 0-100
+    current_step: str
+    total_questions: int
+    questions_prepared: int
+    greeting_ready: bool
+    closing_ready: bool
+    error: Optional[str] = None
+
+
+@router.post("/profiles/{profile_id}/sessions/{session_id}/prepare")
+async def prepare_session(
+    profile_id: str,
+    session_id: str,
+    time_of_day: Optional[str] = None,  # morning, afternoon, or evening
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Start preparing interview content (greeting, questions, closing with TTS).
+    Returns a streaming response with progress updates.
+    """
+    # Verify session exists
+    result = await db.execute(
+        select(InterviewSession).where(
+            InterviewSession.id == session_id,
+            InterviewSession.profile_id == profile_id,
+        )
+    )
+    session = result.scalar_one_or_none()
+    if not session:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Session not found: {session_id}",
+        )
+
+    # Get persona
+    persona_result = await db.execute(
+        select(InterviewerPersona).where(InterviewerPersona.id == session.persona_id)
+    )
+    persona = persona_result.scalar_one_or_none()
+    if not persona:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Persona not found: {session.persona_id}",
+        )
+
+    # Get profile for resume
+    profile_result = await db.execute(
+        select(UserProfile).where(UserProfile.id == profile_id)
+    )
+    profile = profile_result.scalar_one_or_none()
+
+    # Get job description if available
+    job_description_text = None
+    if session.job_description_id:
+        jd_result = await db.execute(
+            select(JobDescription).where(JobDescription.id == session.job_description_id)
+        )
+        jd = jd_result.scalar_one_or_none()
+        if jd:
+            job_description_text = jd.raw_text
+
+    # Calculate expected questions based on duration (~3 min per question)
+    total_questions = max(3, session.duration_minutes // 3)
+
+    # Validate time_of_day
+    valid_times = {"morning", "afternoon", "evening"}
+    greeting_time = time_of_day if time_of_day in valid_times else "morning"
+
+    async def generate_progress() -> AsyncGenerator[str, None]:
+        """Generate SSE progress events during preparation."""
+        llm = LLMService()
+        tts = TextToSpeech()
+        question_generator = QuestionGenerator(llm)
+        jd_analyzer = JDAnalyzer(llm)
+        resume_parser = ResumeParser(llm)
+
+        prepared_content = {
+            "greeting": None,
+            "greeting_audio": None,
+            "greeting_duration_ms": 0,
+            # Interviewer self-introduction (name, role, what to expect)
+            "interviewer_intro": None,
+            "interviewer_intro_audio": None,
+            "interviewer_intro_duration_ms": 0,
+            "intro_question": None,  # "Tell me about yourself" question
+            "intro_audio": None,
+            "intro_duration_ms": 0,
+            "questions": [],
+            "question_audio": [],
+            # Transition to candidate questions phase
+            "candidate_questions_transition": None,
+            "candidate_questions_transition_audio": None,
+            "candidate_questions_transition_duration_ms": 0,
+            "closing": None,
+            "closing_audio": None,
+            "closing_duration_ms": 0,
+        }
+
+        voice_model = persona.voice_model if hasattr(persona, 'voice_model') else None
+
+        try:
+            # Step 1: Generate greeting (10% of progress)
+            yield f"data: {json.dumps({'step': 'greeting_text', 'progress': 3, 'message': 'Creating personalized greeting...'})}\n\n"
+
+            greeting = await llm.generate_greeting(
+                persona_name=persona.name,
+                persona_role=persona.role,
+                candidate_context=profile.resume_text if profile else None,
+                time_of_day=greeting_time,
+            )
+            prepared_content["greeting"] = greeting
+
+            yield f"data: {json.dumps({'step': 'greeting_audio', 'progress': 5, 'message': 'Generating greeting audio...'})}\n\n"
+
+            greeting_tts = await tts.synthesize(greeting, voice_model=voice_model)
+            if greeting_tts and greeting_tts.audio_data:
+                # Store as base64 for JSON serialization
+                import base64
+                prepared_content["greeting_audio"] = base64.b64encode(greeting_tts.audio_data).decode()
+                prepared_content["greeting_duration_ms"] = greeting_tts.duration_ms
+
+            # Step 1.2: Generate interviewer self-introduction (7-9% of progress)
+            yield f"data: {json.dumps({'step': 'interviewer_intro_text', 'progress': 7, 'message': 'Preparing interviewer introduction...'})}\n\n"
+
+            interviewer_intro_prompt = f"""You are {persona.name}, a {persona.role} conducting a job interview.
+After the candidate responds to your greeting, you should briefly introduce yourself.
+Include: your name, your role/what you do, and what to expect in the interview.
+Keep it brief and natural (2-3 sentences). Be warm but professional.
+Example: "Great to meet you! So, a little about me - I'm {persona.name}, and I work as a {persona.role} here.
+Today we'll go through some questions about your experience and skills, and you'll also have a chance to ask me any questions at the end."
+Don't include the greeting - just the self-introduction part."""
+
+            interviewer_intro_response = await llm.generate(interviewer_intro_prompt)
+            interviewer_intro = interviewer_intro_response.text.strip().strip('"')
+            prepared_content["interviewer_intro"] = interviewer_intro
+
+            yield f"data: {json.dumps({'step': 'interviewer_intro_audio', 'progress': 9, 'message': 'Generating interviewer intro audio...'})}\n\n"
+
+            interviewer_intro_tts = await tts.synthesize(interviewer_intro, voice_model=voice_model)
+            if interviewer_intro_tts and interviewer_intro_tts.audio_data:
+                import base64
+                prepared_content["interviewer_intro_audio"] = base64.b64encode(interviewer_intro_tts.audio_data).decode()
+                prepared_content["interviewer_intro_duration_ms"] = interviewer_intro_tts.duration_ms
+
+            # Step 1.5: Generate intro question "Tell me about yourself" (11-13% of progress)
+            yield f"data: {json.dumps({'step': 'intro_text', 'progress': 11, 'message': 'Preparing intro question...'})}\n\n"
+
+            # Generate a contextual "tell me about yourself" intro
+            intro_prompt = f"""You are {persona.name}, a {persona.role} conducting a job interview.
+Generate a warm, natural way to ask the candidate to introduce themselves.
+This comes right after you've greeted them. Keep it brief (1-2 sentences).
+Examples: "Before we dive in, I'd love to hear a bit about you and your background."
+"So, tell me a little about yourself and what brings you here today."
+Don't be too formal. Be conversational."""
+
+            intro_response = await llm.generate(intro_prompt)
+            intro_question = intro_response.text.strip().strip('"')
+            prepared_content["intro_question"] = intro_question
+
+            yield f"data: {json.dumps({'step': 'intro_audio', 'progress': 13, 'message': 'Generating intro question audio...'})}\n\n"
+
+            intro_tts = await tts.synthesize(intro_question, voice_model=voice_model)
+            if intro_tts and intro_tts.audio_data:
+                import base64
+                prepared_content["intro_audio"] = base64.b64encode(intro_tts.audio_data).decode()
+                prepared_content["intro_duration_ms"] = intro_tts.duration_ms
+
+            # Step 2: Analyze JD and generate questions (15-35% of progress)
+            questions = []
+            jd_analysis = None
+            resume_data = None
+
+            if job_description_text:
+                yield f"data: {json.dumps({'step': 'jd_analysis', 'progress': 15, 'message': 'Analyzing job requirements...'})}\n\n"
+                jd_analysis = await jd_analyzer.analyze(job_description_text)
+
+                if profile and profile.resume_text:
+                    yield f"data: {json.dumps({'step': 'resume_parsing', 'progress': 17, 'message': 'Analyzing your resume...'})}\n\n"
+                    resume_data = await resume_parser.parse(profile.resume_text)
+
+            # Generate questions one by one with progress updates (19-35%)
+            progress_per_question_text = 16 / max(1, total_questions)  # 19-35% range
+            for i in range(total_questions):
+                progress = 19 + int((i + 1) * progress_per_question_text)
+                yield f"data: {json.dumps({'step': 'question_text', 'progress': progress, 'message': f'Generating question {i+1} of {total_questions}...', 'questions_generated': i + 1, 'total_questions': total_questions})}\n\n"
+
+                if jd_analysis:
+                    # Generate JD-tailored question
+                    q = await question_generator.generate_single_question(
+                        jd_analysis=jd_analysis,
+                        resume_data=resume_data,
+                        persona_role=persona.role,
+                    )
+                else:
+                    # Generate generic question
+                    q_response = await llm.generate_question(
+                        context=f"Role: {persona.role}",
+                        previous_response=None,
+                        job_description=None,
+                        question_type="behavioral",
+                    )
+                    q = type('Question', (), {'question': q_response.text if q_response else f"Tell me about yourself and your experience."})()
+
+                if q:
+                    questions.append(q)
+
+            yield f"data: {json.dumps({'step': 'questions_ordering', 'progress': 36, 'message': 'Ordering questions by difficulty and topic...', 'questions_generated': len(questions), 'total_questions': total_questions})}\n\n"
+
+            if jd_analysis:
+                questions = question_generator.create_question_set(
+                    questions,
+                    duration_minutes=session.duration_minutes,
+                )
+
+            # Update total_questions to reflect actual count after ordering/filtering
+            actual_question_count = len(questions)
+
+            # Store questions
+            for q in questions:
+                prepared_content["questions"].append(
+                    q.question if hasattr(q, 'question') else str(q)
+                )
+
+            # Emit an event with the final question count after ordering
+            yield f"data: {json.dumps({'step': 'questions_finalized', 'progress': 37, 'message': f'Prepared {actual_question_count} interview questions', 'questions_generated': actual_question_count, 'total_questions': actual_question_count})}\n\n"
+
+            # Step 3: Generate TTS for each question (38-70% of progress)
+            # Note: Don't send questions_prepared here to avoid resetting the UI counter
+            yield f"data: {json.dumps({'step': 'question_audio_start', 'progress': 38, 'message': f'Converting {actual_question_count} questions to speech...', 'total_questions': actual_question_count})}\n\n"
+
+            progress_per_question = 32 / max(1, actual_question_count)  # 38-70% range
+            for i, q in enumerate(questions):
+                question_text = q.question if hasattr(q, 'question') else str(q)
+                progress = 38 + int((i + 1) * progress_per_question)
+
+                yield f"data: {json.dumps({'step': 'question_audio', 'progress': progress, 'message': f'Generating voice for question {i+1} of {actual_question_count}...', 'questions_prepared': i + 1, 'total_questions': actual_question_count})}\n\n"
+
+                q_tts = await tts.synthesize(question_text, voice_model=voice_model)
+                if q_tts and q_tts.audio_data:
+                    import base64
+                    prepared_content["question_audio"].append({
+                        "audio": base64.b64encode(q_tts.audio_data).decode(),
+                        "duration_ms": q_tts.duration_ms,
+                    })
+                else:
+                    prepared_content["question_audio"].append(None)
+
+            # Step 3.5: Generate candidate questions transition (72-76% of progress)
+            yield f"data: {json.dumps({'step': 'candidate_questions_transition_text', 'progress': 72, 'message': 'Preparing candidate questions transition...'})}\n\n"
+
+            transition_prompt = f"""You are {persona.name}, a {persona.role} conducting a job interview.
+All the interview questions are done. Now you need to transition to letting the candidate ask questions.
+Generate a natural, warm remark to signal this transition (2-3 sentences).
+Example: "That's all the questions I have for you today. Now, I'd love to give you a chance to ask me anything.
+Do you have any questions about the role, the team, or anything else?"
+Be conversational and encouraging."""
+
+            transition_response = await llm.generate(transition_prompt)
+            transition_text = transition_response.text.strip().strip('"')
+            prepared_content["candidate_questions_transition"] = transition_text
+
+            yield f"data: {json.dumps({'step': 'candidate_questions_transition_audio', 'progress': 75, 'message': 'Generating transition audio...'})}\n\n"
+
+            transition_tts = await tts.synthesize(transition_text, voice_model=voice_model)
+            if transition_tts and transition_tts.audio_data:
+                import base64
+                prepared_content["candidate_questions_transition_audio"] = base64.b64encode(transition_tts.audio_data).decode()
+                prepared_content["candidate_questions_transition_duration_ms"] = transition_tts.duration_ms
+
+            # Step 4: Generate closing (78-90% of progress)
+            yield f"data: {json.dumps({'step': 'closing_text', 'progress': 78, 'message': 'Creating closing remarks...'})}\n\n"
+
+            closing = await llm.generate_closing(
+                persona_name=persona.name,
+                persona_role=persona.role,
+                questions_asked=len(questions),
+            )
+            prepared_content["closing"] = closing
+
+            yield f"data: {json.dumps({'step': 'closing_audio', 'progress': 85, 'message': 'Generating closing audio...'})}\n\n"
+
+            closing_tts = await tts.synthesize(closing, voice_model=voice_model)
+            if closing_tts and closing_tts.audio_data:
+                import base64
+                prepared_content["closing_audio"] = base64.b64encode(closing_tts.audio_data).decode()
+                prepared_content["closing_duration_ms"] = closing_tts.duration_ms
+
+            # Store prepared content
+            _prepared_sessions[session_id] = prepared_content
+
+            yield f"data: {json.dumps({'step': 'complete', 'progress': 100, 'message': 'Interview ready! Click Begin Interview to start.', 'questions_prepared': actual_question_count, 'total_questions': actual_question_count})}\n\n"
+
+        except Exception as e:
+            yield f"data: {json.dumps({'step': 'error', 'progress': 0, 'message': str(e), 'error': True})}\n\n"
+
+    return StreamingResponse(
+        generate_progress(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+        },
+    )
+
+
+@router.get("/profiles/{profile_id}/sessions/{session_id}/preparation-status")
+async def get_preparation_status(
+    profile_id: str,
+    session_id: str,
+    db: AsyncSession = Depends(get_db),
+) -> PreparationStatus:
+    """Get the current preparation status for a session."""
+    # Verify session exists
+    result = await db.execute(
+        select(InterviewSession).where(
+            InterviewSession.id == session_id,
+            InterviewSession.profile_id == profile_id,
+        )
+    )
+    session = result.scalar_one_or_none()
+    if not session:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Session not found: {session_id}",
+        )
+
+    # Check if preparation is complete
+    prepared = _prepared_sessions.get(session_id)
+    if prepared:
+        return PreparationStatus(
+            session_id=session_id,
+            status="ready",
+            progress=100,
+            current_step="complete",
+            total_questions=len(prepared.get("questions", [])),
+            questions_prepared=len(prepared.get("questions", [])),
+            greeting_ready=prepared.get("greeting") is not None,
+            closing_ready=prepared.get("closing") is not None,
+        )
+
+    return PreparationStatus(
+        session_id=session_id,
+        status="pending",
+        progress=0,
+        current_step="not_started",
+        total_questions=max(3, session.duration_minutes // 3),
+        questions_prepared=0,
+        greeting_ready=False,
+        closing_ready=False,
+    )
+
+
+@router.get("/profiles/{profile_id}/sessions/{session_id}/prepared-content")
+async def get_prepared_content(
+    profile_id: str,
+    session_id: str,
+    db: AsyncSession = Depends(get_db),
+):
+    """Get the prepared content for a session."""
+    # Verify session exists
+    result = await db.execute(
+        select(InterviewSession).where(
+            InterviewSession.id == session_id,
+            InterviewSession.profile_id == profile_id,
+        )
+    )
+    session = result.scalar_one_or_none()
+    if not session:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Session not found: {session_id}",
+        )
+
+    prepared = _prepared_sessions.get(session_id)
+    if not prepared:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Session content not prepared yet",
+        )
+
+    return prepared
+
+
+@router.post("/profiles/{profile_id}/sessions/{session_id}/prepare-mock")
+async def prepare_mock_session(
+    profile_id: str,
+    session_id: str,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Quick mock preparation for testing - uses pre-defined content.
+    Creates greeting + 1 question + closing with TTS audio.
+    Designed for fast testing of the interview flow.
+    """
+    import base64
+
+    # Verify session exists
+    result = await db.execute(
+        select(InterviewSession).where(
+            InterviewSession.id == session_id,
+            InterviewSession.profile_id == profile_id,
+        )
+    )
+    session = result.scalar_one_or_none()
+    if not session:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Session not found: {session_id}",
+        )
+
+    # Get persona for voice model
+    persona_result = await db.execute(
+        select(InterviewerPersona).where(InterviewerPersona.id == session.persona_id)
+    )
+    persona = persona_result.scalar_one_or_none()
+    if not persona:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Persona not found: {session.persona_id}",
+        )
+
+    voice_model = persona.voice_model if hasattr(persona, 'voice_model') else None
+
+    # Pre-defined mock content
+    mock_greeting = f"Hello! I'm {persona.name}, and I'll be conducting your interview today. Thanks for joining me - let's get started!"
+    mock_interviewer_intro = f"Great to meet you! So, a little about me - I'm {persona.name}, and I work as a {persona.role} here. Today we'll go through some questions about your experience and skills, and you'll also have a chance to ask me any questions at the end."
+    mock_intro = "So, before we dive in, could you tell me a bit about yourself and your background?"
+    mock_question = "Can you describe a challenging situation you faced in a previous role and how you handled it? I'm interested in hearing about your problem-solving approach."
+    mock_transition = "That's all the questions I have for you today. Now, I'd love to give you a chance to ask me anything. Do you have any questions about the role, the team, or anything else?"
+    mock_closing = "That's all the time we have for today. Thank you so much for your time - it was great speaking with you. We'll be in touch soon with next steps. Take care!"
+
+    tts = TextToSpeech()
+
+    # Generate audio for all content
+    prepared_content = {
+        "greeting": mock_greeting,
+        "greeting_audio": None,
+        "greeting_duration_ms": 0,
+        "interviewer_intro": mock_interviewer_intro,
+        "interviewer_intro_audio": None,
+        "interviewer_intro_duration_ms": 0,
+        "intro_question": mock_intro,
+        "intro_audio": None,
+        "intro_duration_ms": 0,
+        "questions": [mock_question],
+        "question_audio": [],
+        "candidate_questions_transition": mock_transition,
+        "candidate_questions_transition_audio": None,
+        "candidate_questions_transition_duration_ms": 0,
+        "closing": mock_closing,
+        "closing_audio": None,
+        "closing_duration_ms": 0,
+    }
+
+    # Generate greeting audio
+    greeting_tts = await tts.synthesize(mock_greeting, voice_model=voice_model)
+    if greeting_tts and greeting_tts.audio_data:
+        prepared_content["greeting_audio"] = base64.b64encode(greeting_tts.audio_data).decode()
+        prepared_content["greeting_duration_ms"] = greeting_tts.duration_ms
+
+    # Generate interviewer intro audio
+    interviewer_intro_tts = await tts.synthesize(mock_interviewer_intro, voice_model=voice_model)
+    if interviewer_intro_tts and interviewer_intro_tts.audio_data:
+        prepared_content["interviewer_intro_audio"] = base64.b64encode(interviewer_intro_tts.audio_data).decode()
+        prepared_content["interviewer_intro_duration_ms"] = interviewer_intro_tts.duration_ms
+
+    # Generate intro audio
+    intro_tts = await tts.synthesize(mock_intro, voice_model=voice_model)
+    if intro_tts and intro_tts.audio_data:
+        prepared_content["intro_audio"] = base64.b64encode(intro_tts.audio_data).decode()
+        prepared_content["intro_duration_ms"] = intro_tts.duration_ms
+
+    # Generate question audio
+    question_tts = await tts.synthesize(mock_question, voice_model=voice_model)
+    if question_tts and question_tts.audio_data:
+        prepared_content["question_audio"].append({
+            "audio": base64.b64encode(question_tts.audio_data).decode(),
+            "duration_ms": question_tts.duration_ms,
+        })
+    else:
+        prepared_content["question_audio"].append(None)
+
+    # Generate candidate questions transition audio
+    transition_tts = await tts.synthesize(mock_transition, voice_model=voice_model)
+    if transition_tts and transition_tts.audio_data:
+        prepared_content["candidate_questions_transition_audio"] = base64.b64encode(transition_tts.audio_data).decode()
+        prepared_content["candidate_questions_transition_duration_ms"] = transition_tts.duration_ms
+
+    # Generate closing audio
+    closing_tts = await tts.synthesize(mock_closing, voice_model=voice_model)
+    if closing_tts and closing_tts.audio_data:
+        prepared_content["closing_audio"] = base64.b64encode(closing_tts.audio_data).decode()
+        prepared_content["closing_duration_ms"] = closing_tts.duration_ms
+
+    # Store prepared content
+    _prepared_sessions[session_id] = prepared_content
+
+    return {
+        "status": "ready",
+        "message": "Mock interview prepared with greeting, 1 question, and closing",
+        "total_questions": 1,
+    }
+
+
+@router.get("/profiles/{profile_id}/sessions/{session_id}/transcript")
+async def get_session_transcript(
+    profile_id: str,
+    session_id: str,
+    db: AsyncSession = Depends(get_db),
+):
+    """Get the transcript entries for a completed session."""
+    # Verify session exists
+    result = await db.execute(
+        select(InterviewSession).where(
+            InterviewSession.id == session_id,
+            InterviewSession.profile_id == profile_id,
+        )
+    )
+    session = result.scalar_one_or_none()
+    if not session:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Session not found: {session_id}",
+        )
+
+    transcript_service = TranscriptService(db)
+    entries = await transcript_service.get_entries(session_id, final_only=True)
+
+    return {
+        "session_id": session_id,
+        "entries": [
+            {
+                "id": entry.id,
+                "timestamp": entry.timestamp,
+                "speaker": entry.speaker,
+                "text": entry.text,
+                "confidence": entry.confidence,
+            }
+            for entry in entries
+        ],
+    }

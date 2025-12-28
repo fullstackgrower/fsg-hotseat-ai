@@ -1,0 +1,47 @@
+# =============================================================================
+# Hotseat-AI: Docker Compose for Local Development/Deployment
+# =============================================================================
+# Usage:
+#   docker compose up          # Start the application
+#   docker compose up -d       # Start in background
+#   docker compose down        # Stop and remove containers
+#   docker compose logs -f     # View logs
+# =============================================================================
+
+services:
+  hotseat:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: hotseat-ai
+    ports:
+      - "3000:8000"
+    volumes:
+      # Persist data (SQLite database, session recordings, reports)
+      - hotseat-data:/data
+      # AI models (downloaded on first run)
+      - hotseat-models:/data/models
+    environment:
+      - HOTSEAT_DATA_DIR=/data
+      - HOTSEAT_MODEL_DIR=/data/models
+      - HOTSEAT_LOG_LEVEL=info
+    restart: unless-stopped
+    # Resource limits for AI inference
+    deploy:
+      resources:
+        limits:
+          memory: 8G
+        reservations:
+          memory: 4G
+    healthcheck:
+      test: ["CMD", "python", "-c", "import httpx; httpx.get('http://localhost:8000/api/v1/system/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+volumes:
+  hotseat-data:
+    driver: local
+  hotseat-models:
+    driver: local

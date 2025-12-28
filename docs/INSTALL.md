@@ -1,0 +1,382 @@
+# Installation Guide
+
+This guide covers installing Hotseat AI from pre-built releases and building from source.
+
+## Installing from Release
+
+### Download
+
+Download the latest release for your platform from the [Releases page](../../releases):
+
+| Platform | File | Notes |
+|----------|------|-------|
+| macOS (Apple Silicon) | `Hotseat-AI_x.x.x_aarch64.dmg` | M1, M2, M3 Macs |
+| macOS (Intel) | `Hotseat-AI_x.x.x_x64.dmg` | Older Intel Macs |
+| Windows | `Hotseat-AI_x.x.x_x64-setup.msi` | Windows 10/11 64-bit |
+| Linux (Debian/Ubuntu) | `hotseat-ai_x.x.x_amd64.deb` | Ubuntu, Debian, Mint |
+| Linux (Universal) | `Hotseat-AI_x.x.x_amd64.AppImage` | Any Linux distribution |
+
+### macOS Installation
+
+1. Download the `.dmg` file for your Mac type:
+   - **Apple Silicon** (M1/M2/M3): Download the `aarch64` version
+   - **Intel Mac**: Download the `x64` version
+
+2. Open the downloaded `.dmg` file
+
+3. Drag **Hotseat AI** to your **Applications** folder
+
+4. Eject the disk image
+
+5. Open Hotseat AI from Applications
+   - If blocked by Gatekeeper, see [SECURITY.md](./SECURITY.md#macos---gatekeeper)
+
+### Windows Installation
+
+1. Download the `.msi` installer
+
+2. Double-click the installer to run it
+   - If SmartScreen appears, click "More info" then "Run anyway"
+   - See [SECURITY.md](./SECURITY.md#windows---smartscreen)
+
+3. Follow the installation wizard:
+   - Accept the license agreement
+   - Choose installation directory (default: `C:\Program Files\Hotseat AI\`)
+   - Click Install
+
+4. Launch from the Start Menu or desktop shortcut
+
+### Linux Installation
+
+#### Debian/Ubuntu (.deb)
+
+```bash
+# Download the .deb file, then:
+sudo dpkg -i hotseat-ai_*.deb
+
+# If there are missing dependencies:
+sudo apt-get install -f
+
+# Launch
+hotseat-ai
+```
+
+#### AppImage (Universal)
+
+```bash
+# Download the AppImage, then make it executable:
+chmod +x Hotseat-AI-*.AppImage
+
+# Run the application:
+./Hotseat-AI-*.AppImage
+```
+
+Optional: Integrate with your desktop environment:
+```bash
+# Using AppImageLauncher (if installed)
+# Just double-click the AppImage and choose "Integrate and run"
+```
+
+## Building from Source
+
+### Prerequisites
+
+#### All Platforms
+
+- **Git**: For cloning the repository
+- **Node.js 20+**: For the frontend build
+- **Python 3.11+**: For the backend
+- **Rust (stable)**: For Tauri
+
+#### macOS Additional Requirements
+
+```bash
+# Install Xcode Command Line Tools
+xcode-select --install
+
+# Install Homebrew (if not installed)
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+
+# Install Rust
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+
+# Install Python (if not using system Python)
+brew install python@3.11
+```
+
+#### Windows Additional Requirements
+
+1. **Visual Studio Build Tools**
+   - Download from [Visual Studio Downloads](https://visualstudio.microsoft.com/downloads/)
+   - Install "Desktop development with C++"
+
+2. **Rust**
+   - Download from [rustup.rs](https://rustup.rs/)
+
+3. **Python 3.11+**
+   - Download from [python.org](https://www.python.org/downloads/)
+   - Check "Add Python to PATH" during installation
+
+4. **Node.js**
+   - Download from [nodejs.org](https://nodejs.org/)
+
+#### Linux Additional Requirements
+
+##### Ubuntu/Debian
+
+```bash
+# System dependencies
+sudo apt-get update
+sudo apt-get install -y \
+    build-essential \
+    curl \
+    wget \
+    libssl-dev \
+    libgtk-3-dev \
+    libwebkit2gtk-4.0-dev \
+    libayatana-appindicator3-dev \
+    librsvg2-dev \
+    python3.11 \
+    python3.11-venv \
+    python3-pip
+
+# Install Rust
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+source ~/.cargo/env
+
+# Install Node.js (via NodeSource)
+curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+sudo apt-get install -y nodejs
+```
+
+##### Fedora
+
+```bash
+sudo dnf install -y \
+    gcc \
+    openssl-devel \
+    gtk3-devel \
+    webkit2gtk4.0-devel \
+    libayatana-appindicator-gtk3 \
+    librsvg2-devel \
+    python3.11 \
+    nodejs
+```
+
+### Clone and Setup
+
+```bash
+# Clone the repository
+git clone https://github.com/your-org/hotseat-ai.git
+cd hotseat-ai
+
+# Create Python virtual environment
+cd backend
+python3.11 -m venv venv
+source venv/bin/activate  # Windows: venv\Scripts\activate
+pip install -r requirements.txt
+cd ..
+
+# Install frontend dependencies
+cd frontend
+npm install
+cd ..
+
+# Install Tauri CLI
+cargo install tauri-cli
+```
+
+### Development Mode
+
+Run the app in development mode with hot reloading:
+
+```bash
+cd frontend
+npm run tauri dev
+```
+
+This will:
+1. Start the Vite dev server for the frontend
+2. Start the Python backend
+3. Launch the Tauri window
+
+### Production Build
+
+Build a production release:
+
+```bash
+# Full build (backend + frontend + Tauri)
+./scripts/package.sh --release
+
+# Skip specific steps if needed
+./scripts/package.sh --release --skip-backend
+```
+
+#### Build Output Locations
+
+| Platform | Output Directory | Files |
+|----------|------------------|-------|
+| macOS | `src-tauri/target/release/bundle/dmg/` | `.dmg` installer |
+| macOS | `src-tauri/target/release/bundle/macos/` | `.app` bundle |
+| Windows | `src-tauri/target/release/bundle/msi/` | `.msi` installer |
+| Linux | `src-tauri/target/release/bundle/deb/` | `.deb` package |
+| Linux | `src-tauri/target/release/bundle/appimage/` | `.AppImage` |
+
+### Build Scripts
+
+The `scripts/` directory contains build automation:
+
+| Script | Purpose |
+|--------|---------|
+| `package.sh` | Full application build |
+| `package-backend.sh` | Python backend bundling with PyInstaller |
+| `build-frontend.sh` | Frontend production build |
+
+### Cross-Compilation
+
+#### macOS Universal Binary
+
+Build for both Intel and Apple Silicon:
+
+```bash
+# Add targets
+rustup target add x86_64-apple-darwin
+rustup target add aarch64-apple-darwin
+
+# Build for Intel
+npm run tauri build -- --target x86_64-apple-darwin
+
+# Build for Apple Silicon
+npm run tauri build -- --target aarch64-apple-darwin
+```
+
+#### Windows from Linux (Experimental)
+
+Cross-compilation for Windows requires additional setup and is not fully supported.
+
+## Post-Installation Setup
+
+### First Launch
+
+1. **System Requirements Check**
+   - The app verifies your system meets requirements
+   - Grant microphone permissions when prompted
+
+2. **AI Model Download**
+   - Required models are downloaded automatically
+   - This may take several minutes depending on your connection
+   - Total download size: approximately 3-5 GB
+
+3. **Profile Creation**
+   - Enter your name
+   - Specify your target role
+
+### Model Management
+
+Models are stored in the application data directory:
+- **macOS**: `~/Library/Application Support/hotseat-ai/models/`
+- **Windows**: `%APPDATA%\hotseat-ai\models\`
+- **Linux**: `~/.config/hotseat-ai/models/`
+
+To manage models:
+1. Open Settings
+2. Go to "AI Models"
+3. Download, update, or remove models
+
+### Configuration Files
+
+Application settings are stored in:
+- **macOS**: `~/Library/Application Support/hotseat-ai/config.json`
+- **Windows**: `%APPDATA%\hotseat-ai\config.json`
+- **Linux**: `~/.config/hotseat-ai/config.json`
+
+## Troubleshooting Installation
+
+### Build Fails: Missing Dependencies
+
+**macOS:**
+```bash
+xcode-select --install
+brew install python@3.11 node
+```
+
+**Linux:**
+```bash
+sudo apt-get install -y libwebkit2gtk-4.0-dev libgtk-3-dev
+```
+
+### Rust Compilation Errors
+
+Update Rust to the latest stable version:
+```bash
+rustup update stable
+```
+
+### Node.js/npm Errors
+
+Clear npm cache and reinstall:
+```bash
+cd frontend
+rm -rf node_modules package-lock.json
+npm install
+```
+
+### Python Virtual Environment Issues
+
+Recreate the virtual environment:
+```bash
+cd backend
+rm -rf venv
+python3.11 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+```
+
+### PyInstaller Build Fails
+
+Ensure PyInstaller is installed:
+```bash
+pip install pyinstaller
+```
+
+### Tauri Build Fails on Linux
+
+Install all required development libraries:
+```bash
+sudo apt-get install -y \
+    libwebkit2gtk-4.0-dev \
+    libayatana-appindicator3-dev \
+    librsvg2-dev
+```
+
+## Uninstallation
+
+### macOS
+
+1. Drag Hotseat AI from Applications to Trash
+2. Optionally delete data:
+   ```bash
+   rm -rf ~/Library/Application\ Support/hotseat-ai/
+   ```
+
+### Windows
+
+1. Open Settings > Apps
+2. Find Hotseat AI and click Uninstall
+3. Optionally delete data:
+   - Delete `%APPDATA%\hotseat-ai\`
+
+### Linux
+
+**DEB package:**
+```bash
+sudo apt-get remove hotseat-ai
+```
+
+**AppImage:**
+- Simply delete the AppImage file
+
+**Data cleanup:**
+```bash
+rm -rf ~/.config/hotseat-ai/
+```

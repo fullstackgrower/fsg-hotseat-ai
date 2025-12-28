@@ -1,0 +1,447 @@
+"""Report API routes."""
+
+import asyncio
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import JSONResponse, Response
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ...models import PerformanceReport, InterviewSession, UserProfile, InterviewerPersona, JobDescription
+from ...models.session import SessionStatus
+from ...storage.database import get_db, get_session
+from ...services import ProgressAnalyzer, PDFExporter, ReportGenerator
+
+router = APIRouter()
+
+# Track sessions with report generation in progress to prevent duplicate generations
+_report_generation_in_progress: set[str] = set()
+
+
+class FeedbackItemResponse(BaseModel):
+    """Feedback item response."""
+
+    category: str
+    score: int
+    feedback: str
+    suggestion: Optional[str] = None
+
+
+class NonverbalFeedbackResponse(BaseModel):
+    """Nonverbal feedback response."""
+
+    eye_contact_percentage: float
+    observations: list[dict]
+    posture_notes: Optional[str] = None
+
+
+class QADetailResponse(BaseModel):
+    """Q&A detail response for per-question analysis."""
+
+    question_number: int
+    question: str
+    answer: str
+    skipped: bool
+    scores: Optional[dict] = None
+    feedback: Optional[str] = None
+    suggestion: Optional[str] = None
+
+
+class ReportResponse(BaseModel):
+    """Performance report response."""
+
+    id: str
+    session_id: str
+    overall_score: int
+    clarity_score: int
+    technical_accuracy_score: int
+    confidence_score: int
+    relevance_score: int
+    feedback_items: list[FeedbackItemResponse]
+    qa_details: list[QADetailResponse] = []
+    nonverbal_feedback: Optional[NonverbalFeedbackResponse] = None
+    recommendations: list[str]
+    strengths: list[str]
+    areas_for_improvement: list[str]
+    transcript_summary: Optional[str] = None
+    generated_at: str
+
+    class Config:
+        from_attributes = True
+
+
+class CategoryProgressResponse(BaseModel):
+    """Category progress response."""
+
+    category: str
+    current_score: float
+    previous_score: float
+    change: float
+    trend: str
+
+
+class ProgressResponse(BaseModel):
+    """Progress tracking response."""
+
+    total_sessions: int
+    completed_sessions: int
+    average_score: Optional[float] = None
+    score_trend: list[dict]
+    category_averages: dict
+    category_progress: list[CategoryProgressResponse]
+    improvement_areas: list[str]
+    strengths: list[str]
+    streak_days: int
+    best_score: Optional[float] = None
+    worst_score: Optional[float] = None
+
+
+@router.get("/profiles/{profile_id}/sessions/{session_id}/report", response_model=ReportResponse)
+async def get_session_report(
+    profile_id: str,
+    session_id: str,
+    db: AsyncSession = Depends(get_db),
+):
+    """Get the performance report for a session."""
+    # Verify session exists
+    session_result = await db.execute(
+        select(InterviewSession).where(
+            InterviewSession.id == session_id,
+            InterviewSession.profile_id == profile_id,
+        )
+    )
+    session = session_result.scalar_one_or_none()
+    if not session:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Session not found: {session_id}",
+        )
+
+    # Get report
+    result = await db.execute(
+        select(PerformanceReport).where(PerformanceReport.session_id == session_id)
+    )
+    report = result.scalar_one_or_none()
+
+    if not report:
+        # If session is completed, trigger report generation in background
+        if session.status in [SessionStatus.COMPLETED.value, "completed", "abandoned"]:
+            # Check if generation is already in progress for this session
+            if session_id in _report_generation_in_progress:
+                print(f"[Reports] Report generation already in progress for session {session_id}")
+                # Return 202 Accepted to indicate processing is ongoing
+                return JSONResponse(
+                    status_code=status.HTTP_202_ACCEPTED,
+                    content={
+                        "status": "generating",
+                        "message": "Report generation in progress. Please retry in a few seconds.",
+                        "session_id": session_id,
+                    }
+                )
+
+            # Mark as in progress before starting
+            _report_generation_in_progress.add(session_id)
+            print(f"[Reports] Starting report generation for session {session_id}")
+
+            # Trigger generation in background
+            async def generate_report_background():
+                try:
+                    async with get_session() as bg_db:
+                        # Check if report already exists (race condition prevention)
+                        existing_result = await bg_db.execute(
+                            select(PerformanceReport).where(PerformanceReport.session_id == session_id)
+                        )
+                        if existing_result.scalar_one_or_none():
+                            print(f"[Reports] Report already exists for session {session_id}, skipping")
+                            return
+
+                        # Re-fetch session
+                        session_result = await bg_db.execute(
+                            select(InterviewSession).where(InterviewSession.id == session_id)
+                        )
+                        bg_session = session_result.scalar_one_or_none()
+                        if bg_session:
+                            generator = ReportGenerator(bg_db)
+                            await generator.generate(bg_session)
+                            print(f"[Reports] Report generated for session {session_id}")
+                except Exception as e:
+                    print(f"[Reports] Error generating report for session {session_id}: {e}")
+                    import traceback
+                    traceback.print_exc()
+                finally:
+                    # Always remove from in-progress set when done (success or failure)
+                    _report_generation_in_progress.discard(session_id)
+                    print(f"[Reports] Removed session {session_id} from in-progress set")
+
+            asyncio.create_task(generate_report_background())
+            # Return 202 Accepted to indicate processing has started
+            return JSONResponse(
+                status_code=status.HTTP_202_ACCEPTED,
+                content={
+                    "status": "generating",
+                    "message": "Report generation started. Please retry in a few seconds.",
+                    "session_id": session_id,
+                }
+            )
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Report not yet generated for session: {session_id}",
+            )
+
+    # Build feedback items
+    feedback_items = []
+    for f in report.feedback_items or []:
+        feedback_items.append(FeedbackItemResponse(
+            category=f.get("category", "general"),
+            score=f.get("score", 0),
+            feedback=f.get("feedback", ""),
+            suggestion=f.get("suggestion"),
+        ))
+
+    return ReportResponse(
+        id=report.id,
+        session_id=report.session_id,
+        overall_score=report.overall_score,
+        clarity_score=report.clarity_score,
+        technical_accuracy_score=report.technical_accuracy_score,
+        confidence_score=report.confidence_score,
+        relevance_score=report.relevance_score,
+        feedback_items=feedback_items,
+        nonverbal_feedback=NonverbalFeedbackResponse(**report.nonverbal_feedback)
+        if report.nonverbal_feedback
+        else None,
+        recommendations=report.recommendations or [],
+        strengths=report.strengths or [],
+        areas_for_improvement=report.areas_for_improvement or [],
+        transcript_summary=report.transcript_summary,
+        generated_at=report.generated_at.isoformat(),
+    )
+
+
+@router.post("/profiles/{profile_id}/sessions/{session_id}/report")
+async def generate_session_report(
+    profile_id: str,
+    session_id: str,
+    db: AsyncSession = Depends(get_db),
+):
+    """Trigger report generation for a completed session."""
+    # Verify session exists and is completed
+    session_result = await db.execute(
+        select(InterviewSession).where(
+            InterviewSession.id == session_id,
+            InterviewSession.profile_id == profile_id,
+        )
+    )
+    session = session_result.scalar_one_or_none()
+    if not session:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Session not found: {session_id}",
+        )
+
+    if session.status not in ["completed", "abandoned"]:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Can only generate reports for completed sessions",
+        )
+
+    # Check if report already exists
+    existing = await db.execute(
+        select(PerformanceReport).where(PerformanceReport.session_id == session_id)
+    )
+    if existing.scalar_one_or_none():
+        return {"status": "already_generated", "session_id": session_id}
+
+    # Generate report
+    generator = ReportGenerator(db)
+    report = await generator.generate(session)
+
+    return {
+        "status": "generated",
+        "session_id": session_id,
+        "report_id": report.id,
+        "overall_score": report.overall_score,
+    }
+
+
+@router.delete("/profiles/{profile_id}/sessions/{session_id}/report")
+async def delete_session_report(
+    profile_id: str,
+    session_id: str,
+    db: AsyncSession = Depends(get_db),
+):
+    """Delete the existing report for a session to allow regeneration."""
+    # Verify session exists
+    session_result = await db.execute(
+        select(InterviewSession).where(
+            InterviewSession.id == session_id,
+            InterviewSession.profile_id == profile_id,
+        )
+    )
+    session = session_result.scalar_one_or_none()
+    if not session:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Session not found: {session_id}",
+        )
+
+    # Find and delete existing report
+    result = await db.execute(
+        select(PerformanceReport).where(PerformanceReport.session_id == session_id)
+    )
+    report = result.scalar_one_or_none()
+
+    if not report:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No report exists for this session",
+        )
+
+    await db.delete(report)
+    await db.commit()
+
+    return {"status": "deleted", "session_id": session_id}
+
+
+@router.get("/profiles/{profile_id}/sessions/{session_id}/report/pdf")
+async def download_report_pdf(
+    profile_id: str,
+    session_id: str,
+    db: AsyncSession = Depends(get_db),
+):
+    """Download the report as PDF."""
+    # Verify session exists
+    session_result = await db.execute(
+        select(InterviewSession).where(
+            InterviewSession.id == session_id,
+            InterviewSession.profile_id == profile_id,
+        )
+    )
+    session = session_result.scalar_one_or_none()
+    if not session:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Session not found: {session_id}",
+        )
+
+    # Get report
+    report_result = await db.execute(
+        select(PerformanceReport).where(PerformanceReport.session_id == session_id)
+    )
+    report = report_result.scalar_one_or_none()
+    if not report:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Report not yet generated for this session",
+        )
+
+    # Get persona name
+    persona_name = None
+    if session.persona_id:
+        persona_result = await db.execute(
+            select(InterviewerPersona).where(InterviewerPersona.id == session.persona_id)
+        )
+        persona = persona_result.scalar_one_or_none()
+        if persona:
+            persona_name = persona.name
+
+    # Get job title
+    job_title = None
+    if session.job_description_id:
+        job_result = await db.execute(
+            select(JobDescription).where(JobDescription.id == session.job_description_id)
+        )
+        job = job_result.scalar_one_or_none()
+        if job:
+            job_title = job.title
+
+    # Generate PDF
+    exporter = PDFExporter()
+    pdf_content = await exporter.export_report(
+        report=report,
+        session=session,
+        persona_name=persona_name,
+        job_title=job_title,
+    )
+
+    return Response(
+        content=pdf_content,
+        media_type=exporter.get_content_type(),
+        headers={
+            "Content-Disposition": f'attachment; filename="{exporter.get_filename(session)}"'
+        },
+    )
+
+
+@router.get("/profiles/{profile_id}/progress", response_model=ProgressResponse)
+async def get_profile_progress(
+    profile_id: str,
+    days: int = 30,
+    db: AsyncSession = Depends(get_db),
+):
+    """Get comprehensive progress tracking data for a profile."""
+    # Verify profile exists
+    profile_result = await db.execute(
+        select(UserProfile).where(UserProfile.id == profile_id)
+    )
+    if not profile_result.scalar_one_or_none():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Profile not found: {profile_id}",
+        )
+
+    # Use ProgressAnalyzer for comprehensive analysis
+    analyzer = ProgressAnalyzer(db)
+    summary = await analyzer.get_progress_summary(profile_id, days=days)
+
+    return ProgressResponse(
+        total_sessions=summary.total_sessions,
+        completed_sessions=summary.completed_sessions,
+        average_score=summary.average_score,
+        score_trend=[
+            {"date": t.date, "score": t.score, "sessions_count": t.sessions_count}
+            for t in summary.score_trend
+        ],
+        category_averages=summary.category_averages,
+        category_progress=[
+            CategoryProgressResponse(
+                category=p.category,
+                current_score=p.current_score,
+                previous_score=p.previous_score,
+                change=p.change,
+                trend=p.trend,
+            )
+            for p in summary.category_progress
+        ],
+        improvement_areas=summary.improvement_areas,
+        strengths=summary.strengths,
+        streak_days=summary.streak_days,
+        best_score=summary.best_score,
+        worst_score=summary.worst_score,
+    )
+
+
+@router.get("/profiles/{profile_id}/progress/comparison")
+async def get_progress_comparison(
+    profile_id: str,
+    days: int = 30,
+    db: AsyncSession = Depends(get_db),
+):
+    """Compare current period progress with previous period."""
+    # Verify profile exists
+    profile_result = await db.execute(
+        select(UserProfile).where(UserProfile.id == profile_id)
+    )
+    if not profile_result.scalar_one_or_none():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Profile not found: {profile_id}",
+        )
+
+    analyzer = ProgressAnalyzer(db)
+    comparison = await analyzer.get_comparison_with_previous_period(profile_id, days=days)
+
+    return comparison
