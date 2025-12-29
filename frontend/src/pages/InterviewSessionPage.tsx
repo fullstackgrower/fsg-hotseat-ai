@@ -3,9 +3,10 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useSessionStore, useTranscriptStore } from '@/services/store';
 import { personas, sessions, type PreparationProgressEvent } from '@/services/api';
 import { useSession } from '@/hooks/useSession';
+import { useVideoCapture, useFrameUpload } from '@/hooks/useVideoCapture';
 import { Button } from '@/components/ui';
 import { VideoFeed } from '@/components/session/VideoFeed';
-import { PhaseTimeline, CandidateQuestionsControls } from '@/components/session';
+import { PhaseTimeline } from '@/components/session';
 import { AudioLevelMeter } from '@/hooks/useAudioRecording';
 import type { InterviewerPersona } from '../../shared/types/api';
 
@@ -39,6 +40,73 @@ export default function InterviewSessionPage() {
 
   // Ref for auto-scrolling transcript
   const transcriptEndRef = useRef<HTMLDivElement | null>(null);
+
+  // Video capture for body language analysis
+  const videoElementRef = useRef<HTMLVideoElement | null>(null);
+  const [isVideoReady, setIsVideoReady] = useState(false);
+  const videoCapture = useVideoCapture({
+    captureInterval: 5000, // Capture every 5 seconds
+    maxCaptures: 100,
+    quality: 0.7,
+    enabled: videoEnabled,
+  });
+  const frameUpload = useFrameUpload({
+    profileId: profileId || '',
+    sessionId: sessionId || '',
+    onUploadComplete: (snapshotId) => {
+      console.log('[VideoCapture] Frame uploaded:', snapshotId);
+    },
+    onUploadError: (error) => {
+      console.warn('[VideoCapture] Upload failed:', error.message);
+    },
+  });
+
+  // Handle video element ready for capture
+  const handleVideoReady = useCallback((video: HTMLVideoElement) => {
+    videoElementRef.current = video;
+    setIsVideoReady(true);
+    console.log('[VideoCapture] Video element ready for capture', {
+      videoWidth: video.videoWidth,
+      videoHeight: video.videoHeight,
+      readyState: video.readyState
+    });
+  }, []);
+
+  // Upload frames when captured
+  useEffect(() => {
+    if (videoCapture.lastCapture && pagePhase === 'interviewing' && videoEnabled) {
+      frameUpload.uploadFrame(videoCapture.lastCapture.blob);
+    }
+  }, [videoCapture.lastCapture, pagePhase, videoEnabled]);
+
+  // Start/stop video capture based on interview phase
+  useEffect(() => {
+    const video = videoElementRef.current;
+    console.log('[VideoCapture] Effect check:', {
+      pagePhase,
+      videoEnabled,
+      isVideoReady,
+      hasVideo: !!video,
+      isCapturing: videoCapture.isCapturing
+    });
+
+    if (pagePhase === 'interviewing' && videoEnabled && isVideoReady && video && !videoCapture.isCapturing) {
+      console.log('[VideoCapture] Starting periodic frame capture');
+      videoCapture.startCapture(video);
+    } else if ((pagePhase !== 'interviewing' || !videoEnabled) && videoCapture.isCapturing) {
+      console.log('[VideoCapture] Stopping frame capture');
+      videoCapture.stopCapture();
+    }
+  }, [pagePhase, videoEnabled, isVideoReady, videoCapture.isCapturing, videoCapture.startCapture, videoCapture.stopCapture]);
+
+  // Clean up capture on unmount
+  useEffect(() => {
+    return () => {
+      if (videoCapture.isCapturing) {
+        videoCapture.stopCapture();
+      }
+    };
+  }, []);
 
   // Use the session hook for all interview functionality
   const session = useSession({
@@ -113,7 +181,8 @@ export default function InterviewSessionPage() {
           profileId,
           sessionId,
           (event: PreparationProgressEvent) => {
-            setPreparationProgress(event.progress);
+            // Only update progress if it's moving forward (prevent regression)
+            setPreparationProgress(prev => Math.max(prev, event.progress));
             setPreparationMessage(event.message);
 
             // Track questions generated (text) vs audio prepared
@@ -155,7 +224,8 @@ export default function InterviewSessionPage() {
           profileId,
           sessionId,
           (event: PreparationProgressEvent) => {
-            setPreparationProgress(event.progress);
+            // Only update progress if it's moving forward (prevent regression)
+            setPreparationProgress(prev => Math.max(prev, event.progress));
             setPreparationMessage(event.message);
             if (event.questions_generated !== undefined) {
               setQuestionsGenerated(event.questions_generated);
@@ -440,324 +510,310 @@ export default function InterviewSessionPage() {
         </div>
       </header>
 
-      {/* Candidate Questions Controls */}
-      <CandidateQuestionsControls
-        isVisible={session.inCandidateQuestionsPhase}
-        isListening={session.interviewerState === 'listening'}
-        questionCount={session.candidateQuestionCount}
-        onAskAnother={() => session.nextQuestion()}
-        onFinish={() => session.finishCandidateQuestions()}
-      />
+      {/* Main Content - Responsive Grid Layout */}
+      <main className="container mx-auto px-3 sm:px-4 py-3 sm:py-4 max-w-7xl">
+        {/* Microphone Disconnected Warning */}
+        {!session.isMicrophoneConnected && (
+          <div className="mb-3 bg-red-900/50 border border-red-700 rounded-lg p-3 flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <svg className="w-5 h-5 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+              </svg>
+              <span className="text-red-300 text-sm">Microphone disconnected</span>
+            </div>
+            <Button variant="secondary" size="sm" onClick={() => session.reconnectMicrophone()}>
+              Reconnect
+            </Button>
+          </div>
+        )}
 
-      {/* Main Content */}
-      <main className="container mx-auto px-4 sm:px-6 py-4 sm:py-6">
-        <div className="flex flex-col lg:flex-row gap-4 lg:gap-6">
-          {/* Main Interview Content */}
-          <div className="flex-1 min-w-0 order-2 lg:order-1">
-            {/* Video Feed - Responsive: smaller on desktop, full-width on mobile */}
-            <div className="mb-4 sm:mb-6">
-              <div className="max-w-md mx-auto lg:mx-0 lg:max-w-sm xl:max-w-md">
-                <VideoFeed
-                  isActive={videoEnabled && !session.isVideoDegraded}
-                  showOverlay={true}
-                  className="aspect-video w-full"
-                  onError={(err) => console.error('Video error:', err)}
-                />
+        {/* Row 1: Interviewer | Video | Your Audio */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
+          {/* Interviewer Info */}
+          <div className="bg-gray-800 rounded-lg p-4">
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-12 h-12 rounded-full bg-gray-700 flex items-center justify-center text-2xl flex-shrink-0">
+                {persona?.gender === 'male' ? '👨‍💼' : persona?.gender === 'female' ? '👩‍💼' : '🧑‍💼'}
+              </div>
+              <div className="min-w-0">
+                <h3 className="font-semibold text-sm truncate">{persona?.name || 'Loading...'}</h3>
+                <p className="text-xs text-gray-400 truncate">{persona?.role || ''}</p>
               </div>
             </div>
-
-            {/* Current Question */}
-            <div className="mt-6 bg-gray-800 rounded-lg p-6">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="font-semibold">Current Question</h3>
-                {session.questionCount > 0 && (
-                  <span className="text-sm text-gray-500">
-                    Question {session.questionCount}
-                  </span>
-                )}
-              </div>
-              <div className="border-t border-gray-700 pt-4">
-                <p className="text-lg font-normal italic text-gray-200">
-                  {session.currentQuestion || (
-                    session.phase === 'greeting'
-                      ? 'Interviewer is greeting you...'
-                      : session.phase === 'introduction'
-                      ? 'Interviewer is introducing themselves...'
-                      : session.phase === 'candidate_questions'
-                      ? 'Your turn to ask questions!'
-                      : session.phase === 'closing'
-                      ? 'Wrapping up the interview...'
-                      : 'Waiting for next question...'
+            {/* Status Indicator */}
+            <div className={`p-3 rounded-lg border-2 transition-all duration-300 ${
+              session.interviewerState === 'speaking'
+                ? 'bg-blue-900/50 border-blue-500'
+                : session.interviewerState === 'listening'
+                ? 'bg-green-900/50 border-green-500'
+                : session.interviewerState === 'thinking'
+                ? 'bg-yellow-900/50 border-yellow-500'
+                : 'bg-gray-700/50 border-gray-600'
+            }`}>
+              <div className="flex items-center justify-center gap-2">
+                <div className="relative">
+                  <span className={`inline-block w-3 h-3 rounded-full ${getInterviewerStateColor()}`}></span>
+                  {(session.interviewerState === 'speaking' || session.interviewerState === 'listening') && (
+                    <span className={`absolute inset-0 w-3 h-3 rounded-full ${getInterviewerStateColor()} animate-ping opacity-75`}></span>
                   )}
-                </p>
+                </div>
+                <span className={`font-semibold text-sm ${
+                  session.interviewerState === 'speaking' ? 'text-blue-300'
+                    : session.interviewerState === 'listening' ? 'text-green-300'
+                    : session.interviewerState === 'thinking' ? 'text-yellow-300'
+                    : 'text-gray-400'
+                }`}>
+                  {getInterviewerStateText()}
+                </span>
               </div>
+              {session.interviewerState === 'listening' && (
+                <p className="text-center text-xs text-green-400 mt-1">Your turn</p>
+              )}
             </div>
+          </div>
 
-            {/* Microphone Status */}
-            {!session.isMicrophoneConnected && (
-              <div className="mt-4 bg-red-900/50 border border-red-700 rounded-lg p-4 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <svg className="w-5 h-5 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
-                  </svg>
-                  <span className="text-red-300">Microphone disconnected</span>
-                </div>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => session.reconnectMicrophone()}
-                >
-                  Reconnect
-                </Button>
-              </div>
-            )}
-
-            {/* Live Transcript - compact, ~5 lines */}
-            {transcriptEntries.length > 0 && (
-              <div className="mt-4 bg-gray-800 rounded-lg p-4">
-                <h3 className="text-sm font-medium text-gray-400 mb-2">Live Transcript</h3>
-                <div className="space-y-2 max-h-32 overflow-y-auto text-sm">
-                  {transcriptEntries.slice(-5).map((entry, index) => (
-                    <div
-                      key={index}
-                      className={`py-1 px-2 rounded ${
-                        entry.speaker === 'interviewer'
-                          ? 'bg-blue-900/30 border-l-2 border-blue-500'
-                          : 'bg-green-900/30 border-l-2 border-green-500'
-                      }`}
-                    >
-                      <span className={`font-medium ${
-                        entry.speaker === 'interviewer' ? 'text-blue-400' : 'text-green-400'
-                      }`}>
-                        {entry.speaker === 'interviewer' ? (persona?.name?.split(' ')[0] || 'Interviewer') : 'You'}:
-                      </span>{' '}
-                      <span className="text-gray-300">
-                        {entry.text.length > 100 ? entry.text.slice(0, 100) + '...' : entry.text}
-                      </span>
-                    </div>
-                  ))}
-                  <div ref={transcriptEndRef} />
-                </div>
+          {/* Video Feed */}
+          <div className="bg-gray-800 rounded-lg p-2">
+            <VideoFeed
+              isActive={videoEnabled && !session.isVideoDegraded}
+              showOverlay={true}
+              className="aspect-video w-full rounded"
+              onVideoReady={handleVideoReady}
+              onError={(err) => console.error('Video error:', err)}
+            />
+            {/* Video capture status indicator */}
+            {videoCapture.isCapturing && (
+              <div className="mt-1 text-xs text-gray-400 text-center">
+                Capturing for analysis ({frameUpload.uploadCount} frames)
               </div>
             )}
           </div>
 
-          {/* Sidebar - Fixed width on large screens */}
-          <div className="w-full lg:w-80 xl:w-96 flex-shrink-0 space-y-4 sm:space-y-6 order-1 lg:order-2">
-            {/* Interviewer */}
-            <div className="bg-gray-800 rounded-lg p-6">
-              <div className="flex items-center gap-4 mb-4">
-                <div className="w-16 h-16 rounded-full bg-gray-700 flex items-center justify-center text-3xl">
-                  {persona?.gender === 'male' ? '👨‍💼' : persona?.gender === 'female' ? '👩‍💼' : '🧑‍💼'}
-                </div>
-                <div>
-                  <h3 className="font-semibold">{persona?.name || 'Loading...'}</h3>
-                  <p className="text-sm text-gray-400">{persona?.role || ''}</p>
-                </div>
-              </div>
-
-              {/* Prominent Speaking/Listening Status Indicator */}
-              <div className={`mt-4 p-4 rounded-lg border-2 transition-all duration-300 ${
-                session.interviewerState === 'speaking'
-                  ? 'bg-blue-900/50 border-blue-500'
-                  : session.interviewerState === 'listening'
-                  ? 'bg-green-900/50 border-green-500'
-                  : session.interviewerState === 'thinking'
-                  ? 'bg-yellow-900/50 border-yellow-500'
-                  : 'bg-gray-700/50 border-gray-600'
-              }`}>
-                <div className="flex items-center justify-center gap-3">
-                  {/* Animated indicator */}
-                  <div className="relative">
-                    <span className={`inline-block w-4 h-4 rounded-full ${getInterviewerStateColor()}`}></span>
-                    {(session.interviewerState === 'speaking' || session.interviewerState === 'listening') && (
-                      <span className={`absolute inset-0 w-4 h-4 rounded-full ${getInterviewerStateColor()} animate-ping opacity-75`}></span>
-                    )}
-                  </div>
-                  <span className={`text-lg font-semibold ${
-                    session.interviewerState === 'speaking'
-                      ? 'text-blue-300'
-                      : session.interviewerState === 'listening'
-                      ? 'text-green-300'
-                      : session.interviewerState === 'thinking'
-                      ? 'text-yellow-300'
-                      : 'text-gray-400'
-                  }`}>
-                    {getInterviewerStateText()}
-                  </span>
-                </div>
-                {session.interviewerState === 'listening' && (
-                  <p className="text-center text-sm text-green-400 mt-2">Your turn to speak</p>
-                )}
-                {session.interviewerState === 'speaking' && (
-                  <p className="text-center text-sm text-blue-400 mt-2">Please wait...</p>
+          {/* Your Audio */}
+          <div className="bg-gray-800 rounded-lg p-4">
+            <h3 className="font-semibold text-sm mb-3">Your Audio</h3>
+            {/* Recording Status */}
+            <div className={`mb-2 p-2 rounded border transition-all ${
+              session.interviewerState === 'listening' && session.isMicrophoneConnected
+                ? 'bg-red-900/30 border-red-500' : 'bg-gray-700/30 border-gray-600'
+            }`}>
+              <div className="flex items-center gap-2 text-xs">
+                {session.interviewerState === 'listening' && session.isMicrophoneConnected ? (
+                  <>
+                    <span className="relative flex h-2 w-2">
+                      <span className="animate-ping absolute h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                      <span className="relative rounded-full h-2 w-2 bg-red-500"></span>
+                    </span>
+                    <span className="text-red-300 font-medium">Recording</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="rounded-full h-2 w-2 bg-gray-500"></span>
+                    <span className="text-gray-400">Not Recording</span>
+                  </>
                 )}
               </div>
             </div>
+            {/* Transcription Status */}
+            <div className={`mb-2 p-2 rounded border transition-all ${
+              session.isTranscribing ? 'bg-purple-900/30 border-purple-500' : 'bg-gray-700/30 border-gray-600'
+            }`}>
+              <div className="flex items-center gap-2 text-xs">
+                {session.isTranscribing ? (
+                  <>
+                    <svg className="animate-spin h-3 w-3 text-purple-400" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                    </svg>
+                    <span className="text-purple-300 font-medium">Transcribing...</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="rounded-full h-2 w-2 bg-gray-500"></span>
+                    <span className="text-gray-400">Transcription Idle</span>
+                  </>
+                )}
+              </div>
+            </div>
+            {/* Audio Level */}
+            <div className="flex items-center gap-2">
+              <AudioLevelMeter level={session.audioLevel} className="flex-1" />
+              <span className={`text-xs ${session.isMicrophoneConnected ? 'text-green-400' : 'text-red-400'}`}>
+                {session.isMicrophoneConnected ? 'OK' : 'No Mic'}
+              </span>
+            </div>
+          </div>
+        </div>
 
-            {/* Recording & Transcription Status */}
-            <div className="bg-gray-800 rounded-lg p-6">
-              <h3 className="font-semibold mb-4">Your Audio</h3>
+        {/* Row 2: Current Question (2 cols) | Controls (1 col) */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
+          {/* Current Question */}
+          <div className="md:col-span-2 bg-gray-800 rounded-lg p-4">
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="font-semibold text-sm">Current Question</h3>
+              {session.questionCount > 0 && (
+                <span className="text-xs text-gray-500">Q{session.questionCount}</span>
+              )}
+            </div>
+            <p className="text-base italic text-gray-200">
+              {session.currentQuestion || (
+                session.phase === 'greeting' ? 'Interviewer is greeting you...'
+                  : session.phase === 'introduction' ? 'Interviewer is introducing themselves...'
+                  : session.phase === 'candidate_questions' ? 'Your turn to ask questions!'
+                  : session.phase === 'closing' ? 'Wrapping up the interview...'
+                  : 'Waiting for next question...'
+              )}
+            </p>
+          </div>
 
-              {/* Recording Status Indicator */}
-              <div className={`mb-4 p-3 rounded-lg border-2 transition-all duration-300 ${
-                session.interviewerState === 'listening' && session.isMicrophoneConnected
-                  ? 'bg-red-900/30 border-red-500'
-                  : 'bg-gray-700/30 border-gray-600'
-              }`}>
-                <div className="flex items-center gap-3">
-                  {session.interviewerState === 'listening' && session.isMicrophoneConnected ? (
-                    <>
-                      <span className="relative flex h-3 w-3">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
-                        <span className="relative inline-flex rounded-full h-3 w-3 bg-red-500"></span>
-                      </span>
-                      <span className="text-red-300 font-medium">Recording</span>
-                      <svg className="w-4 h-4 text-red-400 ml-auto" fill="currentColor" viewBox="0 0 24 24">
-                        <path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3z"/>
-                        <path d="M17 11c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/>
-                      </svg>
-                    </>
-                  ) : (
-                    <>
-                      <span className="inline-flex rounded-full h-3 w-3 bg-gray-500"></span>
-                      <span className="text-gray-400">Not Recording</span>
-                      <svg className="w-4 h-4 text-gray-500 ml-auto" fill="currentColor" viewBox="0 0 24 24">
-                        <path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3z"/>
-                        <path d="M17 11c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/>
-                      </svg>
-                    </>
-                  )}
+          {/* Controls */}
+          <div className="bg-gray-800 rounded-lg p-4">
+            <h3 className="font-semibold text-sm mb-3">Controls</h3>
+            <div className="space-y-2">
+              <div className="grid grid-cols-3 gap-1">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="bg-blue-700 hover:bg-blue-600 border-blue-600 text-xs px-2"
+                  onClick={() => session.nextQuestion()}
+                  disabled={!session.isActive || session.phase !== 'qa' || session.interviewerState !== 'listening'}
+                >
+                  Next
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="bg-gray-700 hover:bg-gray-600 border-gray-600 text-xs px-2"
+                  onClick={() => session.skipQuestion()}
+                  disabled={!session.isActive || session.phase !== 'qa'}
+                >
+                  Skip
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="bg-green-700 hover:bg-green-600 border-green-600 text-xs px-2"
+                  onClick={() => session.endSession()}
+                  disabled={!session.isActive}
+                >
+                  End
+                </Button>
+              </div>
+              <div className="grid grid-cols-2 gap-1">
+                {session.isPaused ? (
+                  <Button variant="secondary" size="sm" className="bg-green-700 hover:bg-green-600 border-green-600 text-xs" onClick={() => session.resumeSession()}>
+                    Resume
+                  </Button>
+                ) : (
+                  <Button variant="secondary" size="sm" className="bg-gray-700 hover:bg-gray-600 border-gray-600 text-xs" onClick={() => session.pauseSession()} disabled={!session.isActive}>
+                    Pause
+                  </Button>
+                )}
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="bg-gray-700 hover:bg-gray-600 border-gray-600 text-xs"
+                  onClick={() => {
+                    if (videoEnabled && !session.isVideoDegraded) {
+                      setVideoEnabled(false);
+                      setIsVideoReady(false); // Reset for when re-enabled
+                      session.disableVideo();
+                    } else {
+                      setVideoEnabled(true);
+                      session.enableVideo();
+                    }
+                  }}
+                >
+                  {videoEnabled && !session.isVideoDegraded ? 'Cam Off' : 'Cam On'}
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Row 3: Live Transcript (2 cols) | Your Questions + Session Info (1 col) */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          {/* Live Transcript - spans 2 columns */}
+          <div className="md:col-span-2 bg-gray-800 rounded-lg p-4">
+            <h3 className="font-semibold text-sm mb-2">Live Transcript</h3>
+            <div className="space-y-2 max-h-48 overflow-y-auto text-sm">
+              {transcriptEntries.length > 0 ? (
+                transcriptEntries.map((entry, index) => (
+                  <div
+                    key={index}
+                    className={`py-2 px-3 rounded ${
+                      entry.speaker === 'interviewer'
+                        ? 'bg-blue-900/30 border-l-2 border-blue-500'
+                        : 'bg-green-900/30 border-l-2 border-green-500'
+                    }`}
+                  >
+                    <span className={`font-medium ${entry.speaker === 'interviewer' ? 'text-blue-400' : 'text-green-400'}`}>
+                      {entry.speaker === 'interviewer' ? (persona?.name?.split(' ')[0] || 'Interviewer') : 'You'}:
+                    </span>{' '}
+                    <span className="text-gray-300">{entry.text}</span>
+                  </div>
+                ))
+              ) : (
+                <p className="text-gray-500 text-sm italic">Transcript will appear here...</p>
+              )}
+              <div ref={transcriptEndRef} />
+            </div>
+          </div>
+
+          {/* Right column: Your Questions + Session Info */}
+          <div className="space-y-3">
+            {/* Your Questions (for candidate_questions phase) */}
+            <div className={`bg-gray-800 rounded-lg p-4 transition-all ${
+              session.inCandidateQuestionsPhase ? 'ring-2 ring-blue-500 ring-opacity-50' : ''
+            }`}>
+              <h3 className="font-semibold text-sm mb-2 flex items-center gap-2">
+                Your Questions
+                {session.inCandidateQuestionsPhase && (
+                  <span className="text-xs bg-blue-600 px-2 py-0.5 rounded-full">Active</span>
+                )}
+              </h3>
+              {session.inCandidateQuestionsPhase ? (
+                <div className="space-y-3">
+                  <p className="text-xs text-gray-300">
+                    {session.candidateQuestionCount === 0
+                      ? "It's your turn to ask questions!"
+                      : `Asked: ${session.candidateQuestionCount} question${session.candidateQuestionCount !== 1 ? 's' : ''}`
+                    }
+                  </p>
+                  <p className="text-xs text-gray-500">
+                    {session.interviewerState === 'listening' ? 'Speak your question...' : 'Waiting for response...'}
+                  </p>
+                  <div className="flex gap-2">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      className="flex-1 bg-blue-700 hover:bg-blue-600 border-blue-600 text-xs"
+                      onClick={() => session.nextQuestion()}
+                      disabled={session.interviewerState !== 'listening'}
+                    >
+                      Ask Question
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      className="flex-1 bg-green-700 hover:bg-green-600 border-green-600 text-xs"
+                      onClick={() => session.finishCandidateQuestions()}
+                    >
+                      Done
+                    </Button>
+                  </div>
                 </div>
-              </div>
-
-              {/* Transcription Status Indicator */}
-              <div className={`mb-4 p-3 rounded-lg border-2 transition-all duration-300 ${
-                session.interviewerState === 'thinking'
-                  ? 'bg-purple-900/30 border-purple-500'
-                  : 'bg-gray-700/30 border-gray-600'
-              }`}>
-                <div className="flex items-center gap-3">
-                  {session.interviewerState === 'thinking' ? (
-                    <>
-                      <svg className="animate-spin h-4 w-4 text-purple-400" viewBox="0 0 24 24">
-                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
-                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                      </svg>
-                      <span className="text-purple-300 font-medium">Transcribing...</span>
-                      <svg className="w-4 h-4 text-purple-400 ml-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                      </svg>
-                    </>
-                  ) : (
-                    <>
-                      <span className="inline-flex rounded-full h-3 w-3 bg-gray-500"></span>
-                      <span className="text-gray-400">Transcription Idle</span>
-                      <svg className="w-4 h-4 text-gray-500 ml-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                      </svg>
-                    </>
-                  )}
-                </div>
-              </div>
-
-              {/* Audio Level Meter */}
-              <div className="flex items-center gap-4">
-                <AudioLevelMeter level={session.audioLevel} className="flex-1" />
-                <span className={`text-sm ${session.isMicrophoneConnected ? 'text-green-400' : 'text-red-400'}`}>
-                  {session.isMicrophoneConnected ? 'Mic OK' : 'No Mic'}
-                </span>
-              </div>
-
-              {/* Visual hint when listening */}
-              {session.interviewerState === 'listening' && session.audioLevel > 0.1 && (
-                <p className="text-center text-xs text-green-400 mt-3 animate-pulse">
-                  Voice detected - speak clearly
+              ) : (
+                <p className="text-xs text-gray-500 italic">
+                  Available after Q&A phase
                 </p>
               )}
             </div>
 
-            {/* Session Controls */}
-            <div className="bg-gray-800 rounded-lg p-6">
-              <h3 className="font-semibold mb-4">Controls</h3>
-              <div className="space-y-3">
-                {session.isPaused ? (
-                  <Button
-                    variant="secondary"
-                    className="w-full bg-green-700 hover:bg-green-600 border-green-600"
-                    onClick={() => session.resumeSession()}
-                  >
-                    Resume
-                  </Button>
-                ) : (
-                  <Button
-                    variant="secondary"
-                    className="w-full bg-gray-700 hover:bg-gray-600 border-gray-600"
-                    onClick={() => session.pauseSession()}
-                    disabled={!session.isActive}
-                  >
-                    Pause
-                  </Button>
-                )}
-                <div className="grid grid-cols-3 gap-2">
-                  <Button
-                    variant="secondary"
-                    className="bg-blue-700 hover:bg-blue-600 border-blue-600"
-                    onClick={() => session.nextQuestion()}
-                    disabled={!session.isActive || session.phase !== 'qa' || session.interviewerState !== 'listening'}
-                    title="Submit your answer and move to next question"
-                  >
-                    Next
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    className="bg-gray-700 hover:bg-gray-600 border-gray-600"
-                    onClick={() => session.skipQuestion()}
-                    disabled={!session.isActive || session.phase !== 'qa'}
-                    title="Skip this question without answering"
-                  >
-                    Skip
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    className="bg-green-700 hover:bg-green-600 border-green-600"
-                    onClick={() => session.endSession()}
-                    disabled={!session.isActive}
-                    title="Finish the interview session"
-                  >
-                    Finish
-                  </Button>
-                </div>
-                {videoEnabled && !session.isVideoDegraded ? (
-                  <Button
-                    variant="secondary"
-                    className="w-full bg-gray-700 hover:bg-gray-600 border-gray-600"
-                    onClick={() => {
-                      setVideoEnabled(false);
-                      session.disableVideo();
-                    }}
-                  >
-                    Disable Camera
-                  </Button>
-                ) : (
-                  <Button
-                    variant="secondary"
-                    className="w-full bg-gray-700 hover:bg-gray-600 border-gray-600"
-                    onClick={() => {
-                      setVideoEnabled(true);
-                      session.enableVideo();
-                    }}
-                  >
-                    Enable Camera
-                  </Button>
-                )}
-              </div>
-            </div>
-
             {/* Session Info */}
-            <div className="bg-gray-800 rounded-lg p-6">
-              <h3 className="font-semibold mb-4">Session Info</h3>
-              <div className="space-y-2 text-sm">
+            <div className="bg-gray-800 rounded-lg p-4">
+              <h3 className="font-semibold text-sm mb-2">Session Info</h3>
+              <div className="space-y-1 text-xs">
                 <div className="flex justify-between">
                   <span className="text-gray-400">Status</span>
                   <span className={session.isPaused ? 'text-yellow-400' : 'text-green-400'}>
@@ -776,7 +832,6 @@ export default function InterviewSessionPage() {
             </div>
           </div>
         </div>
-
       </main>
     </div>
   );

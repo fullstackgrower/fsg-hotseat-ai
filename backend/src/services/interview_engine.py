@@ -120,6 +120,7 @@ class InterviewEngine:
         self._event_handlers: list[Callable[[InterviewEvent], None]] = []
         self._audio_buffer: bytearray = bytearray()
         self._is_speaking: bool = False
+        self._awaiting_follow_up_response: bool = False  # Track if waiting for follow-up answer
 
     def on_event(self, handler: Callable[[InterviewEvent], None]) -> None:
         """Register an event handler."""
@@ -605,10 +606,8 @@ class InterviewEngine:
             self._emit(InterviewEvent.create("phase_transition", from_phase="greeting", to_phase="introduction"))
             await asyncio.sleep(PHASE_TRANSITION_DELAY)
 
-            # Emit phase change event
-            self._emit(InterviewEvent.create("phase_changed", phase="introduction"))
-
             # Speak interviewer self-introduction, then ask intro question
+            # Phase change event is emitted AFTER intro is spoken (in _speak_interviewer_introduction)
             await self._speak_interviewer_introduction()
             return
 
@@ -644,7 +643,7 @@ class InterviewEngine:
             self._emit(InterviewEvent.create("phase_transition", from_phase="introduction", to_phase="qa"))
             await asyncio.sleep(PHASE_TRANSITION_DELAY)
 
-            # Emit phase change event
+            # Emit phase change event AFTER transition delay, right before first question
             self._emit(InterviewEvent.create("phase_changed", phase="qa"))
 
             # Now ask the first generated question
@@ -658,29 +657,69 @@ class InterviewEngine:
             return
 
         # Normal question response handling
+        # Track if we've already done a follow-up for this question
+        is_follow_up_response = getattr(self, '_awaiting_follow_up_response', False)
+
         # Check if we should ask a follow-up based on the current question
+        # Only ask follow-up if:
+        # 1. We have follow-up questions available
+        # 2. Answer is substantive (>50 chars)
+        # 3. We haven't already asked a follow-up for this question
         should_follow_up = (
+            not is_follow_up_response and
             self.context.current_interview_question and
             self.context.current_interview_question.follow_ups and
             len(answer) > 50  # Only follow up on substantive answers
         )
 
-        response: Optional[str] = None
-
         if should_follow_up:
             # Use the question generator to create a contextual follow-up
-            response = await self.question_generator.generate_follow_up(
+            follow_up = await self.question_generator.generate_follow_up(
                 original_question=self.context.current_question or "",
                 candidate_answer=answer,
                 depth="moderate",
             )
-        else:
-            # Generate brief acknowledgment
-            response = await self.llm.generate_response(
-                persona_role=self.context.persona.role,
-                question=self.context.current_question,
-                answer=answer,
-            )
+
+            if follow_up:
+                print(f"[InterviewEngine] Asking follow-up question: {follow_up[:50]}...")
+                self._emit(InterviewEvent.create(
+                    "interviewer_speaking",
+                    text=follow_up,
+                    phase="follow_up",
+                    is_follow_up=True,
+                ))
+
+                # Generate audio using persona's voice model
+                voice_model = self.context.persona.voice_model if hasattr(self.context.persona, 'voice_model') else None
+                tts_result = await self.tts.synthesize(follow_up, voice_model=voice_model)
+                if tts_result and tts_result.audio_data:
+                    self._emit(InterviewEvent.create(
+                        "audio_generated",
+                        audio=tts_result.audio_data,
+                    ))
+                    # Wait for follow-up question to finish
+                    wait_time = (tts_result.duration_ms + 500) / 1000.0
+                    await asyncio.sleep(wait_time)
+
+                # Mark that we're awaiting follow-up response
+                self._awaiting_follow_up_response = True
+
+                # IMPORTANT: Transition to LISTENING to wait for follow-up response
+                # Don't immediately move to next question!
+                self._audio_buffer.clear()
+                self.state = InterviewState.LISTENING
+                self._emit(InterviewEvent.create("listening_started", phase="follow_up_response"))
+                return  # Wait for user to respond to follow-up
+
+        # Clear follow-up flag since we're moving to next question
+        self._awaiting_follow_up_response = False
+
+        # Generate brief acknowledgment before moving to next question
+        response = await self.llm.generate_response(
+            persona_role=self.context.persona.role,
+            question=self.context.current_question,
+            answer=answer,
+        )
 
         if response:
             self._emit(InterviewEvent.create(
@@ -711,6 +750,9 @@ class InterviewEngine:
 
         self.state = InterviewState.INTERVIEWER_INTRO
         self.context.interviewer_intro_done = True
+
+        # Emit phase change event NOW that we're actually in the introduction phase
+        self._emit(InterviewEvent.create("phase_changed", phase="introduction"))
 
         intro_text = self.context.prepared_interviewer_intro or f"Great to meet you! I'm {self.context.persona.name}, and I work as a {self.context.persona.role}. Today we'll go through some questions about your experience, and you'll have a chance to ask me questions at the end."
 
@@ -988,12 +1030,17 @@ Don't make up specific details about the company - keep it general."""
     async def skip_question(self) -> None:
         """Skip the current question and move to the next."""
         print(f"[InterviewEngine] skip_question called, current state: {self.state}")
-        if self.state not in (InterviewState.LISTENING, InterviewState.ASKING, InterviewState.CANDIDATE_QUESTIONS):
+        print(f"[InterviewEngine] Awaiting follow-up response: {self._awaiting_follow_up_response}")
+
+        if self.state not in (InterviewState.LISTENING, InterviewState.ASKING, InterviewState.CANDIDATE_QUESTIONS, InterviewState.RESPONDING):
             print(f"[InterviewEngine] Cannot skip - wrong state: {self.state}")
             return
 
         print(f"[InterviewEngine] Skipping current question, question_count: {self.context.question_count if self.context else 0}")
         self._audio_buffer.clear()
+
+        # Clear follow-up state when skipping
+        self._awaiting_follow_up_response = False
 
         if self.context:
             # Handle based on current phase
@@ -1006,7 +1053,6 @@ Don't make up specific details about the company - keep it general."""
                 # Add phase transition delay
                 self._emit(InterviewEvent.create("phase_transition", from_phase="greeting", to_phase="introduction"))
                 await asyncio.sleep(PHASE_TRANSITION_DELAY)
-                self._emit(InterviewEvent.create("phase_changed", phase="introduction"))
 
                 await self._speak_interviewer_introduction()
                 return
@@ -1030,8 +1076,11 @@ Don't make up specific details about the company - keep it general."""
                 await self.finish_candidate_questions()
                 return
 
-            # Record empty answer for skipped question
-            self.context.answers_given.append("[skipped]")
+            # Record empty answer for skipped question (only if not already recorded for follow-up skip)
+            # Check if we need to record a skip - if last answer isn't already a skip
+            if not self.context.answers_given or self.context.answers_given[-1] != "[skipped]":
+                self.context.answers_given.append("[skipped]")
+            print(f"[InterviewEngine] After skip, answers_given count: {len(self.context.answers_given)}, question_count: {self.context.question_count}")
 
         self._emit(InterviewEvent.create("question_skipped"))
         await self._ask_next_question()

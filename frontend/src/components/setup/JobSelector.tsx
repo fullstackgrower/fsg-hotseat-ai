@@ -43,7 +43,15 @@ export function JobSelector({
   function formatJobLabel(job: JobDescription): string {
     const title = job.title || 'Untitled Position';
     const company = job.company || 'Unknown Company';
-    return `${title} @ ${company}`;
+    let label = `${title} @ ${company}`;
+
+    // Add match percentage if available
+    if (job.skill_match?.has_resume) {
+      const pct = Math.round(job.skill_match.matched_percentage);
+      label += ` (${pct}% match)`;
+    }
+
+    return label;
   }
 
   const options = [
@@ -51,6 +59,7 @@ export function JobSelector({
     ...jobList.map((job) => ({
       value: job.id,
       label: formatJobLabel(job),
+      matchPct: job.skill_match?.matched_percentage,
     })),
   ];
 

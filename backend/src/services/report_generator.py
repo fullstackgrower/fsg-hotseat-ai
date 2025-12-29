@@ -1,6 +1,7 @@
 """Report generator for performance analysis."""
 
 import logging
+import re
 from datetime import datetime, timezone
 from typing import Optional
 from uuid import uuid4
@@ -16,6 +17,7 @@ from src.services.transcript_service import TranscriptService
 from src.services.jd_analyzer import JDAnalyzer, JDAnalysisResult
 from src.services.body_language_analyzer import BodyLanguageAnalyzer, SessionBodyLanguageSummary
 from src.services.eye_contact_tracker import EyeContactTracker, EyeContactSummary
+from src.data.benchmarks import get_benchmarks_for_role, calculate_percentile
 
 logger = logging.getLogger(__name__)
 
@@ -153,6 +155,68 @@ class ReportGenerator:
                     nonverbal_feedback.get("recommendations", [])[:2]
                 )
 
+        # ===== Enhanced Analysis (v2) =====
+        print(f"[ReportGenerator] Running enhanced analysis...")
+
+        # Run STAR, communication, problem-solving, leadership analysis
+        enhanced = await self._run_enhanced_analysis(qa_pairs, analysis.get("qa_details", []))
+        print(f"[ReportGenerator] Enhanced analysis complete: comm={enhanced.get('communication_score')}, ps={enhanced.get('problem_solving_score')}, lead={enhanced.get('leadership_score')}")
+
+        # Get industry benchmarks based on job title
+        job_title = jd_analysis.job_title if jd_analysis else None
+        benchmark_data = get_benchmarks_for_role(job_title)
+        print(f"[ReportGenerator] Benchmarks: role={benchmark_data['role_type']}, seniority={benchmark_data['seniority']}")
+
+        # Add candidate scores to benchmarks for comparison
+        benchmark_data["benchmarks"] = {
+            metric: {
+                **bench,
+                "candidate": scores.get(metric.replace("_score", ""), 0) if metric != "overall" else overall_score
+            }
+            for metric, bench in benchmark_data["benchmarks"].items()
+        }
+        # Add enhanced scores to benchmarks
+        if enhanced.get("communication_score"):
+            benchmark_data["benchmarks"]["communication"]["candidate"] = enhanced["communication_score"]
+        if enhanced.get("problem_solving_score"):
+            benchmark_data["benchmarks"]["problem_solving"]["candidate"] = enhanced["problem_solving_score"]
+        if enhanced.get("leadership_score"):
+            benchmark_data["benchmarks"]["leadership"]["candidate"] = enhanced["leadership_score"]
+
+        # Calculate phase scores
+        phase_scores = self._aggregate_scores_by_phase(
+            analysis.get("qa_details", []),
+            len(qa_pairs),
+        )
+        print(f"[ReportGenerator] Phase scores: {list(phase_scores.keys())}")
+
+        # Generate executive summary
+        benchmark_comparison = self._calculate_benchmark_comparison(overall_score, benchmark_data)
+        top_strength = analysis.get("strengths", ["Strong overall performance"])[0] if analysis.get("strengths") else "Consistent responses"
+        top_improvement = analysis.get("areas_for_improvement", ["Continue developing skills"])[0] if analysis.get("areas_for_improvement") else "More specific examples"
+
+        executive_summary = None
+        try:
+            subscores = {
+                "clarity": scores.get("clarity", 70),
+                "technical_accuracy": scores.get("technical_accuracy", 70),
+                "confidence": scores.get("confidence", 70),
+                "relevance": scores.get("relevance", 70),
+                "communication": enhanced.get("communication_score", 70),
+                "problem_solving": enhanced.get("problem_solving_score", 70),
+            }
+            executive_summary = await self.llm.generate_executive_summary(
+                overall_score=overall_score,
+                subscores=subscores,
+                top_strength=top_strength,
+                top_improvement=top_improvement,
+                benchmark_comparison=benchmark_comparison,
+                job_title=job_title,
+            )
+            print(f"[ReportGenerator] Executive summary generated: {len(executive_summary)} chars")
+        except Exception as e:
+            logger.warning(f"Failed to generate executive summary: {e}")
+
         # Create report
         report = PerformanceReport(
             id=str(uuid4()),
@@ -169,6 +233,15 @@ class ReportGenerator:
             areas_for_improvement=analysis.get("areas_for_improvement", []),
             qa_details=analysis.get("qa_details", []),
             transcript_summary=analysis.get("summary", ""),
+            # Enhanced metrics (v2)
+            communication_score=enhanced.get("communication_score"),
+            problem_solving_score=enhanced.get("problem_solving_score"),
+            leadership_score=enhanced.get("leadership_score"),
+            star_analysis=enhanced.get("star_analysis"),
+            answer_structure_analysis=enhanced.get("answer_structure_analysis"),
+            phase_scores=phase_scores if phase_scores else None,
+            industry_benchmarks=benchmark_data,
+            executive_summary=executive_summary,
             generated_at=datetime.now(timezone.utc),
         )
 
@@ -654,3 +727,647 @@ Write a brief, constructive summary focusing on key strengths and areas for impr
 
         # Generate new report
         return await self.generate(session)
+
+    async def generate_with_progress(
+        self,
+        session: InterviewSession,
+        job_description: Optional[str] = None,
+    ):
+        """
+        Generate a performance report with progress updates.
+
+        This is an async generator that yields progress events during analysis.
+        Each yield is a dict: {"step": str, "progress": int, "message": str, ...}
+        The final yield includes the completed report.
+
+        Args:
+            session: The interview session to analyze
+            job_description: Optional JD text
+
+        Yields:
+            Progress events as dicts
+        """
+        print(f"[ReportGenerator] Starting report generation with progress for session {session.id}")
+
+        # Check for existing report
+        existing = await self.get_by_session(session.id)
+        if existing:
+            yield {
+                "step": "complete",
+                "progress": 100,
+                "message": "Report already generated",
+                "report": existing,
+            }
+            return
+
+        # Phase 1: Load transcript
+        yield {"step": "loading_transcript", "progress": 5, "message": "Loading interview transcript..."}
+
+        if not self.transcript_service:
+            self.transcript_service = TranscriptService(self.db)
+
+        qa_pairs = await self.transcript_service.get_qa_pairs(session.id)
+        full_transcript = await self.transcript_service.get_full_transcript_text(session.id)
+        word_counts = await self.transcript_service.calculate_word_count(session.id)
+
+        yield {
+            "step": "transcript_loaded",
+            "progress": 10,
+            "message": f"Found {len(qa_pairs)} questions and answers",
+            "qa_count": len(qa_pairs),
+        }
+
+        # Phase 2: Analyze job description
+        jd_analysis: Optional[JDAnalysisResult] = None
+        if session.job_description_id or job_description:
+            yield {"step": "analyzing_jd", "progress": 12, "message": "Analyzing job requirements..."}
+
+            if session.job_description_id and not job_description:
+                jd_result = await self.db.execute(
+                    select(JobDescription).where(JobDescription.id == session.job_description_id)
+                )
+                jd_record = jd_result.scalar_one_or_none()
+                if jd_record:
+                    job_description = jd_record.raw_text
+
+            if job_description:
+                try:
+                    jd_analysis = await self.jd_analyzer.analyze(job_description)
+                    yield {"step": "jd_analyzed", "progress": 15, "message": f"Matched against {jd_analysis.job_title or 'role'} requirements"}
+                except Exception as e:
+                    logger.warning(f"JD analysis failed: {e}")
+                    yield {"step": "jd_skipped", "progress": 15, "message": "Skipped job description analysis"}
+        else:
+            yield {"step": "jd_skipped", "progress": 15, "message": "No job description to analyze"}
+
+        # Phase 3: Analyze each Q&A pair
+        yield {"step": "evaluating_responses", "progress": 18, "message": "Starting response evaluation..."}
+
+        feedback_items = []
+        qa_details = []
+        all_scores = {"clarity": [], "technical_accuracy": [], "confidence": [], "relevance": []}
+        skills_demonstrated = []
+        analyzed_count = 0
+
+        # Calculate progress range for Q&A analysis (18% to 55%)
+        qa_progress_start = 18
+        qa_progress_end = 55
+        qa_progress_range = qa_progress_end - qa_progress_start
+
+        for i, (question, answer) in enumerate(qa_pairs):
+            progress = qa_progress_start + int((i / max(len(qa_pairs), 1)) * qa_progress_range)
+
+            if not answer or answer == "[skipped]":
+                qa_details.append({
+                    "question_number": i + 1,
+                    "question": question,
+                    "answer": "",
+                    "skipped": True,
+                    "scores": None,
+                    "feedback": "No response captured for this question.",
+                })
+                continue
+
+            yield {
+                "step": "analyzing_response",
+                "progress": progress,
+                "message": f"Evaluating response {i + 1} of {len(qa_pairs)}...",
+                "current_question": i + 1,
+                "total_questions": len(qa_pairs),
+            }
+
+            analysis = await self.llm.analyze_response(
+                question=question,
+                response=answer,
+                job_description=job_description,
+            )
+            analyzed_count += 1
+
+            if analysis:
+                clarity = analysis.get("clarity_score", 70)
+                technical = analysis.get("technical_accuracy_score", 70)
+                confidence = analysis.get("confidence_score", 70)
+                relevance = analysis.get("relevance_score", 70)
+                overall = (clarity + technical + confidence + relevance) // 4
+
+                feedback_items.append({
+                    "category": analysis.get("category", "general"),
+                    "score": overall,
+                    "feedback": analysis.get("feedback", ""),
+                    "suggestion": analysis.get("suggestion", ""),
+                })
+
+                qa_details.append({
+                    "question_number": i + 1,
+                    "question": question,
+                    "answer": answer,
+                    "skipped": False,
+                    "scores": {
+                        "overall": overall,
+                        "clarity": clarity,
+                        "technical_accuracy": technical,
+                        "confidence": confidence,
+                        "relevance": relevance,
+                    },
+                    "feedback": analysis.get("feedback", ""),
+                    "suggestion": analysis.get("suggestion", ""),
+                })
+
+                score_mapping = {
+                    "clarity": "clarity_score",
+                    "technical_accuracy": "technical_accuracy_score",
+                    "confidence": "confidence_score",
+                    "relevance": "relevance_score",
+                }
+                for key, llm_key in score_mapping.items():
+                    if llm_key in analysis:
+                        all_scores[key].append(analysis[llm_key])
+
+                if analysis.get("skills_demonstrated"):
+                    skills_demonstrated.extend(analysis["skills_demonstrated"])
+
+        yield {"step": "responses_evaluated", "progress": 55, "message": f"Evaluated {analyzed_count} responses"}
+
+        # Handle case where no responses were analyzed
+        if analyzed_count == 0:
+            empty = self._empty_analysis()
+            empty["summary"] = "No candidate responses were captured during this session."
+            empty["qa_details"] = qa_details
+
+            report = PerformanceReport(
+                id=str(uuid4()),
+                session_id=session.id,
+                overall_score=0,
+                clarity_score=0,
+                technical_accuracy_score=0,
+                confidence_score=0,
+                relevance_score=0,
+                feedback_items=[],
+                recommendations=empty["recommendations"],
+                strengths=[],
+                areas_for_improvement=["Ensure microphone is working properly"],
+                qa_details=qa_details,
+                transcript_summary=empty["summary"],
+                generated_at=datetime.now(timezone.utc),
+            )
+            self.db.add(report)
+            await self.db.commit()
+            await self.db.refresh(report)
+
+            yield {"step": "complete", "progress": 100, "message": "Analysis complete (no responses)", "report": report}
+            return
+
+        # Phase 4: Calculate scores
+        yield {"step": "calculating_scores", "progress": 58, "message": "Calculating overall scores..."}
+
+        avg_scores = {}
+        for key, values in all_scores.items():
+            avg_scores[key] = round(sum(values) / len(values)) if values else 0
+
+        if jd_analysis:
+            jd_match_score = self._calculate_jd_match_score(skills_demonstrated, jd_analysis)
+            avg_scores["jd_alignment"] = jd_match_score
+
+        overall_score = self._calculate_overall_score(avg_scores)
+
+        # Phase 5: STAR analysis
+        yield {"step": "star_analysis", "progress": 62, "message": "Analyzing STAR method usage..."}
+
+        star_questions = []
+        for i, (question, answer) in enumerate(qa_pairs):
+            if not answer or answer == "[skipped]":
+                continue
+            try:
+                star_result = await self.llm.analyze_star_method(question, answer)
+                star_questions.append({
+                    "question_number": i + 1,
+                    "question": question[:100],
+                    "is_behavioral": self._is_behavioral_question(question),
+                    **star_result,
+                })
+            except Exception as e:
+                logger.warning(f"STAR analysis failed for Q{i+1}: {e}")
+
+        # Phase 6: Communication analysis
+        yield {"step": "communication_analysis", "progress": 70, "message": "Evaluating communication skills..."}
+
+        communication_scores = []
+        answer_structures = []
+        for i, (question, answer) in enumerate(qa_pairs):
+            if not answer or answer == "[skipped]":
+                continue
+            word_count = len(answer.split())
+            try:
+                comm_result = await self.llm.analyze_communication(answer, word_count)
+                communication_scores.append(comm_result.get("overall_communication_score", 50))
+                answer_structures.append({
+                    "question_number": i + 1,
+                    "word_count": word_count,
+                    "structure_quality": comm_result.get("structure_quality", "fair"),
+                    "uses_metrics": comm_result.get("uses_metrics", False),
+                    "has_specific_examples": comm_result.get("has_specific_examples", False),
+                    "specificity_score": comm_result.get("specificity_score", 50),
+                })
+            except Exception as e:
+                logger.warning(f"Communication analysis failed for Q{i+1}: {e}")
+
+        # Phase 7: Problem-solving analysis
+        yield {"step": "problem_solving_analysis", "progress": 78, "message": "Assessing problem-solving ability..."}
+
+        problem_solving_scores = []
+        for i, (question, answer) in enumerate(qa_pairs):
+            if not answer or answer == "[skipped]":
+                continue
+            try:
+                ps_result = await self.llm.analyze_problem_solving(question, answer)
+                problem_solving_scores.append(ps_result.get("problem_solving_score", 50))
+            except Exception as e:
+                logger.warning(f"Problem-solving analysis failed for Q{i+1}: {e}")
+
+        # Phase 8: Leadership analysis
+        yield {"step": "leadership_analysis", "progress": 82, "message": "Identifying leadership indicators..."}
+
+        leadership_scores = []
+        for i, (question, answer) in enumerate(qa_pairs):
+            if not answer or answer == "[skipped]":
+                continue
+            try:
+                lead_result = await self.llm.analyze_leadership(answer)
+                leadership_scores.append(lead_result.get("leadership_score", 40))
+            except Exception as e:
+                logger.warning(f"Leadership analysis failed for Q{i+1}: {e}")
+
+        # Calculate aggregated enhanced scores
+        avg_comm = round(sum(communication_scores) / len(communication_scores)) if communication_scores else None
+        avg_ps = round(sum(problem_solving_scores) / len(problem_solving_scores)) if problem_solving_scores else None
+        avg_lead = round(sum(leadership_scores) / len(leadership_scores)) if leadership_scores else None
+
+        # Build STAR analysis summary
+        star_analysis = None
+        if star_questions:
+            overall_star_scores = [q.get("overall_star_score", 0) for q in star_questions if q.get("overall_star_score")]
+            star_analysis = {
+                "overall_star_score": round(sum(overall_star_scores) / len(overall_star_scores)) if overall_star_scores else 0,
+                "questions": star_questions,
+                "behavioral_questions_count": sum(1 for q in star_questions if q.get("is_behavioral")),
+                "recommendations": list(set(q.get("improvement_suggestion", "") for q in star_questions if q.get("improvement_suggestion")))[:3],
+            }
+
+        # Build answer structure summary
+        answer_structure_analysis = None
+        if answer_structures:
+            specificity_scores = [a.get("specificity_score", 50) for a in answer_structures]
+            examples_count = sum(1 for a in answer_structures if a.get("has_specific_examples"))
+            answer_structure_analysis = {
+                "average_word_count": round(sum(a["word_count"] for a in answer_structures) / len(answer_structures)),
+                "specificity_score": round(sum(specificity_scores) / len(specificity_scores)),
+                "examples_usage_score": round((examples_count / len(answer_structures)) * 100),
+                "questions": answer_structures,
+            }
+
+        # Phase 9: Industry benchmarks
+        yield {"step": "generating_benchmarks", "progress": 85, "message": "Comparing to industry benchmarks..."}
+
+        job_title = jd_analysis.job_title if jd_analysis else None
+        benchmark_data = get_benchmarks_for_role(job_title)
+
+        benchmark_data["benchmarks"] = {
+            metric: {
+                **bench,
+                "candidate": avg_scores.get(metric.replace("_score", ""), 0) if metric != "overall" else overall_score
+            }
+            for metric, bench in benchmark_data["benchmarks"].items()
+        }
+        if avg_comm:
+            benchmark_data["benchmarks"]["communication"]["candidate"] = avg_comm
+        if avg_ps:
+            benchmark_data["benchmarks"]["problem_solving"]["candidate"] = avg_ps
+        if avg_lead:
+            benchmark_data["benchmarks"]["leadership"]["candidate"] = avg_lead
+
+        # Calculate phase scores
+        phase_scores = self._aggregate_scores_by_phase(qa_details, len(qa_pairs))
+
+        # Phase 10: Generate summary and recommendations
+        yield {"step": "generating_summary", "progress": 88, "message": "Generating executive summary..."}
+
+        summary = await self._generate_summary(full_transcript, avg_scores, jd_analysis)
+        recommendations = await self._generate_recommendations(feedback_items, avg_scores, jd_analysis)
+        strengths, improvements = self._identify_strengths_and_improvements(feedback_items, avg_scores, jd_analysis)
+
+        # Generate executive summary
+        benchmark_comparison = self._calculate_benchmark_comparison(overall_score, benchmark_data)
+        top_strength = strengths[0] if strengths else "Consistent responses"
+        top_improvement = improvements[0] if improvements else "More specific examples"
+
+        executive_summary = None
+        try:
+            subscores = {
+                "clarity": avg_scores.get("clarity", 70),
+                "technical_accuracy": avg_scores.get("technical_accuracy", 70),
+                "confidence": avg_scores.get("confidence", 70),
+                "relevance": avg_scores.get("relevance", 70),
+                "communication": avg_comm or 70,
+                "problem_solving": avg_ps or 70,
+            }
+            executive_summary = await self.llm.generate_executive_summary(
+                overall_score=overall_score,
+                subscores=subscores,
+                top_strength=top_strength,
+                top_improvement=top_improvement,
+                benchmark_comparison=benchmark_comparison,
+                job_title=job_title,
+            )
+        except Exception as e:
+            logger.warning(f"Failed to generate executive summary: {e}")
+
+        # Phase 11: Analyze video/body language
+        nonverbal_feedback = None
+        has_video = getattr(session, 'video_enabled', None)
+        if has_video is None:
+            has_video = await self._has_snapshots(session.id)
+
+        if has_video:
+            yield {"step": "analyzing_video", "progress": 92, "message": "Analyzing body language..."}
+            nonverbal_feedback = await self._analyze_nonverbal(session.id)
+            if nonverbal_feedback:
+                recommendations.extend(nonverbal_feedback.get("recommendations", [])[:2])
+        else:
+            yield {"step": "video_skipped", "progress": 92, "message": "No video analysis (camera disabled)"}
+
+        # Phase 12: Save report
+        yield {"step": "saving_report", "progress": 95, "message": "Saving your performance report..."}
+
+        report = PerformanceReport(
+            id=str(uuid4()),
+            session_id=session.id,
+            overall_score=overall_score,
+            clarity_score=avg_scores.get("clarity", 70),
+            technical_accuracy_score=avg_scores.get("technical_accuracy", 70),
+            confidence_score=avg_scores.get("confidence", 70),
+            relevance_score=avg_scores.get("relevance", 70),
+            feedback_items=[{
+                "category": item.get("category", "general"),
+                "score": item.get("score", 0),
+                "feedback": item.get("feedback", ""),
+                "suggestion": item.get("suggestion", ""),
+            } for item in feedback_items],
+            nonverbal_feedback=nonverbal_feedback,
+            recommendations=recommendations[:5],
+            strengths=strengths[:5],
+            areas_for_improvement=improvements[:5],
+            qa_details=qa_details,
+            transcript_summary=summary,
+            # Enhanced metrics
+            communication_score=avg_comm,
+            problem_solving_score=avg_ps,
+            leadership_score=avg_lead,
+            star_analysis=star_analysis,
+            answer_structure_analysis=answer_structure_analysis,
+            phase_scores=phase_scores if phase_scores else None,
+            industry_benchmarks=benchmark_data,
+            executive_summary=executive_summary,
+            generated_at=datetime.now(timezone.utc),
+        )
+
+        self.db.add(report)
+        await self.db.commit()
+        await self.db.refresh(report)
+
+        print(f"[ReportGenerator] Report saved! ID: {report.id}, Overall score: {report.overall_score}")
+
+        yield {
+            "step": "complete",
+            "progress": 100,
+            "message": "Analysis complete!",
+            "report": report,
+        }
+
+    # ===== Enhanced Analysis Helper Methods =====
+
+    # Behavioral question patterns for STAR method detection
+    BEHAVIORAL_PATTERNS = [
+        r"tell me about a time",
+        r"describe a situation",
+        r"give me an example",
+        r"share an experience",
+        r"walk me through",
+        r"how did you handle",
+        r"what did you do when",
+        r"have you ever",
+        r"can you recall",
+        r"think of a time",
+    ]
+
+    def _is_behavioral_question(self, question: str) -> bool:
+        """Check if a question is behavioral (likely to benefit from STAR method)."""
+        question_lower = question.lower()
+        return any(
+            re.search(pattern, question_lower)
+            for pattern in self.BEHAVIORAL_PATTERNS
+        )
+
+    def _detect_question_phase(self, question_number: int, total_questions: int, question: str) -> str:
+        """Detect the phase of an interview question.
+
+        Args:
+            question_number: 1-indexed question number
+            total_questions: Total number of questions
+            question: The question text
+
+        Returns:
+            Phase string: "introduction", "qa", "candidate_questions", or "closing"
+        """
+        question_lower = question.lower()
+
+        # Introduction phase detection (first questions or greeting patterns)
+        if question_number <= 1:
+            return "introduction"
+        if any(p in question_lower for p in [
+            "tell me about yourself",
+            "introduce yourself",
+            "walk me through your background",
+            "how are you",
+        ]):
+            return "introduction"
+
+        # Closing phase detection (last questions or closing patterns)
+        if question_number >= total_questions:
+            return "closing"
+        if any(p in question_lower for p in [
+            "any questions for me",
+            "questions for us",
+            "anything else",
+            "before we wrap up",
+        ]):
+            return "candidate_questions"
+
+        # Main Q&A phase
+        return "qa"
+
+    def _aggregate_scores_by_phase(
+        self,
+        qa_details: list[dict],
+        total_questions: int,
+    ) -> dict:
+        """Aggregate Q&A details into phase-based scores.
+
+        Returns:
+            Dictionary with phase -> {score, feedback, qa_count}
+        """
+        phases = {
+            "introduction": {"scores": [], "feedback": [], "qa_count": 0},
+            "qa": {"scores": [], "feedback": [], "qa_count": 0},
+            "candidate_questions": {"scores": [], "feedback": [], "qa_count": 0},
+            "closing": {"scores": [], "feedback": [], "qa_count": 0},
+        }
+
+        for qa in qa_details:
+            if qa.get("skipped"):
+                continue
+
+            q_num = qa.get("question_number", 1)
+            question = qa.get("question", "")
+            phase = self._detect_question_phase(q_num, total_questions, question)
+
+            scores = qa.get("scores", {})
+            if scores and scores.get("overall"):
+                phases[phase]["scores"].append(scores["overall"])
+                phases[phase]["qa_count"] += 1
+                if qa.get("feedback"):
+                    phases[phase]["feedback"].append(qa["feedback"][:100])
+
+        # Calculate averages
+        result = {}
+        for phase, data in phases.items():
+            if data["scores"]:
+                result[phase] = {
+                    "score": round(sum(data["scores"]) / len(data["scores"])),
+                    "feedback": data["feedback"][:3],  # Top 3 feedback items
+                    "qa_count": data["qa_count"],
+                }
+
+        return result
+
+    def _calculate_benchmark_comparison(
+        self,
+        overall_score: int,
+        benchmark_data: dict,
+    ) -> str:
+        """Determine how candidate compares to benchmarks.
+
+        Returns:
+            "above", "at", or "below" average
+        """
+        benchmarks = benchmark_data.get("benchmarks", {})
+        overall_bench = benchmarks.get("overall", {})
+        avg = overall_bench.get("average", 70)
+
+        if overall_score >= avg + 10:
+            return "above"
+        elif overall_score >= avg - 5:
+            return "at"
+        else:
+            return "below"
+
+    async def _run_enhanced_analysis(
+        self,
+        qa_pairs: list[tuple[str, str]],
+        qa_details: list[dict],
+    ) -> dict:
+        """Run enhanced analysis on Q&A pairs.
+
+        This runs STAR, communication, problem-solving, and leadership analysis.
+
+        Returns:
+            Dictionary with star_analysis, answer_structure_analysis,
+            communication_score, problem_solving_score, leadership_score
+        """
+        star_questions = []
+        communication_scores = []
+        problem_solving_scores = []
+        leadership_scores = []
+        answer_structures = []
+
+        for i, (question, answer) in enumerate(qa_pairs):
+            if not answer or answer == "[skipped]":
+                continue
+
+            word_count = len(answer.split())
+
+            # STAR analysis for all questions (user preference)
+            try:
+                star_result = await self.llm.analyze_star_method(question, answer)
+                star_questions.append({
+                    "question_number": i + 1,
+                    "question": question[:100],
+                    "is_behavioral": self._is_behavioral_question(question),
+                    **star_result,
+                })
+            except Exception as e:
+                logger.warning(f"STAR analysis failed for Q{i+1}: {e}")
+
+            # Communication analysis
+            try:
+                comm_result = await self.llm.analyze_communication(answer, word_count)
+                communication_scores.append(comm_result.get("overall_communication_score", 50))
+                answer_structures.append({
+                    "question_number": i + 1,
+                    "word_count": word_count,
+                    "structure_quality": comm_result.get("structure_quality", "fair"),
+                    "uses_metrics": comm_result.get("uses_metrics", False),
+                    "has_specific_examples": comm_result.get("has_specific_examples", False),
+                    "specificity_score": comm_result.get("specificity_score", 50),
+                })
+            except Exception as e:
+                logger.warning(f"Communication analysis failed for Q{i+1}: {e}")
+
+            # Problem-solving analysis
+            try:
+                ps_result = await self.llm.analyze_problem_solving(question, answer)
+                problem_solving_scores.append(ps_result.get("problem_solving_score", 50))
+            except Exception as e:
+                logger.warning(f"Problem-solving analysis failed for Q{i+1}: {e}")
+
+            # Leadership analysis
+            try:
+                lead_result = await self.llm.analyze_leadership(answer)
+                leadership_scores.append(lead_result.get("leadership_score", 40))
+            except Exception as e:
+                logger.warning(f"Leadership analysis failed for Q{i+1}: {e}")
+
+        # Aggregate scores
+        avg_comm = round(sum(communication_scores) / len(communication_scores)) if communication_scores else None
+        avg_ps = round(sum(problem_solving_scores) / len(problem_solving_scores)) if problem_solving_scores else None
+        avg_lead = round(sum(leadership_scores) / len(leadership_scores)) if leadership_scores else None
+
+        # STAR analysis summary
+        star_analysis = None
+        if star_questions:
+            overall_star_scores = [q.get("overall_star_score", 0) for q in star_questions if q.get("overall_star_score")]
+            star_analysis = {
+                "overall_star_score": round(sum(overall_star_scores) / len(overall_star_scores)) if overall_star_scores else 0,
+                "questions": star_questions,
+                "behavioral_questions_count": sum(1 for q in star_questions if q.get("is_behavioral")),
+                "recommendations": list(set(q.get("improvement_suggestion", "") for q in star_questions if q.get("improvement_suggestion")))[:3],
+            }
+
+        # Answer structure analysis summary
+        answer_structure_analysis = None
+        if answer_structures:
+            specificity_scores = [a.get("specificity_score", 50) for a in answer_structures]
+            examples_count = sum(1 for a in answer_structures if a.get("has_specific_examples"))
+            answer_structure_analysis = {
+                "average_word_count": round(sum(a["word_count"] for a in answer_structures) / len(answer_structures)),
+                "specificity_score": round(sum(specificity_scores) / len(specificity_scores)),
+                "examples_usage_score": round((examples_count / len(answer_structures)) * 100),
+                "questions": answer_structures,
+            }
+
+        return {
+            "star_analysis": star_analysis,
+            "answer_structure_analysis": answer_structure_analysis,
+            "communication_score": avg_comm,
+            "problem_solving_score": avg_ps,
+            "leadership_score": avg_lead,
+        }

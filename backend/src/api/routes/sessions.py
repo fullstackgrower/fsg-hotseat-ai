@@ -5,7 +5,7 @@ import json
 from datetime import datetime
 from typing import Optional, AsyncGenerator
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, File, UploadFile, Form
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -19,6 +19,7 @@ from ...models import (
     SessionPhase,
     generate_uuid,
 )
+from ...models.snapshot import VideoSnapshot
 from ...models.job_description import JobDescription
 from ...storage.database import get_db, get_session as get_db_session
 from ...storage.filesystem import storage
@@ -44,6 +45,28 @@ class CreateSessionRequest(BaseModel):
     duration_minutes: int = Field(..., ge=5, le=60)
     job_description_id: Optional[str] = None
     video_enabled: bool = True
+    # Interview mode: quick_start, targeted, or random
+    interview_mode: Optional[str] = Field(
+        default="quick_start",
+        pattern="^(quick_start|targeted|random)$",
+        description="Interview session mode",
+    )
+    # Question generation config
+    gap_question_tone: Optional[str] = Field(
+        default="growth",
+        pattern="^(growth|situational|skip)$",
+        description="How to handle skill gaps in questions",
+    )
+    question_distribution: Optional[str] = Field(
+        default="balanced",
+        pattern="^(balanced|match_heavy|resume_heavy)$",
+        description="Question type distribution preference",
+    )
+    # Target role for generating appropriate questions (when no JD is provided)
+    target_role: Optional[str] = Field(
+        default=None,
+        description="Target job role ID (e.g., 'software_engineer', 'product_manager')",
+    )
 
 
 class SessionControlRequest(BaseModel):
@@ -68,6 +91,12 @@ class SessionResponse(BaseModel):
     started_at: str
     ended_at: Optional[str] = None
     created_at: str
+    # Interview mode
+    interview_mode: Optional[str] = None
+    # Question generation config
+    gap_question_tone: Optional[str] = None
+    question_distribution: Optional[str] = None
+    target_role: Optional[str] = None
 
     class Config:
         from_attributes = True
@@ -134,6 +163,12 @@ async def create_session(
         phase=SessionPhase.GREETING.value,
         status=SessionStatus.CREATED.value,
         started_at=now,
+        # Interview mode
+        interview_mode=request.interview_mode,
+        # Question generation config
+        gap_question_tone=request.gap_question_tone,
+        question_distribution=request.question_distribution,
+        target_role=request.target_role,
     )
 
     db.add(session)
@@ -154,6 +189,10 @@ async def create_session(
         started_at=session.started_at.isoformat(),
         ended_at=session.ended_at.isoformat() if session.ended_at else None,
         created_at=session.created_at.isoformat(),
+        interview_mode=session.interview_mode,
+        gap_question_tone=session.gap_question_tone,
+        question_distribution=session.question_distribution,
+        target_role=session.target_role,
     )
 
 
@@ -210,6 +249,10 @@ async def list_sessions(
                 started_at=s.started_at.isoformat(),
                 ended_at=s.ended_at.isoformat() if s.ended_at else None,
                 created_at=s.created_at.isoformat(),
+                interview_mode=s.interview_mode,
+                gap_question_tone=s.gap_question_tone,
+                question_distribution=s.question_distribution,
+                target_role=s.target_role,
             )
             for s in sessions
         ],
@@ -255,6 +298,10 @@ async def get_session(
         started_at=session.started_at.isoformat(),
         ended_at=session.ended_at.isoformat() if session.ended_at else None,
         created_at=session.created_at.isoformat(),
+        interview_mode=session.interview_mode,
+        gap_question_tone=session.gap_question_tone,
+        question_distribution=session.question_distribution,
+        target_role=session.target_role,
     )
 
 
@@ -541,13 +588,14 @@ async def prepare_session(
 
     # Get job description if available
     job_description_text = None
+    job_description = None
     if session.job_description_id:
         jd_result = await db.execute(
             select(JobDescription).where(JobDescription.id == session.job_description_id)
         )
-        jd = jd_result.scalar_one_or_none()
-        if jd:
-            job_description_text = jd.raw_text
+        job_description = jd_result.scalar_one_or_none()
+        if job_description:
+            job_description_text = job_description.raw_text
 
     # Calculate expected questions based on duration (~3 min per question)
     total_questions = max(3, session.duration_minutes // 3)
@@ -616,12 +664,19 @@ async def prepare_session(
 After the candidate responds to your greeting, you should briefly introduce yourself.
 Include: your name, your role/what you do, and what to expect in the interview.
 Keep it brief and natural (2-3 sentences). Be warm but professional.
-Example: "Great to meet you! So, a little about me - I'm {persona.name}, and I work as a {persona.role} here.
-Today we'll go through some questions about your experience and skills, and you'll also have a chance to ask me any questions at the end."
-Don't include the greeting - just the self-introduction part."""
+
+IMPORTANT: Output ONLY your self-introduction. No options, no alternatives, no meta-commentary.
+Just the exact words you would say to the candidate.
+
+Example: "Great to meet you! So, a little about me - I'm {persona.name}, and I work as a {persona.role} here. Today we'll go through some questions about your experience and skills, and you'll also have a chance to ask me any questions at the end."
+
+Your self-introduction:"""
 
             interviewer_intro_response = await llm.generate(interviewer_intro_prompt)
-            interviewer_intro = interviewer_intro_response.text.strip().strip('"')
+            interviewer_intro = interviewer_intro_response.text.strip().strip('"').strip()
+            # If LLM still returned options, extract first meaningful content
+            if "Option" in interviewer_intro or "**" in interviewer_intro:
+                interviewer_intro = f"Great to meet you! I'm {persona.name}, and I work as a {persona.role} here. Today we'll go through some questions about your experience and skills, and you'll also have a chance to ask me any questions at the end."
             prepared_content["interviewer_intro"] = interviewer_intro
 
             yield f"data: {json.dumps({'step': 'interviewer_intro_audio', 'progress': 9, 'message': 'Generating interviewer intro audio...'})}\n\n"
@@ -637,14 +692,28 @@ Don't include the greeting - just the self-introduction part."""
 
             # Generate a contextual "tell me about yourself" intro
             intro_prompt = f"""You are {persona.name}, a {persona.role} conducting a job interview.
-Generate a warm, natural way to ask the candidate to introduce themselves.
+Generate ONE warm, natural way to ask the candidate to introduce themselves.
 This comes right after you've greeted them. Keep it brief (1-2 sentences).
-Examples: "Before we dive in, I'd love to hear a bit about you and your background."
-"So, tell me a little about yourself and what brings you here today."
-Don't be too formal. Be conversational."""
+
+IMPORTANT: Output ONLY the question itself. No options, no explanations, no alternatives.
+Just one single question that you would actually say to the candidate.
+
+Example output: "So, tell me a little about yourself and what brings you here today."
+
+Your question:"""
 
             intro_response = await llm.generate(intro_prompt)
-            intro_question = intro_response.text.strip().strip('"')
+            intro_question = intro_response.text.strip().strip('"').strip()
+            # If LLM still returned options, extract just the first question
+            if "Option" in intro_question or "**" in intro_question:
+                # Try to extract first quoted question
+                import re
+                match = re.search(r'"([^"]+\?)"', intro_question)
+                if match:
+                    intro_question = match.group(1)
+                else:
+                    # Fallback to default
+                    intro_question = "So, tell me a little about yourself and what brings you here today."
             prepared_content["intro_question"] = intro_question
 
             yield f"data: {json.dumps({'step': 'intro_audio', 'progress': 13, 'message': 'Generating intro question audio...'})}\n\n"
@@ -659,44 +728,124 @@ Don't be too formal. Be conversational."""
             questions = []
             jd_analysis = None
             resume_data = None
+            skill_analysis = None
 
             if job_description_text:
                 yield f"data: {json.dumps({'step': 'jd_analysis', 'progress': 15, 'message': 'Analyzing job requirements...'})}\n\n"
                 jd_analysis = await jd_analyzer.analyze(job_description_text)
 
-                if profile and profile.resume_text:
+                if profile and (profile.resume_data_cache or profile.resume_text):
                     yield f"data: {json.dumps({'step': 'resume_parsing', 'progress': 17, 'message': 'Analyzing your resume...'})}\n\n"
-                    resume_data = await resume_parser.parse(profile.resume_text)
 
-            # Generate questions one by one with progress updates (19-35%)
-            progress_per_question_text = 16 / max(1, total_questions)  # 19-35% range
-            for i in range(total_questions):
-                progress = 19 + int((i + 1) * progress_per_question_text)
-                yield f"data: {json.dumps({'step': 'question_text', 'progress': progress, 'message': f'Generating question {i+1} of {total_questions}...', 'questions_generated': i + 1, 'total_questions': total_questions})}\n\n"
+                    # Use cached resume data if available, otherwise parse fresh
+                    if profile.resume_data_cache:
+                        from ...services.resume_parser import ResumeData
+                        resume_data = ResumeData.from_dict(profile.resume_data_cache)
+                    else:
+                        resume_data = await resume_parser.parse(profile.resume_text)
 
-                if jd_analysis:
-                    # Generate JD-tailored question
-                    q = await question_generator.generate_single_question(
-                        jd_analysis=jd_analysis,
-                        resume_data=resume_data,
-                        persona_role=persona.role,
-                    )
-                else:
-                    # Generate generic question
+                    # Check if we have cached skill match analysis
+                    import hashlib
+                    resume_hash = hashlib.md5(
+                        (profile.resume_text or "").encode()
+                    ).hexdigest()[:16]
+
+                    # Try to use cached skill match from JD
+                    cached_match = None
+                    if job_description and job_description.skill_match_cache:
+                        cached = job_description.skill_match_cache
+                        if cached.get("resume_hash") == resume_hash:
+                            cached_match = cached
+                            yield f"data: {json.dumps({'step': 'skill_analysis', 'progress': 18, 'message': 'Using cached skill match analysis...'})}\n\n"
+
+                    if cached_match:
+                        # Use cached SkillMatchAnalysis
+                        from ...services.jd_analyzer import SkillMatchAnalysis
+                        skill_analysis = SkillMatchAnalysis(
+                            matched_skills=cached_match.get("matched_skills", []),
+                            matched_percentage=cached_match.get("matched_percentage", 0),
+                            gap_skills=cached_match.get("gap_skills", []),
+                            gap_by_importance=cached_match.get("gap_by_importance", {}),
+                            extra_skills=cached_match.get("extra_skills", []),
+                            transferable_skills=cached_match.get("transferable_skills", []),
+                            experience_matches=cached_match.get("experience_matches", []),
+                            experience_gaps=cached_match.get("experience_gaps", []),
+                            deep_dive_topics=cached_match.get("deep_dive_topics", []),
+                            gap_assessment_topics=cached_match.get("gap_assessment_topics", []),
+                            experience_stories=cached_match.get("experience_stories", []),
+                            recommendation=cached_match.get("recommendation", ""),
+                        )
+                    else:
+                        # Compute fresh skill match analysis
+                        yield f"data: {json.dumps({'step': 'skill_analysis', 'progress': 18, 'message': 'Matching skills to job requirements...'})}\n\n"
+                        skill_analysis = await jd_analyzer.analyze_skill_match(jd_analysis, resume_data)
+
+                        # Update cache on JD if available
+                        if job_description:
+                            job_description.skill_match_cache = {
+                                "resume_hash": resume_hash,
+                                "matched_skills": skill_analysis.matched_skills,
+                                "matched_percentage": round(skill_analysis.matched_percentage, 1),
+                                "gap_skills": skill_analysis.gap_skills,
+                                "gap_by_importance": skill_analysis.gap_by_importance,
+                                "extra_skills": skill_analysis.extra_skills,
+                                "transferable_skills": skill_analysis.transferable_skills,
+                                "experience_matches": skill_analysis.experience_matches,
+                                "deep_dive_topics": skill_analysis.deep_dive_topics,
+                                "gap_assessment_topics": skill_analysis.gap_assessment_topics,
+                                "experience_stories": skill_analysis.experience_stories,
+                                "recommendation": skill_analysis.recommendation,
+                            }
+                            await db.commit()
+
+                    # Emit skill match summary
+                    match_msg = f"Found {len(skill_analysis.matched_skills)} matching skills"
+                    if skill_analysis.gap_skills:
+                        match_msg += f", {len(skill_analysis.gap_skills)} areas to explore"
+                    yield f"data: {json.dumps({'step': 'skill_match_complete', 'progress': 19, 'message': match_msg, 'matched_skills': skill_analysis.matched_skills[:5], 'gap_skills': skill_analysis.gap_skills[:3], 'match_percentage': skill_analysis.matched_percentage})}\n\n"
+
+            # Get session question generation config
+            gap_tone = session.gap_question_tone or "growth"
+            distribution = session.question_distribution or "balanced"
+
+            # Generate all questions with skill analysis (when available)
+            if skill_analysis or jd_analysis:
+                yield f"data: {json.dumps({'step': 'question_text', 'progress': 20, 'message': f'Generating {total_questions} tailored interview questions...'})}\n\n"
+
+                questions = await question_generator.generate_questions(
+                    jd_analysis=jd_analysis,
+                    resume_data=resume_data,
+                    skill_analysis=skill_analysis,
+                    persona_role=persona.role,
+                    num_questions=total_questions,
+                    gap_question_tone=gap_tone,
+                    question_distribution=distribution,
+                )
+
+                yield f"data: {json.dumps({'step': 'questions_generated', 'progress': 35, 'message': f'Generated {len(questions)} questions', 'questions_generated': len(questions), 'total_questions': total_questions})}\n\n"
+            else:
+                # Fallback: Generate questions one by one for generic sessions
+                progress_per_question_text = 15 / max(1, total_questions)  # 20-35% range
+                for i in range(total_questions):
+                    progress = 20 + int((i + 1) * progress_per_question_text)
+                    yield f"data: {json.dumps({'step': 'question_text', 'progress': progress, 'message': f'Generating question {i+1} of {total_questions}...', 'questions_generated': i + 1, 'total_questions': total_questions})}\n\n"
+
                     q_response = await llm.generate_question(
                         context=f"Role: {persona.role}",
                         previous_response=None,
                         job_description=None,
                         question_type="behavioral",
                     )
-                    q = type('Question', (), {'question': q_response.text if q_response else f"Tell me about yourself and your experience."})()
+                    # generate_question returns InterviewQuestion with .question attribute
+                    q = q_response if q_response else type('Question', (), {'question': "Tell me about yourself and your experience."})()
 
-                if q:
-                    questions.append(q)
+                    if q:
+                        questions.append(q)
 
             yield f"data: {json.dumps({'step': 'questions_ordering', 'progress': 36, 'message': 'Ordering questions by difficulty and topic...', 'questions_generated': len(questions), 'total_questions': total_questions})}\n\n"
 
-            if jd_analysis:
+            # Order questions by type (easier first, harder later)
+            if questions:
                 questions = question_generator.create_question_set(
                     questions,
                     duration_minutes=session.duration_minutes,
@@ -1027,5 +1176,228 @@ async def get_session_transcript(
                 "confidence": entry.confidence,
             }
             for entry in entries
+        ],
+    }
+
+
+# ============================================================================
+# Skill Match Preview Endpoint
+# ============================================================================
+
+@router.post("/profiles/{profile_id}/sessions/{session_id}/skill-match")
+async def get_skill_match_preview(
+    profile_id: str,
+    session_id: str,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Get skill match analysis between the job description and candidate resume.
+
+    Returns matched skills, skill gaps, and match percentage.
+    Use this to show the candidate how their profile matches the job before the interview.
+    """
+    # Verify session exists
+    result = await db.execute(
+        select(InterviewSession).where(
+            InterviewSession.id == session_id,
+            InterviewSession.profile_id == profile_id,
+        )
+    )
+    session = result.scalar_one_or_none()
+    if not session:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Session not found: {session_id}",
+        )
+
+    # Get job description
+    if not session.job_description_id:
+        return {
+            "available": False,
+            "message": "No job description attached to this session",
+        }
+
+    jd_result = await db.execute(
+        select(JobDescription).where(JobDescription.id == session.job_description_id)
+    )
+    jd = jd_result.scalar_one_or_none()
+    if not jd or not jd.raw_text:
+        return {
+            "available": False,
+            "message": "Job description not found",
+        }
+
+    # Get profile and resume
+    profile_result = await db.execute(
+        select(UserProfile).where(UserProfile.id == profile_id)
+    )
+    profile = profile_result.scalar_one_or_none()
+    if not profile or not (profile.resume_data_cache or profile.resume_text):
+        return {
+            "available": False,
+            "message": "No resume found on profile",
+        }
+
+    # Perform skill analysis
+    llm = LLMService()
+    jd_analyzer = JDAnalyzer(llm)
+
+    jd_analysis = await jd_analyzer.analyze(jd.raw_text)
+
+    # Use cached resume data if available, otherwise parse fresh
+    if profile.resume_data_cache:
+        from ...services.resume_parser import ResumeData
+        resume_data = ResumeData.from_dict(profile.resume_data_cache)
+    else:
+        resume_parser = ResumeParser(llm)
+        resume_data = await resume_parser.parse(profile.resume_text)
+
+    skill_analysis = await jd_analyzer.analyze_skill_match(jd_analysis, resume_data)
+
+    return {
+        "available": True,
+        "job_title": jd_analysis.job_title,
+        "company": jd_analysis.company,
+        "matched_skills": skill_analysis.matched_skills,
+        "match_percentage": skill_analysis.matched_percentage,
+        "gap_skills": skill_analysis.gap_skills,
+        "gap_by_importance": skill_analysis.gap_by_importance,
+        "extra_skills": skill_analysis.extra_skills,
+        "transferable_skills": skill_analysis.transferable_skills,
+        "experience_matches": skill_analysis.experience_matches,
+        "recommendation": skill_analysis.recommendation,
+        # Question targeting preview
+        "deep_dive_topics": skill_analysis.deep_dive_topics,
+        "gap_assessment_topics": skill_analysis.gap_assessment_topics,
+    }
+
+
+# ============================================================================
+# Video Snapshot Endpoints (for body language/eye contact analysis)
+# ============================================================================
+
+@router.post("/profiles/{profile_id}/sessions/{session_id}/snapshot")
+async def upload_snapshot(
+    profile_id: str,
+    session_id: str,
+    frame: UploadFile = File(...),
+    frame_number: int = Form(0),
+    db: AsyncSession = Depends(get_db),
+):
+    """Upload a video snapshot for body language analysis.
+
+    The frontend captures video frames at regular intervals and uploads them here.
+    These are analyzed after the session to provide nonverbal feedback.
+    """
+    from pathlib import Path
+
+    # Verify session exists and belongs to profile
+    result = await db.execute(
+        select(InterviewSession).where(
+            InterviewSession.id == session_id,
+            InterviewSession.profile_id == profile_id,
+        )
+    )
+    session = result.scalar_one_or_none()
+    if not session:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Session not found: {session_id}",
+        )
+
+    # Only accept snapshots for active sessions
+    if session.status not in [SessionStatus.ACTIVE.value, SessionStatus.CREATED.value]:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Can only upload snapshots for active sessions",
+        )
+
+    try:
+        # Read frame data
+        frame_data = await frame.read()
+        if not frame_data:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Empty frame data",
+            )
+
+        # Create snapshots directory
+        from ...storage.filesystem import get_storage_path
+        storage_path = get_storage_path()
+        snapshot_dir = storage_path / "snapshots" / session_id
+        snapshot_dir.mkdir(parents=True, exist_ok=True)
+
+        # Save frame to file
+        file_name = f"frame_{frame_number:04d}.jpg"
+        file_path = snapshot_dir / file_name
+
+        with open(file_path, "wb") as f:
+            f.write(frame_data)
+
+        # Create database record
+        snapshot = VideoSnapshot(
+            id=generate_uuid(),
+            session_id=session_id,
+            timestamp=datetime.utcnow(),
+            file_path=str(file_path),
+            frame_number=frame_number,
+        )
+        db.add(snapshot)
+        await db.commit()
+        await db.refresh(snapshot)
+
+        return {
+            "snapshot_id": snapshot.id,
+            "frame_number": frame_number,
+            "file_path": str(file_path),
+        }
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to save snapshot: {str(e)}",
+        )
+
+
+@router.get("/profiles/{profile_id}/sessions/{session_id}/snapshots")
+async def list_snapshots(
+    profile_id: str,
+    session_id: str,
+    db: AsyncSession = Depends(get_db),
+):
+    """List all snapshots for a session."""
+    # Verify session exists
+    result = await db.execute(
+        select(InterviewSession).where(
+            InterviewSession.id == session_id,
+            InterviewSession.profile_id == profile_id,
+        )
+    )
+    if not result.scalar_one_or_none():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Session not found: {session_id}",
+        )
+
+    # Get snapshots
+    snapshot_result = await db.execute(
+        select(VideoSnapshot)
+        .where(VideoSnapshot.session_id == session_id)
+        .order_by(VideoSnapshot.frame_number)
+    )
+    snapshots = snapshot_result.scalars().all()
+
+    return {
+        "session_id": session_id,
+        "count": len(snapshots),
+        "snapshots": [
+            {
+                "id": s.id,
+                "frame_number": s.frame_number,
+                "timestamp": s.timestamp.isoformat(),
+            }
+            for s in snapshots
         ],
     }

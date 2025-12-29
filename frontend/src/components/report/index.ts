@@ -22,3 +22,10 @@ export {
   EyeContactCard,
   EyeContactBadge,
 } from './EyeContactIndicator';
+
+// Enhanced Report Components (v2)
+export { RadarChart, type RadarChartProps } from './RadarChart';
+export { ScoreBarChart, type ScoreBarChartProps } from './ScoreBarChart';
+export { PhaseBreakdown, type PhaseBreakdownProps } from './PhaseBreakdown';
+export { ExecutiveSummary, type ExecutiveSummaryProps } from './ExecutiveSummary';
+export { STARAnalysis, type STARAnalysisProps } from './STARAnalysis';

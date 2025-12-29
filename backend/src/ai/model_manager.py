@@ -26,10 +26,11 @@ class ModelType(str, Enum):
 
 
 # Available LLM models for user selection
+# Order matters: first available model is used as default
 class LLMModel(str, Enum):
     """Available LLM models."""
-    QWEN_3B = "qwen2.5:3b"
-    GEMMA_4B = "gemma3:4b"
+    GEMMA_4B = "gemma3:4b"  # Preferred default
+    QWEN_3B = "qwen2.5:3b"  # Fallback
 
 
 @dataclass
@@ -139,8 +140,14 @@ class ModelManager:
         self._download_tasks: dict[ModelType, asyncio.Task] = {}
         self._download_progress: dict[ModelType, DownloadProgress] = {}
         self._is_downloading: bool = False
-        # Current LLM model selection
-        self._current_llm = LLMModel(os.getenv("LLM_MODEL", LLMModel.QWEN_3B.value))
+        # Current LLM model selection - prefer Gemma 3 4B, fallback to env var or Qwen
+        env_model = os.getenv("LLM_MODEL")
+        if env_model:
+            self._current_llm = LLMModel(env_model)
+        else:
+            # Default to Gemma 3 4B (will be verified on first availability check)
+            self._current_llm = LLMModel.GEMMA_4B
+        self._llm_auto_selected = False  # Track if we've auto-selected based on availability
 
     @property
     def current_llm(self) -> LLMModel:
@@ -151,6 +158,31 @@ class ModelManager:
         """Set the current LLM model."""
         self._current_llm = model
         logger.info(f"LLM model switched to: {model.value}")
+
+    async def auto_select_best_llm(self) -> LLMModel:
+        """
+        Auto-select the best available LLM model.
+
+        Prefers Gemma 3 4B if available, otherwise falls back to Qwen 3B.
+        Only runs once unless forced.
+        """
+        if self._llm_auto_selected:
+            return self._current_llm
+
+        # Check models in preference order (Gemma first, then Qwen)
+        for model in LLMModel:
+            is_available = await self.check_ollama_model(model.value)
+            if is_available:
+                if model != self._current_llm:
+                    logger.info(f"Auto-selecting LLM model: {model.value}")
+                    self._current_llm = model
+                self._llm_auto_selected = True
+                return model
+
+        # If no model is available, keep current selection
+        logger.warning("No LLM models available in Ollama")
+        self._llm_auto_selected = True
+        return self._current_llm
 
     async def check_ollama_model(self, model_name: str) -> bool:
         """Check if an Ollama model is available locally."""
@@ -219,16 +251,19 @@ class ModelManager:
 
     async def get_available_llm_models(self) -> list[dict]:
         """Get list of available LLM models with their status."""
+        # Auto-select best model on first call
+        await self.auto_select_best_llm()
+
         models = []
         for llm_model in LLMModel:
             is_available = await self.check_ollama_model(llm_model.value)
             logger.info(f"LLM model {llm_model.value}: available={is_available}")
             models.append({
                 "id": llm_model.value,
-                "name": "Qwen 2.5 3B" if llm_model == LLMModel.QWEN_3B else "Gemma 3 4B",
+                "name": "Gemma 3 4B" if llm_model == LLMModel.GEMMA_4B else "Qwen 2.5 3B",
                 "available": is_available,
                 "selected": llm_model == self._current_llm,
-                "size_gb": 2.0 if llm_model == LLMModel.QWEN_3B else 3.0,
+                "size_gb": 3.0 if llm_model == LLMModel.GEMMA_4B else 2.0,
             })
         return models
 

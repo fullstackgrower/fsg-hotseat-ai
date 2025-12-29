@@ -248,8 +248,16 @@ class SessionWebSocketHandler:
 
     async def _handle_command(self, message: dict) -> None:
         """Handle control commands from client."""
-        command = message.get("type")
-        print(f"[WS] Received command: {command}")
+        msg_type = message.get("type")
+
+        # Handle CONTROL message type from frontend WebSocket client
+        if msg_type == "CONTROL":
+            command = message.get("payload", {}).get("action")
+        else:
+            # Fallback for direct command type (e.g., "skip", "pause")
+            command = msg_type
+
+        print(f"[WS] Received command: {command} (msg_type={msg_type})")
 
         if command == "pause":
             await self._pause_session()

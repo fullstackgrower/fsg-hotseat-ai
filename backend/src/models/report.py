@@ -85,6 +85,54 @@ class PerformanceReport(Base, UUIDMixin):
     # Transcript summary
     transcript_summary: Mapped[Optional[str]] = mapped_column(String(2000), nullable=True)
 
+    # ===== Enhanced Metrics (v2 - all nullable for backward compatibility) =====
+
+    # Communication & Delivery scores (0-100)
+    communication_score: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    problem_solving_score: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    leadership_score: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+
+    # STAR Method Analysis (JSON)
+    # Structure: {
+    #   "overall_star_score": int,
+    #   "questions": [{"question_number": int, "situation": {...}, "task": {...}, ...}],
+    #   "behavioral_questions_count": int,
+    #   "recommendations": [str]
+    # }
+    star_analysis: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+
+    # Answer Structure Analysis (JSON)
+    # Structure: {
+    #   "average_length_score": int,
+    #   "specificity_score": int,
+    #   "examples_usage_score": int,
+    #   "questions": [{"question_number": int, "word_count": int, ...}]
+    # }
+    answer_structure_analysis: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+
+    # Phase-Based Scoring (JSON)
+    # Structure: {
+    #   "introduction": {"score": int, "feedback": [str], "qa_count": int},
+    #   "qa": {"score": int, "feedback": [str], "qa_count": int},
+    #   "candidate_questions": {"score": int, "feedback": [str], "qa_count": int},
+    #   "closing": {"score": int, "feedback": [str], "qa_count": int}
+    # }
+    phase_scores: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+
+    # Industry Benchmarks (JSON)
+    # Structure: {
+    #   "role_type": str,
+    #   "seniority": str,
+    #   "benchmarks": {
+    #     "overall": {"candidate": int, "average": int, "top_quartile": int},
+    #     ...
+    #   }
+    # }
+    industry_benchmarks: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+
+    # Executive Summary - Quick overview (max 1000 chars)
+    executive_summary: Mapped[Optional[str]] = mapped_column(String(1000), nullable=True)
+
     # Report generation timestamp
     generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
@@ -134,7 +182,14 @@ class PerformanceReport(Base, UUIDMixin):
                 "confidence": self.confidence_score,
                 "relevance": self.relevance_score,
             },
+            "enhanced_scores": {
+                "communication": self.communication_score,
+                "problem_solving": self.problem_solving_score,
+                "leadership": self.leadership_score,
+            },
             "feedback_count": len(self.feedback_items),
             "recommendation_count": len(self.recommendations),
             "has_nonverbal": self.has_nonverbal_feedback,
+            "has_star_analysis": self.star_analysis is not None,
+            "has_benchmarks": self.industry_benchmarks is not None,
         }

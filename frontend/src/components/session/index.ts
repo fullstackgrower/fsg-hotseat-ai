@@ -1,4 +1,5 @@
 export { PersonaSelector, type PersonaSelectorProps } from './PersonaSelector';
+export { InterviewModeSelector, type InterviewModeSelectorProps } from './InterviewModeSelector';
 export {
   DurationSelector,
   DurationSlider,

@@ -6,6 +6,7 @@ export interface VideoFeedProps {
   isMirrored?: boolean;
   showOverlay?: boolean;
   onStreamReady?: (stream: MediaStream) => void;
+  onVideoReady?: (video: HTMLVideoElement) => void;
   onError?: (error: Error) => void;
   className?: string;
 }
@@ -16,6 +17,7 @@ export function VideoFeed({
   isMirrored = true,
   showOverlay = true,
   onStreamReady,
+  onVideoReady,
   onError,
   className = '',
 }: VideoFeedProps) {
@@ -117,7 +119,12 @@ export function VideoFeed({
           ${isLoading ? 'opacity-0' : 'opacity-100'}
           transition-opacity duration-300
         `}
-        onLoadedData={() => setIsLoading(false)}
+        onLoadedData={() => {
+          setIsLoading(false);
+          if (videoRef.current) {
+            onVideoReady?.(videoRef.current);
+          }
+        }}
       />
 
       {/* Overlay elements */}

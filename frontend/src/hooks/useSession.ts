@@ -35,6 +35,7 @@ export interface UseSessionReturn {
   currentQuestion: string | null;
   interviewerState: 'idle' | 'speaking' | 'listening' | 'thinking';
   audioLevel: number;
+  isTranscribing: boolean;
   inCandidateQuestionsPhase: boolean;
   isPhaseTransitioning: boolean;
   candidateQuestionCount: number;
@@ -85,8 +86,10 @@ export function useSession(options: UseSessionOptions): UseSessionReturn {
   const [inCandidateQuestionsPhase, setInCandidateQuestionsPhase] = useState(false);
   const [isPhaseTransitioning, setIsPhaseTransitioning] = useState(false);
   const [candidateQuestionCount, setCandidateQuestionCount] = useState(0);
+  const [isTranscribing, setIsTranscribing] = useState(false);
 
   const elapsedIntervalRef = useRef<number | null>(null);
+  const transcribingTimeoutRef = useRef<number | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const audioQueueRef = useRef<ArrayBuffer[]>([]);
   const isPlayingAudioRef = useRef<boolean>(false);
@@ -108,6 +111,16 @@ export function useSession(options: UseSessionOptions): UseSessionReturn {
     sessionId: wsSessionId,
     autoConnect: shouldConnect,
     onTranscription: (text, _confidence) => {
+      // Set transcribing active and reset timeout
+      setIsTranscribing(true);
+      if (transcribingTimeoutRef.current) {
+        clearTimeout(transcribingTimeoutRef.current);
+      }
+      // Clear transcribing state after 1.5s of no new transcription
+      transcribingTimeoutRef.current = window.setTimeout(() => {
+        setIsTranscribing(false);
+      }, 1500);
+
       addEntry({
         timestamp_ms: Date.now(),
         speaker: 'candidate',
@@ -578,6 +591,9 @@ export function useSession(options: UseSessionOptions): UseSessionReturn {
       if (elapsedIntervalRef.current) {
         clearInterval(elapsedIntervalRef.current);
       }
+      if (transcribingTimeoutRef.current) {
+        clearTimeout(transcribingTimeoutRef.current);
+      }
       if (audioContextRef.current) {
         audioContextRef.current.close();
       }
@@ -610,6 +626,7 @@ export function useSession(options: UseSessionOptions): UseSessionReturn {
     currentQuestion,
     interviewerState,
     audioLevel: audioCapture.audioLevel.current,
+    isTranscribing,
     inCandidateQuestionsPhase,
     isPhaseTransitioning,
     candidateQuestionCount,

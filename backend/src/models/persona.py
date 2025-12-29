@@ -3,7 +3,7 @@
 from enum import Enum
 from typing import TYPE_CHECKING, Optional
 
-from sqlalchemy import ForeignKey, String
+from sqlalchemy import Boolean, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .base import Base, TimestampMixin, UUIDMixin
@@ -19,6 +19,14 @@ class Gender(str, Enum):
     MALE = "male"
     FEMALE = "female"
     NEUTRAL = "neutral"
+
+
+class InterviewMode(str, Enum):
+    """Interview session modes."""
+
+    QUICK_START = "quick_start"  # Use template persona
+    TARGETED = "targeted"  # Custom persona with real interviewer details
+    RANDOM = "random"  # Random persona and question style
 
 
 class InterviewerPersona(Base, UUIDMixin, TimestampMixin):
@@ -37,6 +45,15 @@ class InterviewerPersona(Base, UUIDMixin, TimestampMixin):
 
     # Professional title (e.g., "Sr. VP of Engineering")
     role: Mapped[str] = mapped_column(String(200), nullable=False)
+
+    # Company name (for targeted mode)
+    company: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+
+    # Whether this is a template persona (vs custom/targeted)
+    is_template: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+    # Additional notes about interviewing style (for question generation context)
+    style_notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     # Path to custom avatar image (optional)
     avatar_path: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
@@ -75,24 +92,98 @@ class InterviewerPersona(Base, UUIDMixin, TimestampMixin):
         return self.gender == Gender.FEMALE.value
 
 
-# Default personas to seed on first run
-DEFAULT_PERSONAS = [
-    {
-        "name": "Jessica Chen",
-        "gender": Gender.FEMALE.value,
-        "role": "Senior Director of Engineering",
-        "voice_model": "en_US-amy-medium",
-    },
-    {
-        "name": "Michael Torres",
-        "gender": Gender.MALE.value,
-        "role": "VP of Product",
-        "voice_model": "en_US-joe-medium",
-    },
-    {
-        "name": "Sarah Johnson",
-        "gender": Gender.FEMALE.value,
-        "role": "HR Manager",
-        "voice_model": "en_US-amy-medium",
-    },
-]
+# Quick-start template personas organized by category
+# These are used for the "Quick Start" interview mode
+# Names are matched to voice models: joe=male voice, amy=female voice
+TEMPLATE_PERSONAS = {
+    "engineering": [
+        {
+            "name": "Michael",  # Male name for joe voice
+            "gender": Gender.MALE.value,
+            "role": "Engineering Manager",
+            "voice_model": "en_US-joe-medium",
+            "is_template": True,
+            "style_notes": "Focus on technical depth, system design, and team collaboration",
+        },
+        {
+            "name": "Sarah",  # Female name for amy voice
+            "gender": Gender.FEMALE.value,
+            "role": "Senior Staff Engineer",
+            "voice_model": "en_US-amy-medium",
+            "is_template": True,
+            "style_notes": "Deep technical questions, code review discussions, architecture decisions",
+        },
+    ],
+    "product": [
+        {
+            "name": "Emily",  # Female name for amy voice
+            "gender": Gender.FEMALE.value,
+            "role": "Senior Product Manager",
+            "voice_model": "en_US-amy-medium",
+            "is_template": True,
+            "style_notes": "Product sense, prioritization, stakeholder management, metrics",
+        },
+    ],
+    "hr": [
+        {
+            "name": "Jessica",  # Female name for amy voice
+            "gender": Gender.FEMALE.value,
+            "role": "Technical Recruiter",
+            "voice_model": "en_US-amy-medium",
+            "is_template": True,
+            "style_notes": "Cultural fit, behavioral questions, career goals, salary expectations",
+        },
+        {
+            "name": "David",  # Male name for joe voice
+            "gender": Gender.MALE.value,
+            "role": "HR Business Partner",
+            "voice_model": "en_US-joe-medium",
+            "is_template": True,
+            "style_notes": "Values alignment, conflict resolution, leadership potential",
+        },
+    ],
+    "executive": [
+        {
+            "name": "James",  # Male name for joe voice
+            "gender": Gender.MALE.value,
+            "role": "VP of Engineering",
+            "voice_model": "en_US-joe-medium",
+            "is_template": True,
+            "style_notes": "Strategic thinking, leadership vision, organizational impact",
+        },
+        {
+            "name": "Robert",  # Male name for joe voice
+            "gender": Gender.MALE.value,
+            "role": "Chief Technology Officer",
+            "voice_model": "en_US-joe-medium",
+            "is_template": True,
+            "style_notes": "Technology vision, business alignment, executive presence",
+        },
+    ],
+    "design": [
+        {
+            "name": "Rachel",  # Female name for amy voice
+            "gender": Gender.FEMALE.value,
+            "role": "Head of Design",
+            "voice_model": "en_US-amy-medium",
+            "is_template": True,
+            "style_notes": "Design process, user empathy, cross-functional collaboration",
+        },
+    ],
+    "data": [
+        {
+            "name": "Amanda",  # Female name for amy voice
+            "gender": Gender.FEMALE.value,
+            "role": "Director of Data Science",
+            "voice_model": "en_US-amy-medium",
+            "is_template": True,
+            "style_notes": "Statistical thinking, ML systems, business impact of data",
+        },
+    ],
+}
+
+# Flatten for easy iteration
+DEFAULT_PERSONAS = []
+for category, personas in TEMPLATE_PERSONAS.items():
+    for persona in personas:
+        DEFAULT_PERSONAS.append({**persona, "category": category})

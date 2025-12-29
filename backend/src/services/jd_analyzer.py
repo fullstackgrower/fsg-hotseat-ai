@@ -8,6 +8,214 @@ from uuid import uuid4
 from src.ai.llm import LLMService
 
 
+# =============================================================================
+# Skill Synonyms & Aliases for Flexible Matching
+# =============================================================================
+# Each key is the "canonical" form, values are aliases that should match
+SKILL_SYNONYMS: dict[str, list[str]] = {
+    # Cloud Platforms
+    "gcp": ["google cloud", "google cloud platform", "gcloud", "google cloud services"],
+    "aws": ["amazon web services", "amazon aws", "aws cloud"],
+    "azure": ["microsoft azure", "azure cloud", "ms azure"],
+
+    # Programming Languages
+    "javascript": ["js", "ecmascript", "es6", "es2015"],
+    "typescript": ["ts"],
+    "python": ["py", "python3", "python 3"],
+    "c++": ["cpp", "cplusplus", "c plus plus"],
+    "c#": ["csharp", "c sharp", "dotnet", ".net"],
+    "golang": ["go", "go lang"],
+
+    # Frontend Frameworks
+    "react": ["reactjs", "react.js", "react js"],
+    "angular": ["angularjs", "angular.js", "angular js"],
+    "vue": ["vuejs", "vue.js", "vue js"],
+    "next.js": ["nextjs", "next js", "next"],
+    "nuxt": ["nuxtjs", "nuxt.js"],
+
+    # Backend Frameworks
+    "node.js": ["nodejs", "node js", "node"],
+    "express": ["expressjs", "express.js"],
+    "django": ["django python"],
+    "fastapi": ["fast api", "fast-api"],
+    "spring": ["spring boot", "springboot", "spring framework"],
+    "rails": ["ruby on rails", "ror"],
+
+    # Databases
+    "postgresql": ["postgres", "psql", "pg"],
+    "mysql": ["my sql"],
+    "mongodb": ["mongo", "mongo db"],
+    "redis": ["redis cache", "redis db"],
+    "elasticsearch": ["elastic search", "elastic", "es"],
+    "dynamodb": ["dynamo db", "dynamo", "aws dynamodb"],
+    "sql server": ["mssql", "ms sql", "microsoft sql server"],
+
+    # DevOps & Infrastructure
+    "kubernetes": ["k8s", "kube"],
+    "docker": ["containerization", "containers"],
+    "terraform": ["tf", "terraform iac", "infrastructure as code"],
+    "ansible": ["ansible automation"],
+    "ci/cd": ["cicd", "ci cd", "continuous integration", "continuous deployment", "continuous delivery"],
+    "jenkins": ["jenkins ci"],
+    "github actions": ["gh actions", "github ci"],
+    "gitlab ci": ["gitlab cicd", "gitlab ci/cd"],
+
+    # API & Architecture
+    "rest": ["restful", "rest api", "restful api", "rest apis"],
+    "graphql": ["graph ql", "gql"],
+    "grpc": ["g rpc"],
+    "microservices": ["micro services", "microservice architecture"],
+    "api": ["apis", "web api", "web apis"],
+
+    # AI/ML
+    "machine learning": ["ml", "machine-learning"],
+    "deep learning": ["dl", "deep-learning"],
+    "artificial intelligence": ["ai"],
+    "nlp": ["natural language processing", "nlu", "natural language understanding"],
+    "llm": ["large language model", "large language models", "llms"],
+    "tensorflow": ["tf", "tensor flow"],
+    "pytorch": ["py torch", "torch"],
+
+    # Data Engineering
+    "apache spark": ["spark", "pyspark"],
+    "apache kafka": ["kafka"],
+    "airflow": ["apache airflow"],
+    "etl": ["extract transform load", "data pipelines"],
+    "data warehouse": ["dwh", "data warehousing"],
+    "snowflake": ["snowflake db", "snowflake data"],
+    "databricks": ["databricks platform"],
+
+    # Security & Compliance
+    "compliance": ["compliance standards", "regulatory compliance", "compliance requirements"],
+    "security": ["cybersecurity", "cyber security", "information security", "infosec"],
+    "soc2": ["soc 2", "soc-2", "soc2 compliance"],
+    "hipaa": ["hipaa compliance", "hipaa compliant"],
+    "gdpr": ["gdpr compliance", "gdpr compliant"],
+    "pci": ["pci dss", "pci compliance", "pci-dss"],
+    "oauth": ["oauth2", "oauth 2.0", "oauth2.0"],
+
+    # Project Management & Methodologies
+    "agile": ["agile methodology", "agile development", "agile methodologies"],
+    "scrum": ["scrum methodology", "scrum master"],
+    "kanban": ["kanban board", "kanban methodology"],
+    "jira": ["jira software", "atlassian jira"],
+    "project management": ["pm", "project mgmt"],
+
+    # Testing
+    "unit testing": ["unit tests", "unittest"],
+    "integration testing": ["integration tests"],
+    "test automation": ["automated testing", "test automation framework"],
+    "selenium": ["selenium webdriver"],
+    "cypress": ["cypress testing"],
+    "jest": ["jest testing"],
+    "pytest": ["py test", "python testing"],
+
+    # Version Control
+    "git": ["git version control"],
+    "github": ["gh", "git hub"],
+    "gitlab": ["git lab"],
+    "bitbucket": ["bit bucket"],
+
+    # Communication & Soft Skills
+    "communication": ["communication skills", "written communication", "verbal communication"],
+    "leadership": ["leadership skills", "team leadership", "people leadership"],
+    "problem solving": ["problem-solving", "analytical thinking", "critical thinking"],
+    "teamwork": ["team collaboration", "collaborative", "cross-functional collaboration"],
+    "presentation": ["presentation skills", "public speaking"],
+
+    # Business & Finance
+    "financial analysis": ["financial modeling", "financial analytics"],
+    "excel": ["microsoft excel", "ms excel", "advanced excel"],
+    "sql": ["structured query language", "sql queries"],
+    "tableau": ["tableau dashboard", "tableau visualization"],
+    "power bi": ["powerbi", "microsoft power bi"],
+    "salesforce": ["sfdc", "salesforce crm"],
+    "sap": ["sap erp", "sap system"],
+
+    # Design
+    "figma": ["figma design"],
+    "sketch": ["sketch app"],
+    "adobe xd": ["xd"],
+    "photoshop": ["adobe photoshop", "ps"],
+    "illustrator": ["adobe illustrator", "ai"],
+    "ui/ux": ["ui ux", "ux ui", "user experience", "user interface", "ux design", "ui design"],
+}
+
+# Build reverse lookup: alias -> canonical form
+_ALIAS_TO_CANONICAL: dict[str, str] = {}
+for canonical, aliases in SKILL_SYNONYMS.items():
+    _ALIAS_TO_CANONICAL[canonical.lower()] = canonical.lower()
+    for alias in aliases:
+        _ALIAS_TO_CANONICAL[alias.lower()] = canonical.lower()
+
+
+def normalize_skill(skill: str) -> str:
+    """Normalize a skill to its canonical form."""
+    skill_lower = skill.lower().strip()
+    return _ALIAS_TO_CANONICAL.get(skill_lower, skill_lower)
+
+
+def skills_match(skill1: str, skill2: str) -> bool:
+    """Check if two skills are equivalent (including synonyms and partial matches)."""
+    s1 = skill1.lower().strip()
+    s2 = skill2.lower().strip()
+
+    # Exact match
+    if s1 == s2:
+        return True
+
+    # Normalize both and compare
+    norm1 = normalize_skill(s1)
+    norm2 = normalize_skill(s2)
+    if norm1 == norm2:
+        return True
+
+    # Partial/substring match (for multi-word skills)
+    # "compliance" should match "compliance standards"
+    # "python" should match "python programming"
+    if len(s1) >= 3 and len(s2) >= 3:
+        # Check if one is a substring of the other (word boundary aware)
+        words1 = set(s1.split())
+        words2 = set(s2.split())
+
+        # If any significant word matches
+        if words1 & words2:
+            return True
+
+        # Check if shorter is contained in longer
+        if s1 in s2 or s2 in s1:
+            return True
+
+    return False
+
+
+def find_matching_skills(
+    source_skills: set[str],
+    target_skills: set[str],
+) -> tuple[set[str], set[str], set[str]]:
+    """
+    Find matching skills between two sets using flexible matching.
+
+    Returns:
+        (matched_source, matched_target, unmatched_target)
+        - matched_source: skills from source that found a match
+        - matched_target: skills from target that were matched
+        - unmatched_target: skills from target with no match in source
+    """
+    matched_source = set()
+    matched_target = set()
+
+    for src_skill in source_skills:
+        for tgt_skill in target_skills:
+            if skills_match(src_skill, tgt_skill):
+                matched_source.add(src_skill)
+                matched_target.add(tgt_skill)
+
+    unmatched_target = target_skills - matched_target
+
+    return matched_source, matched_target, unmatched_target
+
+
 @dataclass
 class ExtractedRequirement:
     """A single extracted requirement from a job description."""
@@ -15,6 +223,35 @@ class ExtractedRequirement:
     text: str
     importance: str  # required, preferred, nice_to_have
     keywords: list[str] = field(default_factory=list)
+
+
+@dataclass
+class SkillMatchAnalysis:
+    """Analysis of skill overlap between JD and resume for targeted question generation."""
+
+    # Matched skills (candidate has what JD requires)
+    matched_skills: list[str] = field(default_factory=list)
+    matched_percentage: float = 0.0
+
+    # Skill gaps (JD requires but candidate lacks on paper)
+    gap_skills: list[str] = field(default_factory=list)
+    gap_by_importance: dict = field(default_factory=lambda: {"required": [], "preferred": []})
+
+    # Extra skills (candidate has but JD doesn't mention)
+    extra_skills: list[str] = field(default_factory=list)
+    transferable_skills: list[str] = field(default_factory=list)
+
+    # Experience alignment
+    experience_matches: list[dict] = field(default_factory=list)
+    experience_gaps: list[str] = field(default_factory=list)
+
+    # For question targeting
+    deep_dive_topics: list[str] = field(default_factory=list)      # Matched skills to verify depth (top 5)
+    gap_assessment_topics: list[str] = field(default_factory=list)  # Gaps to probe adaptability (top 3)
+    experience_stories: list[dict] = field(default_factory=list)    # Resume experiences to explore
+
+    # Recommendation text
+    recommendation: str = ""
 
 
 @dataclass
@@ -56,6 +293,41 @@ class JDAnalysisResult:
         return list(set(skills))
 
 
+# =============================================================================
+# Build comprehensive TECH_KEYWORDS from SKILL_SYNONYMS for JD extraction
+# =============================================================================
+_SOFT_SKILL_CANONICALS = {
+    "communication", "leadership", "problem solving", "teamwork", "presentation"
+}
+
+# Start with all canonical skills and their aliases from SKILL_SYNONYMS
+_TECH_KEYWORDS: set[str] = set()
+for canonical, aliases in SKILL_SYNONYMS.items():
+    if canonical not in _SOFT_SKILL_CANONICALS:
+        _TECH_KEYWORDS.add(canonical)
+        _TECH_KEYWORDS.update(aliases)
+
+# Add additional common tech keywords not covered by synonyms
+_TECH_KEYWORDS.update({
+    "java", "rust", "flask", "linux", "unix", "windows",
+    "html", "css", "sass", "less", "webpack", "babel",
+    "npm", "yarn", "pnpm", "maven", "gradle",
+    "svn", "mercurial", "perforce",
+    "nginx", "apache", "tomcat", "iis",
+    "rabbitmq", "activemq", "sqs", "sns",
+    "lambda", "cloudformation", "cdk", "pulumi",
+    "prometheus", "grafana", "datadog", "splunk", "newrelic",
+    "jwt", "saml", "ldap", "active directory",
+    "openid", "sso", "mfa", "2fa",
+    "xml", "json", "yaml", "toml", "protobuf",
+    "websocket", "http", "https", "tcp", "udp",
+    "bash", "shell", "powershell", "zsh",
+    "vim", "emacs", "vscode", "intellij", "pycharm",
+    "postman", "insomnia", "swagger", "openapi",
+    "latex", "asciidoc",
+})
+
+
 class JDAnalyzer:
     """
     Service for analyzing job descriptions.
@@ -63,18 +335,10 @@ class JDAnalyzer:
     Extracts requirements, skills, and generates interview focus areas.
     """
 
-    # Common tech keywords for pattern matching
-    TECH_KEYWORDS = {
-        "python", "javascript", "typescript", "java", "c++", "c#", "go", "rust",
-        "react", "angular", "vue", "node", "django", "flask", "fastapi", "spring",
-        "aws", "azure", "gcp", "docker", "kubernetes", "terraform",
-        "sql", "postgresql", "mysql", "mongodb", "redis", "elasticsearch",
-        "git", "ci/cd", "jenkins", "github actions", "gitlab",
-        "rest", "graphql", "grpc", "microservices", "api",
-        "machine learning", "ml", "ai", "deep learning", "nlp",
-        "agile", "scrum", "kanban", "jira",
-    }
+    # Use the pre-built comprehensive keyword set
+    TECH_KEYWORDS = _TECH_KEYWORDS
 
+    # Soft skill keywords (separate from technical)
     SOFT_SKILL_KEYWORDS = {
         "communication", "leadership", "teamwork", "problem-solving",
         "analytical", "creative", "adaptable", "self-motivated",
@@ -269,15 +533,22 @@ class JDAnalyzer:
         return requirements
 
     def _extract_technologies(self, text: str) -> list[str]:
-        """Extract key technology keywords."""
+        """Extract key technology keywords.
+
+        Returns all matching technologies (no limit) for accurate skill matching.
+        Normalizes to canonical forms to avoid duplicates like 'js' and 'javascript'.
+        """
         text_lower = text.lower()
-        found = []
+        found_canonical = set()
 
         for keyword in self.TECH_KEYWORDS:
             if keyword in text_lower:
-                found.append(keyword)
+                # Normalize to canonical form to avoid duplicates
+                canonical = normalize_skill(keyword)
+                found_canonical.add(canonical)
 
-        return found[:15]  # Return top 15
+        # Return as sorted list for consistent ordering
+        return sorted(found_canonical)
 
     def _extract_keywords(self, text: str) -> list[str]:
         """Extract keywords from a text snippet."""
@@ -335,25 +606,228 @@ Respond in JSON format:
         jd_analysis: JDAnalysisResult,
         resume_skills: list[str],
     ) -> dict:
-        """Compare job requirements with resume skills."""
+        """Compare job requirements with resume skills (legacy method).
+
+        Uses flexible matching with synonyms and partial matching.
+        """
         jd_skills = set(jd_analysis.required_skills())
         resume_skills_set = set(s.lower() for s in resume_skills)
 
-        matched = jd_skills & resume_skills_set
-        missing = jd_skills - resume_skills_set
-        extra = resume_skills_set - jd_skills
+        # Use flexible matching instead of exact set intersection
+        matched_resume, matched_jd, missing = find_matching_skills(
+            resume_skills_set, jd_skills
+        )
+
+        # Extra skills: resume skills not matched by any JD skill
+        _, matched_in_jd, _ = find_matching_skills(jd_skills, resume_skills_set)
+        extra = resume_skills_set - matched_in_jd
 
         match_percentage = (
-            len(matched) / len(jd_skills) * 100 if jd_skills else 100
+            len(matched_jd) / len(jd_skills) * 100 if jd_skills else 100
         )
 
         return {
             "match_percentage": round(match_percentage, 1),
-            "matched_skills": list(matched),
+            "matched_skills": list(matched_jd),
             "missing_skills": list(missing),
             "additional_skills": list(extra),
             "recommendation": self._get_match_recommendation(match_percentage),
         }
+
+    async def analyze_skill_match(
+        self,
+        jd_analysis: JDAnalysisResult,
+        resume_data: "ResumeData",  # Forward reference to avoid circular import
+    ) -> SkillMatchAnalysis:
+        """
+        Perform comprehensive skill match analysis between JD and resume.
+
+        Uses flexible matching with synonyms and partial matching to handle:
+        - Abbreviations: "GCP" matches "Google Cloud"
+        - Variations: "Compliance Standards" matches "compliance"
+        - Partial matches: "Python" matches "Python programming"
+
+        Returns a SkillMatchAnalysis with categorized skills for targeted question generation.
+        """
+        from src.services.resume_parser import ResumeData
+
+        # Get all JD required/preferred skills
+        jd_required = set()
+        jd_preferred = set()
+
+        for req in jd_analysis.technical_skills:
+            keywords_lower = [k.lower() for k in req.keywords]
+            if req.importance == "required":
+                jd_required.update(keywords_lower)
+            else:
+                jd_preferred.update(keywords_lower)
+
+        # Also include key_technologies as required
+        jd_required.update(t.lower() for t in jd_analysis.key_technologies)
+
+        # If no JD skills found from pre-computed analysis, re-extract from raw text
+        # This handles JDs that were analyzed before TECH_KEYWORDS was expanded
+        if not jd_required and not jd_preferred and jd_analysis.raw_text:
+            print("[JDAnalyzer] No pre-computed JD skills found, re-extracting from raw text...")
+            fresh_technologies = self._extract_technologies(jd_analysis.raw_text)
+            jd_required.update(t.lower() for t in fresh_technologies)
+            print(f"[JDAnalyzer] Re-extracted {len(fresh_technologies)} skills from raw text")
+
+        all_jd_skills = jd_required | jd_preferred
+
+        # Get resume skills (including enhanced skills for better coverage)
+        resume_tech = set(s.lower() for s in (resume_data.technical_skills or []))
+        resume_soft = set(s.lower() for s in (resume_data.soft_skills or []))
+
+        # Also include enhanced skill names for broader matching
+        if hasattr(resume_data, 'enhanced_skills') and resume_data.enhanced_skills:
+            for enh_skill in resume_data.enhanced_skills:
+                if hasattr(enh_skill, 'name'):
+                    resume_tech.add(enh_skill.name.lower())
+                elif isinstance(enh_skill, dict) and 'name' in enh_skill:
+                    resume_tech.add(enh_skill['name'].lower())
+
+        all_resume_skills = resume_tech | resume_soft
+
+        # Use flexible matching instead of exact set intersection
+        matched_resume, matched_jd, unmatched_jd = find_matching_skills(
+            all_resume_skills, all_jd_skills
+        )
+
+        # Extra skills: resume skills that didn't match any JD skill
+        _, matched_resume_in_jd, _ = find_matching_skills(all_jd_skills, all_resume_skills)
+        extra = all_resume_skills - matched_resume_in_jd
+
+        # Categorize gaps by importance using flexible matching
+        _, matched_required, required_gaps_set = find_matching_skills(
+            all_resume_skills, jd_required
+        )
+        _, matched_preferred, preferred_gaps_set = find_matching_skills(
+            all_resume_skills, jd_preferred
+        )
+
+        required_gaps = list(required_gaps_set)
+        preferred_gaps = list(preferred_gaps_set)
+
+        # Calculate match percentage (against required skills primarily)
+        # Use the flexible matching results
+        if jd_required:
+            required_matched_count = len(matched_required)
+            match_pct = (required_matched_count / len(jd_required)) * 100
+        elif all_jd_skills:
+            match_pct = (len(matched_jd) / len(all_jd_skills)) * 100
+        else:
+            # No JD skills extracted - cannot calculate meaningful match
+            # Return 0% to indicate "unable to match" rather than misleading 100%
+            print("[JDAnalyzer] Warning: No JD skills extracted, cannot calculate match percentage")
+            match_pct = 0.0
+
+        # Use matched_jd (JD skills that found a match) as the matched skills list
+        matched = matched_jd
+        gaps = unmatched_jd
+
+        # Identify experience matches (resume experiences that align with JD)
+        experience_matches = []
+        experience_stories = []
+        if resume_data.work_experience:
+            for exp in resume_data.work_experience[:5]:  # Top 5 experiences
+                exp_techs = set(t.lower() for t in (exp.technologies or []))
+                # Use flexible matching for experience technologies
+                _, overlap_jd, _ = find_matching_skills(exp_techs, all_jd_skills)
+                if overlap_jd:
+                    exp_dict = {
+                        "company": exp.company,
+                        "title": exp.title,
+                        "matching_skills": list(overlap_jd),
+                        "description": exp.description[:200] if exp.description else "",
+                    }
+                    experience_matches.append(exp_dict)
+                    # Add as a story to explore
+                    experience_stories.append({
+                        "company": exp.company,
+                        "title": exp.title,
+                        "technologies": list(exp_techs)[:5],
+                        "achievements": exp.achievements[:2] if exp.achievements else [],
+                        "relevance": len(overlap_jd),
+                    })
+
+        # Sort experience stories by relevance
+        experience_stories.sort(key=lambda x: x.get("relevance", 0), reverse=True)
+
+        # Identify experience gaps
+        experience_gaps = []
+        for req in jd_analysis.experience_requirements[:5]:
+            req_text_lower = req.text.lower()
+            # Check if any resume experience mentions this
+            has_match = False
+            for exp in (resume_data.work_experience or []):
+                if any(kw in (exp.description or "").lower() for kw in req.keywords):
+                    has_match = True
+                    break
+            if not has_match:
+                experience_gaps.append(req.text)
+
+        # Get transferable skills using LLM
+        transferable = await self._identify_transferable_skills(
+            list(gaps)[:5],  # Top 5 gap skills
+            list(extra)[:10],  # Candidate's extra skills
+        )
+
+        # Select topics for deep dive (top matched skills)
+        deep_dive_topics = list(matched)[:5]
+
+        # Select topics for gap assessment (required gaps first, then preferred)
+        gap_assessment_topics = required_gaps[:2] + preferred_gaps[:1]
+
+        return SkillMatchAnalysis(
+            matched_skills=list(matched),
+            matched_percentage=round(match_pct, 1),
+            gap_skills=list(gaps),
+            gap_by_importance={"required": required_gaps[:5], "preferred": preferred_gaps[:5]},
+            extra_skills=list(extra),
+            transferable_skills=transferable,
+            experience_matches=experience_matches[:5],
+            experience_gaps=experience_gaps[:3],
+            deep_dive_topics=deep_dive_topics,
+            gap_assessment_topics=gap_assessment_topics[:3],
+            experience_stories=experience_stories[:5],
+            recommendation=self._get_match_recommendation(match_pct),
+        )
+
+    async def _identify_transferable_skills(
+        self,
+        gap_skills: list[str],
+        extra_skills: list[str],
+    ) -> list[str]:
+        """Use LLM to identify which extra skills could transfer to gap areas."""
+        if not gap_skills or not extra_skills:
+            return []
+
+        prompt = f"""Given these skill gaps in a job: {', '.join(gap_skills)}
+And the candidate's additional skills: {', '.join(extra_skills)}
+
+Which of the candidate's skills could reasonably transfer to help with the gaps?
+Consider related technologies, similar concepts, or complementary knowledge.
+
+Return a JSON array of the transferable skills (from the candidate's list):
+["skill1", "skill2"]
+
+Only include skills that genuinely transfer. If none transfer, return [].
+"""
+
+        try:
+            response = await self.llm.generate(prompt)
+            if response and response.text:
+                import json
+                text = response.text
+                start = text.find('[')
+                end = text.rfind(']') + 1
+                if start >= 0 and end > start:
+                    return json.loads(text[start:end])
+        except Exception as e:
+            print(f"Transferable skills analysis error: {e}")
+
+        return []
 
     def _get_match_recommendation(self, percentage: float) -> str:
         """Get recommendation based on match percentage."""

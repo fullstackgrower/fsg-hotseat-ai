@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from .routes import profiles, personas, sessions, jobs, reports, media, system, ws_session
+from .routes import profiles, personas, sessions, jobs, reports, media, system, ws_session, target_roles
 
 # Main API router
 router = APIRouter()
@@ -15,6 +15,7 @@ router.include_router(jobs.router, tags=["Job Descriptions"])
 router.include_router(reports.router, tags=["Reports"])
 router.include_router(media.router, prefix="/media", tags=["Media"])
 router.include_router(system.router, prefix="/system", tags=["System"])
+router.include_router(target_roles.router, tags=["Target Roles"])
 
 # WebSocket router (no prefix - already includes /ws)
 ws_router = ws_session.router
