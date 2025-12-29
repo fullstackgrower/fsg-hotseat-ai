@@ -1,10 +1,11 @@
 """Report API routes."""
 
 import asyncio
-from typing import Optional
+import json
+from typing import Optional, AsyncGenerator
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -445,3 +446,108 @@ async def get_progress_comparison(
     comparison = await analyzer.get_comparison_with_previous_period(profile_id, days=days)
 
     return comparison
+
+
+# ============================================================================
+# Streaming Report Generation with Progress Updates
+# ============================================================================
+
+@router.post("/profiles/{profile_id}/sessions/{session_id}/report/generate")
+async def generate_report_with_progress(
+    profile_id: str,
+    session_id: str,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Generate a report with real-time progress updates via SSE.
+
+    Returns a streaming response with progress events like:
+    - {"step": "loading_transcript", "progress": 5, "message": "Loading interview transcript..."}
+    - {"step": "analyzing_responses", "progress": 20, "message": "Analyzing response 1 of 5..."}
+    - etc.
+    """
+    # Verify session exists and is completed
+    session_result = await db.execute(
+        select(InterviewSession).where(
+            InterviewSession.id == session_id,
+            InterviewSession.profile_id == profile_id,
+        )
+    )
+    session = session_result.scalar_one_or_none()
+    if not session:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Session not found: {session_id}",
+        )
+
+    if session.status not in [SessionStatus.COMPLETED.value, "completed", "abandoned"]:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Can only generate reports for completed sessions",
+        )
+
+    # Check if report already exists
+    existing_result = await db.execute(
+        select(PerformanceReport).where(PerformanceReport.session_id == session_id)
+    )
+    existing_report = existing_result.scalar_one_or_none()
+    if existing_report:
+        # Return immediate completion if report exists
+        async def already_exists():
+            yield f"data: {json.dumps({'step': 'complete', 'progress': 100, 'message': 'Report already generated', 'report_id': existing_report.id, 'overall_score': existing_report.overall_score})}\n\n"
+
+        return StreamingResponse(
+            already_exists(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "Connection": "keep-alive"},
+        )
+
+    async def generate_with_progress() -> AsyncGenerator[str, None]:
+        """Generate report with progress events."""
+        try:
+            async with get_session() as bg_db:
+                # Re-fetch session in background context
+                session_result = await bg_db.execute(
+                    select(InterviewSession).where(InterviewSession.id == session_id)
+                )
+                bg_session = session_result.scalar_one_or_none()
+                if not bg_session:
+                    yield f"data: {json.dumps({'step': 'error', 'progress': 0, 'message': 'Session not found', 'error': True})}\n\n"
+                    return
+
+                # Create generator and iterate through progress events
+                generator = ReportGenerator(bg_db)
+                report = None
+
+                async for event in generator.generate_with_progress(bg_session):
+                    step = event.get("step", "unknown")
+                    progress = event.get("progress", 0)
+                    message = event.get("message", "")
+
+                    # Check if this is the final event with the report
+                    if "report" in event:
+                        report = event["report"]
+                        # Emit completion event with report details
+                        yield f"data: {json.dumps({'step': 'complete', 'progress': 100, 'message': 'Analysis complete!', 'report_id': report.id, 'overall_score': report.overall_score})}\n\n"
+                    else:
+                        # Emit progress event
+                        data = {"step": step, "progress": progress, "message": message}
+                        # Include any extra data (like current_question, total_questions)
+                        for key in ["current_question", "total_questions", "qa_count"]:
+                            if key in event:
+                                data[key] = event[key]
+                        yield f"data: {json.dumps(data)}\n\n"
+
+                if not report:
+                    yield f"data: {json.dumps({'step': 'error', 'progress': 0, 'message': 'Failed to generate report', 'error': True})}\n\n"
+
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            yield f"data: {json.dumps({'step': 'error', 'progress': 0, 'message': str(e), 'error': True})}\n\n"
+
+    return StreamingResponse(
+        generate_with_progress(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "Connection": "keep-alive"},
+    )

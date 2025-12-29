@@ -74,6 +74,32 @@ class InterviewSession(Base, UUIDMixin, TimestampMixin):
     # Question tracking
     question_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
+    # Question generation config (for skill-based question generation)
+    gap_question_tone: Mapped[Optional[str]] = mapped_column(
+        String(20),
+        nullable=True,
+        default="growth",  # "growth" | "situational" | "skip"
+    )
+    question_distribution: Mapped[Optional[str]] = mapped_column(
+        String(20),
+        nullable=True,
+        default="balanced",  # "balanced" | "match_heavy" | "resume_heavy"
+    )
+
+    # Target role for the interview (e.g., "software_engineer", "product_manager")
+    # Used for generating role-appropriate questions when no JD is provided
+    target_role: Mapped[Optional[str]] = mapped_column(
+        String(50),
+        nullable=True,
+    )
+
+    # Interview mode: quick_start, targeted, or random
+    interview_mode: Mapped[Optional[str]] = mapped_column(
+        String(20),
+        nullable=True,
+        default="quick_start",
+    )
+
     # Session state
     phase: Mapped[str] = mapped_column(
         String(20),

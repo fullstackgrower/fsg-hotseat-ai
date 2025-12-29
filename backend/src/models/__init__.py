@@ -2,7 +2,7 @@
 
 from .base import Base, TimestampMixin, UUIDMixin, generate_uuid, model_to_dict
 from .job_description import JobDescription, SeniorityLevel
-from .persona import Gender, InterviewerPersona, DEFAULT_PERSONAS
+from .persona import Gender, InterviewerPersona, InterviewMode, DEFAULT_PERSONAS, TEMPLATE_PERSONAS
 from .report import PerformanceReport
 from .session import InterviewSession, SessionPhase, SessionStatus
 from .snapshot import VideoSnapshot
@@ -26,9 +26,11 @@ __all__ = [
     "VideoSnapshot",
     # Enums
     "Gender",
+    "InterviewMode",
     "SessionPhase",
     "SessionStatus",
     "SeniorityLevel",
     # Data
     "DEFAULT_PERSONAS",
+    "TEMPLATE_PERSONAS",
 ]

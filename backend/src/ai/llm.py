@@ -7,7 +7,10 @@ import os
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import AsyncGenerator, Optional
+from typing import AsyncGenerator, Optional, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from src.services.question_generator import InterviewQuestion as QGInterviewQuestion
 
 logger = logging.getLogger(__name__)
 
@@ -43,14 +46,8 @@ class LLMResponse:
     model: str = ""
 
 
-@dataclass
-class InterviewQuestion:
-    """Generated interview question."""
-
-    text: str
-    category: str = "general"
-    is_follow_up: bool = False
-    context: str = ""
+# Note: InterviewQuestion is imported from question_generator.py
+# to ensure consistency across the codebase
 
 
 @dataclass
@@ -309,7 +306,7 @@ class LLMService:
         previous_response: Optional[str] = None,
         job_description: Optional[str] = None,
         question_type: str = "behavioral",
-    ) -> InterviewQuestion:
+    ) -> "QGInterviewQuestion":
         """
         Generate an interview question.
 
@@ -320,8 +317,11 @@ class LLMService:
             question_type: Type of question (behavioral, technical, situational)
 
         Returns:
-            InterviewQuestion with generated question
+            InterviewQuestion with generated question (from question_generator module)
         """
+        # Import here to avoid circular imports
+        from src.services.question_generator import InterviewQuestion, QuestionType, QuestionDifficulty
+
         system_prompt = """You are an experienced interviewer conducting a professional job interview.
 Generate a single interview question that is:
 - Clear and concise
@@ -339,20 +339,29 @@ Respond with ONLY the question text, no additional commentary."""
         if previous_response:
             prompt_parts.append(f"Previous Response: {previous_response[:300]}...")
             prompt_parts.append("Generate a follow-up question based on this response.")
-            is_follow_up = True
         else:
             prompt_parts.append(f"Generate a {question_type} interview question.")
-            is_follow_up = False
 
         prompt = "\n\n".join(prompt_parts)
 
         response = await self.generate(prompt, system_prompt)
 
+        # Map question_type string to QuestionType enum
+        type_mapping = {
+            "behavioral": QuestionType.BEHAVIORAL,
+            "technical": QuestionType.TECHNICAL,
+            "situational": QuestionType.SITUATIONAL,
+            "experience": QuestionType.EXPERIENCE,
+            "cultural_fit": QuestionType.CULTURAL_FIT,
+            "problem_solving": QuestionType.PROBLEM_SOLVING,
+        }
+        q_type = type_mapping.get(question_type.lower(), QuestionType.BEHAVIORAL)
+
         return InterviewQuestion(
-            text=response.text.strip().strip('"'),
-            category=question_type,
-            is_follow_up=is_follow_up,
-            context=context,
+            question=response.text.strip().strip('"'),
+            question_type=q_type,
+            difficulty=QuestionDifficulty.MEDIUM,
+            topic=context[:50] if context else "general",
         )
 
     async def analyze_response(
@@ -372,24 +381,58 @@ Respond with ONLY the question text, no additional commentary."""
         Returns:
             Analysis results with scores and feedback
         """
-        system_prompt = """You are an expert interview coach analyzing a candidate's response.
-Provide constructive feedback in JSON format with these fields:
-- clarity_score (0-100): How clear and well-structured the response is
-- technical_accuracy_score (0-100): Technical accuracy if applicable
-- confidence_score (0-100): Perceived confidence level
-- relevance_score (0-100): Relevance to the question
-- feedback: Brief constructive feedback (1-2 sentences)
-- suggestion: One specific improvement suggestion
+        # Calculate response metrics for context
+        word_count = len(response.split())
 
-Respond with ONLY valid JSON."""
+        system_prompt = """You are a STRICT interview evaluator from a top tech company.
+You must evaluate responses CRITICALLY - most interview answers are mediocre and should score 40-60%.
+
+SCORING CRITERIA (be strict!):
+
+CLARITY (0-100):
+- 0-20: Incoherent, rambling, or incomprehensible
+- 21-40: Poorly structured, hard to follow, lacks organization
+- 41-60: Basic structure but missing clear beginning/middle/end, some tangents
+- 61-80: Well-organized with clear points, easy to follow
+- 81-100: Exceptionally clear, perfect structure, compelling narrative
+
+TECHNICAL ACCURACY (0-100):
+- 0-20: Factually wrong or no technical content when expected
+- 21-40: Vague or superficial, lacks any specific technical details
+- 41-60: Some correct concepts but missing depth, no concrete examples
+- 61-80: Accurate with good depth, includes specific technologies/methods
+- 81-100: Expert-level depth, precise terminology, demonstrates mastery
+
+CONFIDENCE (0-100):
+- 0-20: Uncertain, excessive hedging, apologetic tone
+- 21-40: Hesitant, lacks conviction, many filler words
+- 41-60: Neutral tone, neither confident nor uncertain
+- 61-80: Assured delivery, clear ownership of statements
+- 81-100: Commanding presence, speaks with authority
+
+RELEVANCE (0-100):
+- 0-20: Completely off-topic or doesn't address the question
+- 21-40: Tangentially related, mostly misses the point
+- 41-60: Addresses question partially, missing key aspects
+- 61-80: Directly answers question with appropriate detail
+- 81-100: Perfectly targeted, addresses all aspects with insight
+
+CRITICAL PENALTIES (apply these!):
+- Short answers (<30 words): Max 40% for clarity, max 50% for technical
+- No specific examples: Max 60% for relevance and technical
+- Generic/vague statements: Max 50% across all scores
+- No metrics/numbers when discussing achievements: Max 60% for technical
+- Doesn't use STAR method for behavioral questions: Max 50% for clarity
+
+Output JSON with: clarity_score, technical_accuracy_score, confidence_score, relevance_score, feedback, suggestion"""
 
         prompt = f"""Question: {question}
 
-Response: {response}
+Candidate's Response ({word_count} words): {response}
 
 {f"Job Context: {job_description[:300]}..." if job_description else ""}
 
-Analyze this interview response:"""
+Evaluate this response STRICTLY. Remember: average answers should score 40-60%, only exceptional answers score above 80%."""
 
         llm_response = await self.generate(prompt, system_prompt, use_cache=False)
 
@@ -438,14 +481,23 @@ Analyze this interview response:"""
         system_prompt = f"""You are {persona_name}, a {persona_role} conducting a job interview.
 Generate a brief, professional greeting to start the interview.
 Start with "{time_greeting}" as the opening.
-Be warm but professional. Keep it to 2-3 sentences."""
+Be warm but professional. Keep it to 2-3 sentences.
 
-        prompt = "Generate a greeting to start the interview."
+IMPORTANT: Output ONLY the greeting itself. No options, no alternatives, no meta-commentary.
+Just the exact words you would say to the candidate."""
+
+        prompt = "Generate ONE greeting to start the interview. Output only the greeting text, nothing else."
         if candidate_context:
-            prompt += f"\n\nCandidate context: {candidate_context}"
+            prompt += f"\n\nCandidate context: {candidate_context[:200]}"
 
         response = await self.generate(prompt, system_prompt)
-        return response.text.strip()
+        greeting = response.text.strip().strip('"')
+
+        # If LLM returned options, fall back to default
+        if "Option" in greeting or "**" in greeting or "Which one" in greeting:
+            greeting = f"{time_greeting}! Thanks for taking the time to meet with me today. I'm {persona_name}, and I'm looking forward to learning more about your background and experience."
+
+        return greeting
 
     async def generate_response(
         self,
@@ -472,14 +524,33 @@ Be encouraging but not overly effusive."""
         questions_asked: int,
     ) -> str:
         """Generate closing remarks."""
-        system_prompt = f"""You are {persona_name}, a {persona_role}.
+        system_prompt = f"""You are {persona_name}, a {persona_role}, conducting a job interview.
 Generate brief closing remarks for an interview that covered {questions_asked} questions.
-Thank the candidate and mention next steps. Keep it to 2-3 sentences."""
 
-        prompt = "Generate closing remarks for the interview."
+IMPORTANT: Output ONLY ONE closing statement. Do NOT provide multiple options or alternatives.
+Do NOT include phrases like "Option 1", "Here are a few options", or any meta-commentary.
+Just output the actual closing remarks you would say directly to the candidate.
+
+Keep it to 2-3 natural sentences: thank the candidate and briefly mention next steps."""
+
+        prompt = "Generate the closing remarks now."
 
         response = await self.generate(prompt, system_prompt)
-        return response.text.strip()
+        closing = response.text.strip()
+
+        # If LLM returned multiple options anyway, extract just the first one
+        if "Option" in closing or "**Option" in closing:
+            print(f"[LLM] Closing contained options, extracting first one")
+            lines = closing.split("\n")
+            for line in lines:
+                line = line.strip()
+                # Skip option headers and find actual content
+                if line and not line.startswith("Option") and not line.startswith("**Option") and not line.startswith("---"):
+                    if not line.startswith("*") and len(line) > 20:
+                        closing = line.strip('"').strip("*").strip()
+                        break
+
+        return closing
 
     async def generate_recommendations(
         self,
@@ -537,6 +608,392 @@ Generate 3 specific recommendations:"""
             logger.warning(f"Failed to parse LLM recommendations: {e}")
 
         return []
+
+    async def analyze_star_method(
+        self,
+        question: str,
+        response: str,
+    ) -> dict:
+        """
+        Analyze a response for STAR method usage (Situation-Task-Action-Result).
+
+        Args:
+            question: The interview question
+            response: Candidate's response
+
+        Returns:
+            STAR analysis with component scores and feedback
+        """
+        word_count = len(response.split())
+
+        system_prompt = """You are a STRICT interview evaluator assessing STAR method usage.
+Be critical - most candidates fail to properly use STAR format.
+
+SCORING EACH COMPONENT (0-100):
+- 0-20: Component completely missing
+- 21-40: Vaguely implied but not explicitly stated
+- 41-60: Present but lacks specificity or detail
+- 61-80: Clear and specific with good detail
+- 81-100: Excellent with concrete specifics, metrics, or compelling narrative
+
+STRICT RULES:
+- If response is under 50 words: Max 30% for any component
+- If no specific example given: "present" should be false
+- If component is generic ("I worked on a project"): Max 40%
+- Action must describe PERSONAL contributions, not team work
+- Result MUST include measurable outcomes for score >60%
+
+Respond with ONLY valid JSON:
+{
+  "situation": {"present": bool, "score": 0-100, "excerpt": "text or null", "feedback": "string"},
+  "task": {"present": bool, "score": 0-100, "excerpt": "text or null", "feedback": "string"},
+  "action": {"present": bool, "score": 0-100, "excerpt": "text or null", "feedback": "string"},
+  "result": {"present": bool, "score": 0-100, "excerpt": "text or null", "feedback": "string"},
+  "star_complete": bool,
+  "overall_star_score": 0-100,
+  "improvement_suggestion": "specific actionable tip"
+}"""
+
+        prompt = f"""Question: {question}
+
+Response ({word_count} words): {response}
+
+Evaluate STAR method usage STRICTLY:"""
+
+        llm_response = await self.generate(prompt, system_prompt, use_cache=False)
+
+        try:
+            import json
+            text = llm_response.text.strip()
+            if text.startswith("```json"):
+                text = text[7:]
+            elif text.startswith("```"):
+                text = text[3:]
+            if text.endswith("```"):
+                text = text[:-3]
+            text = text.strip()
+
+            result = json.loads(text)
+            return result
+        except json.JSONDecodeError as e:
+            logger.warning(f"Failed to parse STAR analysis JSON: {e}")
+            return {
+                "situation": {"present": False, "score": 0, "excerpt": None, "feedback": "Unable to analyze"},
+                "task": {"present": False, "score": 0, "excerpt": None, "feedback": "Unable to analyze"},
+                "action": {"present": False, "score": 0, "excerpt": None, "feedback": "Unable to analyze"},
+                "result": {"present": False, "score": 0, "excerpt": None, "feedback": "Unable to analyze"},
+                "star_complete": False,
+                "overall_star_score": 0,
+                "improvement_suggestion": "Structure your responses using the STAR method.",
+            }
+
+    async def analyze_communication(
+        self,
+        response: str,
+        word_count: int,
+    ) -> dict:
+        """
+        Analyze communication effectiveness of a response.
+
+        Args:
+            response: Candidate's response text
+            word_count: Number of words in the response
+
+        Returns:
+            Communication analysis with scores
+        """
+        system_prompt = """You are a STRICT evaluator of interview communication quality.
+Most candidates communicate poorly in interviews - be critical.
+
+SCORING CRITERIA (0-100):
+Articulation:
+- 0-30: Rambling, unclear, poor vocabulary
+- 31-50: Basic clarity but lacks polish
+- 51-70: Clear but unremarkable
+- 71-90: Well-articulated with good vocabulary
+- 91-100: Exceptionally eloquent (rare)
+
+Specificity:
+- 0-30: Vague generalities only ("I did things")
+- 31-50: Some specifics but mostly general
+- 51-70: Decent specifics, missing some details
+- 71-90: Concrete examples with good detail
+- 91-100: Highly specific with metrics/numbers
+
+STRICT RULES:
+- Under 30 words: Max 40% for all scores, structure_quality="poor"
+- No specific examples mentioned: has_specific_examples=false, max 50% specificity
+- No numbers/metrics: uses_metrics=false, max 60% specificity
+- Generic statements: Max 50% overall
+
+Respond with ONLY valid JSON:
+{
+  "articulation_score": 0-100,
+  "specificity_score": 0-100,
+  "professionalism_score": 0-100,
+  "structure_quality": "poor|fair|good|excellent",
+  "uses_metrics": true/false,
+  "has_specific_examples": true/false,
+  "overall_communication_score": 0-100,
+  "feedback": "brief constructive feedback"
+}"""
+
+        prompt = f"""Response ({word_count} words):
+
+{response}
+
+Evaluate communication STRICTLY - most responses are average (40-60%):"""
+
+        llm_response = await self.generate(prompt, system_prompt, use_cache=False)
+
+        try:
+            import json
+            text = llm_response.text.strip()
+            if text.startswith("```json"):
+                text = text[7:]
+            elif text.startswith("```"):
+                text = text[3:]
+            if text.endswith("```"):
+                text = text[:-3]
+            text = text.strip()
+
+            result = json.loads(text)
+            return result
+        except json.JSONDecodeError as e:
+            logger.warning(f"Failed to parse communication analysis JSON: {e}")
+            return {
+                "articulation_score": 50,
+                "specificity_score": 50,
+                "professionalism_score": 50,
+                "structure_quality": "fair",
+                "uses_metrics": False,
+                "has_specific_examples": False,
+                "overall_communication_score": 50,
+                "feedback": "Unable to fully analyze communication.",
+            }
+
+    async def analyze_problem_solving(
+        self,
+        question: str,
+        response: str,
+    ) -> dict:
+        """
+        Analyze problem-solving approach demonstrated in a response.
+
+        Args:
+            question: The interview question
+            response: Candidate's response
+
+        Returns:
+            Problem-solving analysis with scores
+        """
+        word_count = len(response.split())
+
+        system_prompt = """You are a STRICT evaluator of problem-solving ability.
+Most interview responses show weak problem-solving - be critical.
+
+SCORING CRITERIA (0-100):
+Logical Flow:
+- 0-30: No logical structure, jumps between unrelated points
+- 31-50: Some structure but gaps in reasoning
+- 51-70: Reasonable flow with minor gaps
+- 71-90: Clear logical progression
+- 91-100: Impeccable logical reasoning (rare)
+
+Structured Thinking:
+- 0-30: No evidence of systematic approach
+- 31-50: Some structure but incomplete
+- 51-70: Decent structure, could be clearer
+- 71-90: Well-organized breakdown of problem
+- 91-100: Exceptional frameworks used (rare)
+
+STRICT RULES:
+- Under 40 words: Max 40% for problem_solving_score
+- No mention of specific steps taken: Max 50%
+- No discussion of alternatives: considers_alternatives=false
+- No evidence of data/analysis: shows_analytical_approach=false
+- Generic descriptions: Max 50% overall
+
+Respond with ONLY valid JSON:
+{
+  "logical_flow_score": 0-100,
+  "structured_thinking_score": 0-100,
+  "considers_alternatives": true/false,
+  "shows_analytical_approach": true/false,
+  "demonstrates_creativity": true/false,
+  "problem_solving_score": 0-100,
+  "feedback": "brief feedback on problem-solving approach"
+}"""
+
+        prompt = f"""Question: {question}
+
+Response ({word_count} words): {response}
+
+Evaluate problem-solving STRICTLY - average responses score 40-60%:"""
+
+        llm_response = await self.generate(prompt, system_prompt, use_cache=False)
+
+        try:
+            import json
+            text = llm_response.text.strip()
+            if text.startswith("```json"):
+                text = text[7:]
+            elif text.startswith("```"):
+                text = text[3:]
+            if text.endswith("```"):
+                text = text[:-3]
+            text = text.strip()
+
+            result = json.loads(text)
+            return result
+        except json.JSONDecodeError as e:
+            logger.warning(f"Failed to parse problem-solving analysis JSON: {e}")
+            return {
+                "logical_flow_score": 50,
+                "structured_thinking_score": 50,
+                "considers_alternatives": False,
+                "shows_analytical_approach": False,
+                "demonstrates_creativity": False,
+                "problem_solving_score": 50,
+                "feedback": "Unable to fully analyze problem-solving approach.",
+            }
+
+    async def analyze_leadership(
+        self,
+        response: str,
+    ) -> dict:
+        """
+        Analyze leadership indicators in a response.
+
+        Args:
+            response: Candidate's response
+
+        Returns:
+            Leadership analysis with indicators
+        """
+        word_count = len(response.split())
+
+        system_prompt = """You are a STRICT evaluator of leadership potential.
+Most candidates do NOT demonstrate leadership - be very critical.
+
+LEADERSHIP INDICATORS - only mark true if EXPLICITLY demonstrated:
+- initiative_shown: Must describe proactively starting/proposing something
+- decision_making_examples: Must describe a specific decision THEY made
+- influence_examples: Must describe convincing or guiding others
+- ownership_demonstrated: Must show personal accountability for outcomes
+- strategic_thinking: Must show long-term or big-picture thinking
+
+SCORING (0-100):
+- 0-20: No leadership indicators at all
+- 21-40: Vague hints but no concrete examples
+- 41-60: 1-2 weak indicators present
+- 61-80: 2-3 clear indicators with examples
+- 81-100: Strong leadership narrative with multiple concrete examples (rare)
+
+STRICT RULES:
+- Under 40 words: Max 30% leadership_score
+- "We" statements without personal contribution: Max 40%
+- No specific examples of leading: Max 40%
+- Generic team mentions: All indicators false
+
+Respond with ONLY valid JSON:
+{
+  "initiative_shown": true/false,
+  "decision_making_examples": true/false,
+  "influence_examples": true/false,
+  "ownership_demonstrated": true/false,
+  "strategic_thinking": true/false,
+  "leadership_score": 0-100,
+  "feedback": "brief feedback on leadership indicators"
+}"""
+
+        prompt = f"""Response ({word_count} words): {response}
+
+Evaluate leadership STRICTLY - most responses score 20-40%:"""
+
+        llm_response = await self.generate(prompt, system_prompt, use_cache=False)
+
+        try:
+            import json
+            text = llm_response.text.strip()
+            if text.startswith("```json"):
+                text = text[7:]
+            elif text.startswith("```"):
+                text = text[3:]
+            if text.endswith("```"):
+                text = text[:-3]
+            text = text.strip()
+
+            result = json.loads(text)
+            return result
+        except json.JSONDecodeError as e:
+            logger.warning(f"Failed to parse leadership analysis JSON: {e}")
+            return {
+                "initiative_shown": False,
+                "decision_making_examples": False,
+                "influence_examples": False,
+                "ownership_demonstrated": False,
+                "strategic_thinking": False,
+                "leadership_score": 40,
+                "feedback": "Unable to fully analyze leadership indicators.",
+            }
+
+    async def generate_executive_summary(
+        self,
+        overall_score: int,
+        subscores: dict[str, int],
+        top_strength: str,
+        top_improvement: str,
+        benchmark_comparison: str,
+        job_title: Optional[str] = None,
+    ) -> str:
+        """
+        Generate a brief executive summary of the interview performance.
+
+        Args:
+            overall_score: Overall interview score (0-100)
+            subscores: Dictionary of category scores
+            top_strength: The candidate's top strength
+            top_improvement: The top area for improvement
+            benchmark_comparison: "above", "at", or "below" average
+            job_title: Optional job title for context
+
+        Returns:
+            Brief executive summary string (max ~200 words)
+        """
+        system_prompt = """You are an expert career coach writing a brief executive summary of an interview performance.
+Write a concise, professional summary (2-3 sentences) that:
+- Acknowledges the overall performance level
+- Highlights the key strength
+- Notes the priority improvement area
+- Provides an encouraging but realistic tone
+
+Keep it under 100 words. Do not use bullet points or lists."""
+
+        role_context = f" for the {job_title} position" if job_title else ""
+
+        prompt = f"""Interview Performance Summary{role_context}:
+- Overall Score: {overall_score}%
+- Clarity: {subscores.get('clarity', 70)}%
+- Technical Accuracy: {subscores.get('technical_accuracy', 70)}%
+- Confidence: {subscores.get('confidence', 70)}%
+- Relevance: {subscores.get('relevance', 70)}%
+- Communication: {subscores.get('communication', 70)}%
+- Problem Solving: {subscores.get('problem_solving', 70)}%
+- Benchmark Comparison: {benchmark_comparison} industry average
+
+Top Strength: {top_strength}
+Priority Improvement: {top_improvement}
+
+Write a brief executive summary:"""
+
+        try:
+            response = await self.generate(prompt, system_prompt, use_cache=False)
+            return response.text.strip()[:1000]  # Limit to 1000 chars
+        except Exception as e:
+            logger.warning(f"Failed to generate executive summary: {e}")
+            grade = "A" if overall_score >= 90 else "B" if overall_score >= 80 else "C" if overall_score >= 70 else "D" if overall_score >= 60 else "F"
+            return f"Interview performance: {grade} ({overall_score}%). Key strength: {top_strength}. Focus area: {top_improvement}."
 
     def _fallback_response(self, prompt: str) -> LLMResponse:
         """Generate fallback response when LLM is unavailable."""

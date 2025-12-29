@@ -1,7 +1,15 @@
 import { useEffect, useState, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { reports, sessions, personas, jobs, ApiError, type TranscriptEntry } from '@/services/api';
-import { ExportPDFButton, BodyLanguageFeedback } from '@/components/report';
+import {
+  ExportPDFButton,
+  BodyLanguageFeedback,
+  ExecutiveSummary,
+  RadarChart,
+  ScoreBarChart,
+  PhaseBreakdown,
+  STARAnalysis,
+} from '@/components/report';
 import { Button, Card } from '@/components/ui';
 import { PageContainer } from '@/components/layout';
 import type { PerformanceReport, InterviewSession, InterviewerPersona, JobDescription, QADetail } from '../../shared/types/api';
@@ -10,6 +18,14 @@ interface SessionDetails {
   session: InterviewSession | null;
   persona: InterviewerPersona | null;
   job: JobDescription | null;
+}
+
+interface GenerationProgress {
+  step: string;
+  progress: number;
+  message: string;
+  currentQuestion?: number;
+  totalQuestions?: number;
 }
 
 export default function ReportPage() {
@@ -24,7 +40,10 @@ export default function ReportPage() {
   const [retryCount, setRetryCount] = useState(0);
   const [expandedQA, setExpandedQA] = useState<Set<number>>(new Set());
   const [transcriptEntries, setTranscriptEntries] = useState<TranscriptEntry[]>([]);
+  const [generationProgress, setGenerationProgress] = useState<GenerationProgress | null>(null);
   const pollIntervalRef = useRef<number | null>(null);
+  const sseRef = useRef<EventSource | null>(null);
+  const generationStartTimeRef = useRef<number | null>(null);
 
   // Toggle Q&A card expansion
   const toggleQA = (questionNumber: number) => {
@@ -42,13 +61,129 @@ export default function ReportPage() {
   useEffect(() => {
     loadData();
 
-    // Cleanup polling on unmount
+    // Cleanup polling and SSE on unmount
     return () => {
       if (pollIntervalRef.current) {
         clearInterval(pollIntervalRef.current);
       }
+      if (sseRef.current) {
+        sseRef.current.close();
+      }
     };
   }, [profileId, sessionId]);
+
+  // Estimate progress based on elapsed time (for polling fallback)
+  const getEstimatedProgress = (): GenerationProgress => {
+    const elapsed = generationStartTimeRef.current
+      ? (Date.now() - generationStartTimeRef.current) / 1000
+      : 0;
+
+    // Typical generation takes 15-30 seconds
+    // Map elapsed time to progress phases
+    if (elapsed < 2) return { step: 'loading_transcript', progress: 5, message: 'Loading interview transcript...' };
+    if (elapsed < 4) return { step: 'analyzing_jd', progress: 12, message: 'Analyzing job requirements...' };
+    if (elapsed < 8) return { step: 'evaluating_responses', progress: 25, message: 'Evaluating your responses...' };
+    if (elapsed < 12) return { step: 'analyzing_response', progress: 40, message: 'Analyzing response quality...' };
+    if (elapsed < 16) return { step: 'star_analysis', progress: 55, message: 'Analyzing STAR method usage...' };
+    if (elapsed < 20) return { step: 'communication_analysis', progress: 65, message: 'Evaluating communication skills...' };
+    if (elapsed < 24) return { step: 'problem_solving_analysis', progress: 75, message: 'Assessing problem-solving ability...' };
+    if (elapsed < 28) return { step: 'generating_summary', progress: 85, message: 'Generating executive summary...' };
+    if (elapsed < 35) return { step: 'saving_report', progress: 92, message: 'Finalizing your report...' };
+    // After 35 seconds, hold at 95% until complete
+    return { step: 'saving_report', progress: 95, message: 'Almost done...' };
+  };
+
+  // Start SSE-based report generation with progress updates
+  async function startSSEGeneration() {
+    // Close any existing SSE connection
+    if (sseRef.current) {
+      sseRef.current.close();
+    }
+
+    setIsGenerating(true);
+    generationStartTimeRef.current = Date.now();
+    setGenerationProgress({ step: 'starting', progress: 0, message: 'Starting analysis...' });
+
+    const url = `/api/v1/profiles/${profileId}/sessions/${sessionId}/report/generate`;
+
+    try {
+      // Use fetch with streaming for SSE (EventSource doesn't support POST)
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Accept': 'text/event-stream',
+          'Cache-Control': 'no-cache',
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const reader = response.body?.getReader();
+      if (!reader) {
+        throw new Error('No response body');
+      }
+
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+
+        // Parse SSE events from buffer
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || ''; // Keep incomplete line in buffer
+
+        for (const line of lines) {
+          if (line.startsWith('data: ')) {
+            try {
+              const data = JSON.parse(line.slice(6));
+
+              if (data.error) {
+                setError(data.message || 'Report generation failed');
+                setIsGenerating(false);
+                setGenerationProgress(null);
+                return;
+              }
+
+              setGenerationProgress({
+                step: data.step,
+                progress: data.progress,
+                message: data.message,
+                currentQuestion: data.current_question,
+                totalQuestions: data.total_questions,
+              });
+
+              // Check for completion
+              if (data.step === 'complete') {
+                setIsGenerating(false);
+                setGenerationProgress(null);
+                // Reload the report
+                loadReportOnly();
+              }
+            } catch (parseErr) {
+              console.error('Failed to parse SSE event:', parseErr);
+            }
+          }
+        }
+      }
+    } catch (err) {
+      console.error('SSE generation error:', err);
+      // Fall back to polling with estimated progress
+      console.log('Falling back to polling with estimated progress');
+      if (!pollIntervalRef.current) {
+        pollIntervalRef.current = window.setInterval(() => {
+          // Update estimated progress during polling
+          setGenerationProgress(getEstimatedProgress());
+          loadReportOnly();
+        }, 2000);
+      }
+    }
+  }
 
   async function loadData() {
     try {
@@ -93,6 +228,7 @@ export default function ReportPage() {
         const reportData = await reports.get(profileId!, sessionId!);
         setReport(reportData);
         setIsGenerating(false);
+        setGenerationProgress(null);
 
         // Clear any polling interval
         if (pollIntervalRef.current) {
@@ -103,26 +239,23 @@ export default function ReportPage() {
         // Check if report is currently being generated (202 status)
         const isGeneratingStatus = reportErr instanceof ApiError && reportErr.code === 'REPORT_GENERATING';
 
-        // Report not ready - start polling
-        console.log(isGeneratingStatus ? 'Report generation in progress...' : 'Report not ready, starting polling...');
-        setIsGenerating(true);
-
-        // Only increment retry count if not a "generating" status
+        // If report doesn't exist yet, start SSE-based generation with progress
         if (!isGeneratingStatus) {
-          setRetryCount((prev) => prev + 1);
-        }
+          console.log('Report not found, starting SSE generation with progress...');
+          startSSEGeneration();
+        } else {
+          // Report generation already in progress elsewhere, fall back to polling with estimated progress
+          console.log('Report generation in progress elsewhere, polling with estimated progress...');
+          setIsGenerating(true);
+          generationStartTimeRef.current = Date.now();
+          setGenerationProgress(getEstimatedProgress());
 
-        // Poll every 2 seconds, max 30 retries (60 seconds)
-        if (retryCount < 30 && !pollIntervalRef.current) {
-          pollIntervalRef.current = window.setInterval(() => {
-            loadReportOnly();
-          }, 2000);
-        } else if (retryCount >= 30) {
-          setError('Report generation is taking longer than expected. Please try again later.');
-          setIsGenerating(false);
-          if (pollIntervalRef.current) {
-            clearInterval(pollIntervalRef.current);
-            pollIntervalRef.current = null;
+          if (!pollIntervalRef.current) {
+            pollIntervalRef.current = window.setInterval(() => {
+              // Update estimated progress during polling
+              setGenerationProgress(getEstimatedProgress());
+              loadReportOnly();
+            }, 2000);
           }
         }
       }
@@ -140,6 +273,8 @@ export default function ReportPage() {
       setReport(reportData);
       setIsGenerating(false);
       setIsRegenerating(false);
+      setGenerationProgress(null);
+      generationStartTimeRef.current = null;
       setError(null);
 
       // Clear polling interval
@@ -162,6 +297,8 @@ export default function ReportPage() {
           setError('Report generation is taking longer than expected. Please try again later.');
           setIsGenerating(false);
           setIsRegenerating(false);
+          setGenerationProgress(null);
+          generationStartTimeRef.current = null;
           if (pollIntervalRef.current) {
             clearInterval(pollIntervalRef.current);
             pollIntervalRef.current = null;
@@ -178,19 +315,15 @@ export default function ReportPage() {
       setError(null);
       setRetryCount(0);
 
-      // Delete existing report and trigger regeneration
+      // Delete existing report
       await reports.regenerate(profileId!, sessionId!);
 
       // Clear current report to show generating state
       setReport(null);
-      setIsGenerating(true);
+      setIsRegenerating(false);
 
-      // Start polling for new report
-      if (!pollIntervalRef.current) {
-        pollIntervalRef.current = window.setInterval(() => {
-          loadReportOnly();
-        }, 2000);
-      }
+      // Start SSE-based generation with progress
+      startSSEGeneration();
     } catch (err) {
       setError('Failed to regenerate report. Please try again.');
       setIsRegenerating(false);
@@ -248,8 +381,35 @@ export default function ReportPage() {
     );
   }
 
-  // Show generating state with session details
+  // Show generating state with session details and progress
   if (isGenerating && !report) {
+    // Map step names to user-friendly labels
+    const getStepLabel = (step: string): string => {
+      const stepLabels: Record<string, string> = {
+        starting: 'Starting analysis...',
+        loading_transcript: 'Loading interview transcript...',
+        transcript_loaded: 'Transcript loaded',
+        analyzing_jd: 'Analyzing job requirements...',
+        jd_analyzed: 'Job requirements analyzed',
+        jd_skipped: 'Proceeding without job description',
+        evaluating_responses: 'Starting response evaluation...',
+        analyzing_response: 'Evaluating responses...',
+        responses_evaluated: 'Responses evaluated',
+        calculating_scores: 'Calculating overall scores...',
+        star_analysis: 'Analyzing STAR method usage...',
+        communication_analysis: 'Evaluating communication skills...',
+        problem_solving_analysis: 'Assessing problem-solving ability...',
+        leadership_analysis: 'Identifying leadership indicators...',
+        generating_benchmarks: 'Comparing to industry benchmarks...',
+        generating_summary: 'Generating executive summary...',
+        analyzing_video: 'Analyzing body language...',
+        video_skipped: 'Skipping video analysis',
+        saving_report: 'Saving your performance report...',
+        complete: 'Analysis complete!',
+      };
+      return stepLabels[step] || step;
+    };
+
     return (
       <div className="min-h-screen bg-gray-50 dark:bg-gray-900 py-12 px-4">
         <div className="max-w-2xl mx-auto text-center">
@@ -275,15 +435,91 @@ export default function ReportPage() {
               <h1 className="text-xl font-bold text-gray-900 dark:text-white mb-2">
                 Analyzing Your Interview
               </h1>
+
+              {/* Progress Bar */}
+              {generationProgress && (
+                <div className="mt-4 mb-3">
+                  <div className="w-full h-2 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-primary-500 rounded-full transition-all duration-300 ease-out"
+                      style={{ width: `${generationProgress.progress}%` }}
+                    />
+                  </div>
+                  <div className="mt-2 flex items-center justify-center gap-2">
+                    <span className="text-sm font-medium text-primary-600 dark:text-primary-400">
+                      {generationProgress.progress}%
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {/* Current Step */}
               <p className="text-gray-600 dark:text-gray-400">
-                We're evaluating your responses and generating personalized feedback...
+                {generationProgress
+                  ? (generationProgress.message || getStepLabel(generationProgress.step))
+                  : 'We\'re evaluating your responses and generating personalized feedback...'}
               </p>
             </div>
 
-            {/* Progress Indicator */}
-            <div className="text-sm text-gray-500 dark:text-gray-500">
-              This usually takes 10-30 seconds
-            </div>
+            {/* Analysis Steps List */}
+            {generationProgress && (
+              <div className="mt-6 text-left">
+                <div className="space-y-2">
+                  {[
+                    { step: 'loading_transcript', label: 'Load transcript', threshold: 5 },
+                    { step: 'analyzing_jd', label: 'Analyze job requirements', threshold: 12 },
+                    { step: 'evaluating_responses', label: 'Evaluate responses', threshold: 18 },
+                    { step: 'star_analysis', label: 'STAR method analysis', threshold: 62 },
+                    { step: 'communication_analysis', label: 'Communication skills', threshold: 70 },
+                    { step: 'problem_solving_analysis', label: 'Problem-solving ability', threshold: 78 },
+                    { step: 'leadership_analysis', label: 'Leadership indicators', threshold: 82 },
+                    { step: 'generating_benchmarks', label: 'Industry benchmarks', threshold: 85 },
+                    { step: 'generating_summary', label: 'Executive summary', threshold: 88 },
+                    { step: 'saving_report', label: 'Save report', threshold: 95 },
+                  ].map(({ step, label, threshold }) => {
+                    const isComplete = generationProgress.progress > threshold;
+                    const isActive = generationProgress.progress >= threshold - 5 && generationProgress.progress <= threshold + 5;
+                    return (
+                      <div key={step} className="flex items-center gap-3">
+                        <div className={`w-5 h-5 rounded-full flex items-center justify-center transition-all ${
+                          isComplete
+                            ? 'bg-green-500 text-white'
+                            : isActive
+                              ? 'bg-primary-500 text-white animate-pulse'
+                              : 'bg-gray-200 dark:bg-gray-700 text-gray-400'
+                        }`}>
+                          {isComplete ? (
+                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+                            </svg>
+                          ) : isActive ? (
+                            <div className="w-2 h-2 bg-white rounded-full" />
+                          ) : (
+                            <div className="w-2 h-2 bg-gray-400 dark:bg-gray-500 rounded-full" />
+                          )}
+                        </div>
+                        <span className={`text-sm ${
+                          isComplete
+                            ? 'text-gray-600 dark:text-gray-400'
+                            : isActive
+                              ? 'text-gray-900 dark:text-white font-medium'
+                              : 'text-gray-400 dark:text-gray-500'
+                        }`}>
+                          {label}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Fallback message when no progress info */}
+            {!generationProgress && (
+              <div className="text-sm text-gray-500 dark:text-gray-500">
+                This usually takes 10-30 seconds
+              </div>
+            )}
           </Card>
         </div>
       </div>
@@ -377,8 +613,11 @@ export default function ReportPage() {
         </>
       }
     >
-        {/* Session Details */}
-        <Card className="p-6 mb-6">
+        {/* 1. Executive Summary (NEW - v2) */}
+        {report && <ExecutiveSummary report={report} />}
+
+        {/* 2. Session Details */}
+        <Card className="p-6 mb-6 mt-6">
           <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
             Session Details
           </h2>
@@ -459,7 +698,7 @@ export default function ReportPage() {
           )}
         </Card>
 
-        {/* Overall Score */}
+        {/* 3. Overall Score */}
         <Card className="p-8 mb-6 text-center">
           <div className={`text-7xl font-bold ${getScoreColor(report?.overall_score || 0)}`}>
             {report?.overall_score}%
@@ -473,23 +712,72 @@ export default function ReportPage() {
           </div>
         </Card>
 
-        {/* Subscores */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-          {[
-            { label: 'Clarity', score: report?.clarity_score, icon: '💬' },
-            { label: 'Technical', score: report?.technical_accuracy_score, icon: '⚙️' },
-            { label: 'Confidence', score: report?.confidence_score, icon: '💪' },
-            { label: 'Relevance', score: report?.relevance_score, icon: '🎯' },
-          ].map(({ label, score, icon }) => (
-            <Card key={label} className="p-4 text-center">
-              <span className="text-2xl mb-2 block">{icon}</span>
-              <div className={`text-2xl font-bold ${getScoreColor(score || 0)}`}>
-                {score}%
-              </div>
-              <p className="text-sm text-gray-500 dark:text-gray-400">{label}</p>
-            </Card>
-          ))}
+        {/* 4. Benchmark Comparison (NEW - v2) */}
+        {report?.industry_benchmarks && (
+          <div className="mb-6">
+            <ScoreBarChart benchmarks={report.industry_benchmarks} />
+          </div>
+        )}
+
+        {/* 5. Skills Radar + Subscores Grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+          {/* Skills Radar (NEW - v2) */}
+          {report && (
+            <RadarChart
+              scores={{
+                clarity: report.clarity_score,
+                technical_accuracy: report.technical_accuracy_score,
+                confidence: report.confidence_score,
+                relevance: report.relevance_score,
+                communication: report.communication_score ?? report.clarity_score,
+                problem_solving: report.problem_solving_score ?? report.technical_accuracy_score,
+              }}
+              benchmarks={report.industry_benchmarks}
+            />
+          )}
+
+          {/* Subscores Grid */}
+          <Card className="p-4">
+            <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
+              Score Breakdown
+            </h3>
+            <div className="grid grid-cols-2 gap-3">
+              {[
+                { label: 'Clarity', score: report?.clarity_score, icon: '💬' },
+                { label: 'Technical', score: report?.technical_accuracy_score, icon: '⚙️' },
+                { label: 'Confidence', score: report?.confidence_score, icon: '💪' },
+                { label: 'Relevance', score: report?.relevance_score, icon: '🎯' },
+                ...(report?.communication_score ? [{ label: 'Communication', score: report.communication_score, icon: '🗣️' }] : []),
+                ...(report?.problem_solving_score ? [{ label: 'Problem Solving', score: report.problem_solving_score, icon: '🧩' }] : []),
+                ...(report?.leadership_score ? [{ label: 'Leadership', score: report.leadership_score, icon: '👑' }] : []),
+              ].map(({ label, score, icon }) => (
+                <div key={label} className="p-3 bg-gray-50 dark:bg-gray-800 rounded-lg">
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="text-lg">{icon}</span>
+                    <span className="text-sm text-gray-600 dark:text-gray-400">{label}</span>
+                  </div>
+                  <div className={`text-xl font-bold ${getScoreColor(score || 0)}`}>
+                    {score ?? 'N/A'}%
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Card>
         </div>
+
+        {/* 6. Phase Breakdown (NEW - v2) */}
+        {report?.phase_scores && Object.keys(report.phase_scores).length > 0 && (
+          <div className="mb-6">
+            <PhaseBreakdown phaseScores={report.phase_scores} />
+          </div>
+        )}
+
+        {/* 7. STAR Method Analysis (NEW - v2) */}
+        {report?.star_analysis && report.star_analysis.questions && report.star_analysis.questions.length > 0 && (
+          <div className="mb-6">
+            <STARAnalysis analysis={report.star_analysis} />
+          </div>
+        )}
 
         {/* Q&A Review */}
         {report?.qa_details && report.qa_details.length > 0 && (

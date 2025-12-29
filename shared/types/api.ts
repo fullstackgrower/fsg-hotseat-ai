@@ -11,6 +11,7 @@ export type SessionStatus = 'active' | 'paused' | 'completed' | 'abandoned';
 export type SessionPhase = 'greeting' | 'introduction' | 'qa' | 'candidate_questions' | 'closing' | 'completed';
 export type Gender = 'male' | 'female' | 'neutral';
 export type SeniorityLevel = 'entry' | 'mid' | 'senior' | 'lead' | 'executive';
+export type InterviewMode = 'quick_start' | 'targeted' | 'random';
 
 // =============================================================================
 // User Profile
@@ -58,6 +59,10 @@ export interface InterviewerPersona {
   voice_model: string;
   created_at: string;
   profile_id: string;
+  // New fields for interview modes
+  company?: string | null;
+  is_template?: boolean;
+  style_notes?: string | null;
 }
 
 export interface CreatePersonaRequest {
@@ -65,6 +70,25 @@ export interface CreatePersonaRequest {
   gender: Gender;
   role: string;
   voice_model?: string;
+  // New fields for targeted mode
+  company?: string;
+  style_notes?: string;
+  is_template?: boolean;
+}
+
+// Template persona for quick-start mode (not persisted per profile)
+export interface TemplatePersona {
+  name: string;
+  gender: Gender;
+  role: string;
+  voice_model: string;
+  is_template: boolean;
+  style_notes?: string | null;
+  category: string;
+}
+
+export interface TemplatePersonasByCategory {
+  categories: Record<string, TemplatePersona[]>;
 }
 
 // =============================================================================
@@ -85,6 +109,12 @@ export interface InterviewSession {
   started_at: string;
   ended_at?: string | null;
   created_at: string;
+  // Interview mode
+  interview_mode?: InterviewMode | null;
+  // Question generation config
+  gap_question_tone?: string | null;
+  question_distribution?: string | null;
+  target_role?: string | null;
 }
 
 export interface CreateSessionRequest {
@@ -92,6 +122,13 @@ export interface CreateSessionRequest {
   duration_minutes: number;
   job_description_id?: string;
   video_enabled?: boolean;
+  // Interview mode
+  interview_mode?: InterviewMode;
+  // Question generation config
+  gap_question_tone?: 'growth' | 'situational' | 'skip';
+  question_distribution?: 'balanced' | 'match_heavy' | 'resume_heavy';
+  // Target role for generating appropriate questions
+  target_role?: string;
 }
 
 export interface SessionControlRequest {
@@ -118,6 +155,85 @@ export interface QADetail {
   suggestion?: string;
 }
 
+// Enhanced Report Types (v2)
+
+export interface STARComponent {
+  present: boolean;
+  score: number;
+  excerpt: string | null;
+  feedback: string;
+}
+
+export interface STARQuestionAnalysis {
+  question_number: number;
+  question: string;
+  is_behavioral: boolean;
+  situation: STARComponent;
+  task: STARComponent;
+  action: STARComponent;
+  result: STARComponent;
+  star_complete: boolean;
+  overall_star_score: number;
+  improvement_suggestion: string;
+}
+
+export interface STARAnalysis {
+  overall_star_score: number;
+  questions: STARQuestionAnalysis[];
+  behavioral_questions_count: number;
+  recommendations: string[];
+}
+
+export interface AnswerStructureQuestion {
+  question_number: number;
+  word_count: number;
+  structure_quality: 'poor' | 'fair' | 'good' | 'excellent';
+  uses_metrics: boolean;
+  has_specific_examples: boolean;
+  specificity_score: number;
+}
+
+export interface AnswerStructureAnalysis {
+  average_word_count: number;
+  specificity_score: number;
+  examples_usage_score: number;
+  questions: AnswerStructureQuestion[];
+}
+
+export interface PhaseScore {
+  score: number;
+  feedback: string[];
+  qa_count: number;
+}
+
+export interface PhaseScores {
+  introduction?: PhaseScore;
+  qa?: PhaseScore;
+  candidate_questions?: PhaseScore;
+  closing?: PhaseScore;
+}
+
+export interface BenchmarkMetric {
+  average: number;
+  top_quartile: number;
+  candidate: number;
+}
+
+export interface IndustryBenchmarks {
+  role_type: string;
+  seniority: string;
+  benchmarks: {
+    overall: BenchmarkMetric;
+    clarity: BenchmarkMetric;
+    technical_accuracy: BenchmarkMetric;
+    confidence: BenchmarkMetric;
+    relevance: BenchmarkMetric;
+    communication: BenchmarkMetric;
+    problem_solving: BenchmarkMetric;
+    leadership: BenchmarkMetric;
+  };
+}
+
 export interface PerformanceReport {
   id: string;
   session_id: string;
@@ -134,6 +250,15 @@ export interface PerformanceReport {
   areas_for_improvement?: string[];
   transcript_summary?: string;
   generated_at: string;
+  // Enhanced metrics (v2) - all optional for backward compatibility
+  communication_score?: number | null;
+  problem_solving_score?: number | null;
+  leadership_score?: number | null;
+  star_analysis?: STARAnalysis | null;
+  answer_structure_analysis?: AnswerStructureAnalysis | null;
+  phase_scores?: PhaseScores | null;
+  industry_benchmarks?: IndustryBenchmarks | null;
+  executive_summary?: string | null;
 }
 
 export interface FeedbackItem {
@@ -163,6 +288,18 @@ export interface NonverbalObservation {
 // Job Description
 // =============================================================================
 
+export interface SkillMatchSummary {
+  matched_percentage: number;
+  matched_count: number;
+  gap_count: number;
+  has_resume: boolean;
+  // Full skill arrays for detailed display
+  matched_skills: string[];
+  missing_skills: string[];
+  additional_skills: string[];
+  recommendation: string;
+}
+
 export interface JobDescription {
   id: string;
   profile_id: string;
@@ -174,18 +311,61 @@ export interface JobDescription {
   key_skills: string[];
   question_themes: string[];
   created_at: string;
+  skill_match?: SkillMatchSummary | null;
+}
+
+export interface ExtractedRequirement {
+  text: string;
+  keywords: string[];
 }
 
 export interface ExtractedRequirements {
-  required: string[];
-  preferred: string[];
-  responsibilities: string[];
+  required: ExtractedRequirement[];
+  preferred: ExtractedRequirement[];
+  nice_to_have?: ExtractedRequirement[];
+  responsibilities?: string[];
 }
 
 export interface CreateJobDescriptionRequest {
   raw_text: string;
   title?: string;
   company?: string;
+}
+
+// =============================================================================
+// Skill Match Analysis
+// =============================================================================
+
+export interface ExperienceMatch {
+  resume_experience: string;
+  matched_requirements: string[];
+  relevance_score: number;
+}
+
+export interface ExperienceStory {
+  title: string;
+  company: string;
+  description: string;
+  skills_demonstrated: string[];
+  potential_questions: string[];
+}
+
+export interface SkillMatchAnalysis {
+  matched_skills: string[];
+  matched_percentage: number;
+  gap_skills: string[];
+  gap_by_importance: {
+    required: string[];
+    preferred: string[];
+  };
+  extra_skills: string[];
+  transferable_skills: string[];
+  experience_matches: ExperienceMatch[];
+  experience_gaps: string[];
+  deep_dive_topics: string[];
+  gap_assessment_topics: string[];
+  experience_stories: ExperienceStory[];
+  recommendation: string;
 }
 
 // =============================================================================
@@ -361,4 +541,172 @@ export interface ErrorResponse {
   error: string;
   detail?: string;
   code?: string;
+}
+
+// =============================================================================
+// Target Roles
+// =============================================================================
+
+export interface TargetRole {
+  id: string;
+  name: string;
+  category: string;
+  description: string;
+  keywords: string[];
+  typical_skills: string[];
+  interview_focus: string[];
+  seniority_default: string;
+}
+
+export interface GroupedTargetRoles {
+  categories: string[];
+  roles_by_category: Record<string, TargetRole[]>;
+}
+
+// =============================================================================
+// Enhanced Resume Data
+// =============================================================================
+
+/**
+ * Universal skill categories across all industries.
+ * Used for categorizing skills from resumes.
+ */
+export type SkillCategory =
+  // Technical domains
+  | 'programming'
+  | 'data_science'
+  | 'cloud_devops'
+  | 'databases'
+  | 'web_development'
+  | 'mobile'
+  | 'security'
+  | 'ai_ml'
+  // Business domains
+  | 'sales'
+  | 'marketing'
+  | 'finance'
+  | 'accounting'
+  | 'project_management'
+  | 'business_analysis'
+  // Science domains
+  | 'biology'
+  | 'chemistry'
+  | 'physics'
+  | 'research'
+  | 'laboratory'
+  // Healthcare domains
+  | 'clinical'
+  | 'medical'
+  | 'pharmaceutical'
+  // Creative domains
+  | 'design'
+  | 'writing'
+  | 'media'
+  // Soft skills
+  | 'communication'
+  | 'leadership'
+  | 'analytical'
+  | 'interpersonal'
+  // General
+  | 'tools'
+  | 'methodologies'
+  | 'certifications'
+  | 'languages'
+  | 'other';
+
+/**
+ * Skill proficiency levels.
+ */
+export type ProficiencyLevel = 'beginner' | 'intermediate' | 'advanced' | 'expert';
+
+/**
+ * A skill with category and proficiency information.
+ */
+export interface EnhancedSkill {
+  name: string;
+  category: SkillCategory;
+  proficiency: ProficiencyLevel;
+  years_experience?: number | null;
+  context?: string | null;
+}
+
+/**
+ * An extracted achievement with action verb and metrics.
+ */
+export interface Achievement {
+  text: string;
+  action_verb: string;
+  impact_metrics?: string | null;
+  category?: 'revenue' | 'efficiency' | 'growth' | 'team' | 'technical' | 'customer' | null;
+}
+
+/**
+ * Enhanced resume analysis response.
+ */
+export interface EnhancedResumeResponse {
+  message: string;
+  extracted_skills: string[];
+  enhanced_skills: EnhancedSkill[];
+  key_achievements: Achievement[];
+  name?: string | null;
+  email?: string | null;
+  detected_industry?: string | null;
+  experience_level?: 'entry' | 'mid' | 'senior' | 'executive' | null;
+}
+
+/**
+ * Full parsed resume data (cached in profile).
+ */
+export interface ResumeData {
+  id: string;
+  raw_text: string;
+  // Contact info
+  name?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  location?: string | null;
+  linkedin?: string | null;
+  github?: string | null;
+  // Professional summary
+  summary?: string | null;
+  // Legacy skills (flat lists)
+  technical_skills: string[];
+  soft_skills: string[];
+  certifications: string[];
+  languages: string[];
+  // Enhanced skills with categorization and proficiency
+  enhanced_skills: EnhancedSkill[];
+  // Key achievements with action verbs
+  key_achievements: Achievement[];
+  // Work experience and education (simplified)
+  work_experience: WorkExperienceEntry[];
+  education: EducationEntry[];
+  projects: ProjectEntry[];
+  // Metadata
+  detected_industry?: string | null;
+  experience_level?: 'entry' | 'mid' | 'senior' | 'executive' | null;
+}
+
+export interface WorkExperienceEntry {
+  company: string;
+  title: string;
+  start_date?: string | null;
+  end_date?: string | null;
+  description: string;
+  technologies: string[];
+  achievements: string[];
+  enhanced_achievements: Achievement[];
+}
+
+export interface EducationEntry {
+  institution: string;
+  degree: string;
+  field_of_study?: string | null;
+  graduation_date?: string | null;
+  gpa?: string | null;
+}
+
+export interface ProjectEntry {
+  name: string;
+  description: string;
 }

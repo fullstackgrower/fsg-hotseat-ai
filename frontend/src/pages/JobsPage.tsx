@@ -5,12 +5,16 @@ import { useProfileStore } from '@/services/store';
 import { PageContainer } from '@/components/layout';
 import { Button, Card, Modal, ConfirmModal, Input } from '@/components/ui';
 import { ResumeUpload } from '@/components/setup';
-import type { JobDescription } from '../../shared/types/api';
+import type { JobDescription, EnhancedSkill, Achievement } from '../../shared/types/api';
 
 interface ResumeData {
   name?: string;
   email?: string;
   extracted_skills: string[];
+  enhanced_skills?: EnhancedSkill[];
+  key_achievements?: Achievement[];
+  detected_industry?: string | null;
+  experience_level?: 'entry' | 'mid' | 'senior' | 'executive' | null;
 }
 
 export default function JobsPage() {
@@ -135,6 +139,10 @@ export default function JobsPage() {
         name: result.name,
         email: result.email,
         extracted_skills: result.extracted_skills,
+        enhanced_skills: result.enhanced_skills,
+        key_achievements: result.key_achievements,
+        detected_industry: result.detected_industry,
+        experience_level: result.experience_level,
       };
       setResumeData(data);
 
@@ -158,6 +166,10 @@ export default function JobsPage() {
         name: result.name,
         email: result.email,
         extracted_skills: result.extracted_skills,
+        enhanced_skills: result.enhanced_skills,
+        key_achievements: result.key_achievements,
+        detected_industry: result.detected_industry,
+        experience_level: result.experience_level,
       };
       setResumeData(data);
 
@@ -421,7 +433,7 @@ function JobCard({ job, onDelete }: { job: JobDescription; onDelete: () => void 
                   </h4>
                   <ul className="list-disc list-inside text-sm text-gray-600 dark:text-gray-400 space-y-0.5">
                     {job.extracted_requirements.required.map((req, i) => (
-                      <li key={i}>{req}</li>
+                      <li key={i}>{typeof req === 'string' ? req : req.text}</li>
                     ))}
                   </ul>
                 </div>
@@ -433,19 +445,19 @@ function JobCard({ job, onDelete }: { job: JobDescription; onDelete: () => void 
                   </h4>
                   <ul className="list-disc list-inside text-sm text-gray-600 dark:text-gray-400 space-y-0.5">
                     {job.extracted_requirements.preferred.map((pref, i) => (
-                      <li key={i}>{pref}</li>
+                      <li key={i}>{typeof pref === 'string' ? pref : pref.text}</li>
                     ))}
                   </ul>
                 </div>
               )}
-              {job.extracted_requirements.responsibilities && job.extracted_requirements.responsibilities.length > 0 && (
+              {job.extracted_requirements.nice_to_have && job.extracted_requirements.nice_to_have.length > 0 && (
                 <div>
                   <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    Responsibilities
+                    Nice to Have
                   </h4>
                   <ul className="list-disc list-inside text-sm text-gray-600 dark:text-gray-400 space-y-0.5">
-                    {job.extracted_requirements.responsibilities.map((resp, i) => (
-                      <li key={i}>{resp}</li>
+                    {job.extracted_requirements.nice_to_have.map((item, i) => (
+                      <li key={i}>{typeof item === 'string' ? item : item.text}</li>
                     ))}
                   </ul>
                 </div>

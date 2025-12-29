@@ -17,6 +17,11 @@ import type {
   ModelStatus,
   StorageStatus,
   PaginatedResponse,
+  SkillMatchAnalysis,
+  TargetRole,
+  GroupedTargetRoles,
+  TemplatePersona,
+  TemplatePersonasByCategory,
 } from '../../shared/types/api';
 
 const API_BASE = '/api/v1';
@@ -105,6 +110,16 @@ export const personas = {
     request<void>(`/profiles/${profileId}/personas/${personaId}`, {
       method: 'DELETE',
     }),
+
+  // Template personas for quick-start mode
+  listTemplates: () =>
+    request<TemplatePersonasByCategory>('/template-personas'),
+
+  createFromTemplate: (profileId: string, templateName: string, category: string) =>
+    request<InterviewerPersona>(
+      `/profiles/${profileId}/personas/from-template?template_name=${encodeURIComponent(templateName)}&category=${encodeURIComponent(category)}`,
+      { method: 'POST' }
+    ),
 };
 
 // Session list options
@@ -300,6 +315,12 @@ export const sessions = {
     request<TranscriptResponse>(
       `/profiles/${profileId}/sessions/${sessionId}/transcript`
     ),
+
+  // Get skill match analysis for a session (requires JD and resume)
+  getSkillMatch: (profileId: string, sessionId: string) =>
+    request<SkillMatchAnalysis>(
+      `/profiles/${profileId}/sessions/${sessionId}/skill-match`
+    ),
 };
 
 // Resume analysis response type
@@ -323,12 +344,27 @@ interface SkillsMatchResponse {
   recommendation: string;
 }
 
-// Resume upload response type
+// Resume upload response type (enhanced with categories and proficiency)
 interface ResumeUploadResponse {
   message: string;
   extracted_skills: string[];
+  enhanced_skills?: Array<{
+    name: string;
+    category: string;
+    proficiency: 'beginner' | 'intermediate' | 'advanced' | 'expert';
+    years_experience?: number | null;
+    context?: string | null;
+  }>;
+  key_achievements?: Array<{
+    text: string;
+    action_verb: string;
+    impact_metrics?: string | null;
+    category?: string | null;
+  }>;
   name?: string;
   email?: string;
+  detected_industry?: string | null;
+  experience_level?: 'entry' | 'mid' | 'senior' | 'executive' | null;
 }
 
 // Job Description API
@@ -587,6 +623,26 @@ export const llmModels = {
       `/system/llm-models/${modelId}/pull`,
       { method: 'POST' }
     ),
+};
+
+// Target Roles API
+export const targetRoles = {
+  list: (category?: string, search?: string) => {
+    const params = new URLSearchParams();
+    if (category) params.append('category', category);
+    if (search) params.append('search', search);
+    const query = params.toString();
+    return request<TargetRole[]>(`/target-roles${query ? `?${query}` : ''}`);
+  },
+
+  listGrouped: () =>
+    request<GroupedTargetRoles>('/target-roles/grouped'),
+
+  get: (roleId: string) =>
+    request<TargetRole>(`/target-roles/${roleId}`),
+
+  getCategories: () =>
+    request<string[]>('/target-roles/categories'),
 };
 
 export { ApiError };

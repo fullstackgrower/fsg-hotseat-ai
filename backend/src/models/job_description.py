@@ -67,6 +67,14 @@ class JobDescription(Base, UUIDMixin, TimestampMixin):
         default=list,
     )
 
+    # Cached skill match analysis (per resume version)
+    # JSON structure: { "resume_hash": str, "matched_skills": [], "match_percentage": float, ... }
+    skill_match_cache: Mapped[Optional[dict]] = mapped_column(
+        JSON,
+        nullable=True,
+        default=None,
+    )
+
     # Relationships
     profile: Mapped["UserProfile"] = relationship(
         "UserProfile",

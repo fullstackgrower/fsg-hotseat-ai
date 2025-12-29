@@ -41,6 +41,8 @@ export function useVideoCapture(
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const intervalRef = useRef<number | null>(null);
+  const frameCountRef = useRef(0); // Ref for interval callback to avoid stale closure
+  const performCaptureRef = useRef<() => Promise<void>>(); // Ref for latest capture function
 
   // Initialize canvas
   useEffect(() => {
@@ -57,11 +59,21 @@ export function useVideoCapture(
     const canvas = canvasRef.current;
 
     if (!video || !canvas) {
+      console.warn('[VideoCapture] captureFrame: video or canvas not available', { video: !!video, canvas: !!canvas });
       return null;
     }
 
     if (video.readyState < 2) {
-      // Video not ready
+      // Video not ready (HAVE_CURRENT_DATA or higher required)
+      console.warn('[VideoCapture] captureFrame: video not ready, readyState:', video.readyState);
+      return null;
+    }
+
+    if (video.videoWidth === 0 || video.videoHeight === 0) {
+      console.warn('[VideoCapture] captureFrame: video has zero dimensions', {
+        videoWidth: video.videoWidth,
+        videoHeight: video.videoHeight
+      });
       return null;
     }
 
@@ -99,8 +111,24 @@ export function useVideoCapture(
     }
   }, [quality]);
 
+  // Define stopCapture first (no dependencies)
+  const stopCapture = useCallback(() => {
+    console.log('[VideoCapture] Stopping capture');
+    if (intervalRef.current) {
+      clearInterval(intervalRef.current);
+      intervalRef.current = null;
+    }
+    setIsCapturing(false);
+    videoRef.current = null;
+  }, []);
+
+  // performCapture uses stopCapture
   const performCapture = useCallback(async () => {
-    if (frameCount >= maxCaptures) {
+    // Use ref to avoid stale closure in setInterval
+    const currentFrame = frameCountRef.current;
+
+    if (currentFrame >= maxCaptures) {
+      console.log('[VideoCapture] Max captures reached, stopping');
       stopCapture();
       return;
     }
@@ -110,41 +138,45 @@ export function useVideoCapture(
       const result: CaptureResult = {
         blob,
         timestamp: Date.now(),
-        frameNumber: frameCount,
+        frameNumber: currentFrame,
       };
+      console.log(`[VideoCapture] Captured frame ${currentFrame + 1}`);
       setLastCapture(result);
-      setFrameCount((prev) => prev + 1);
+      frameCountRef.current = currentFrame + 1;
+      setFrameCount(currentFrame + 1);
+    } else {
+      console.warn('[VideoCapture] Failed to capture frame (blob is null)');
     }
-  }, [captureFrame, frameCount, maxCaptures]);
+  }, [captureFrame, maxCaptures, stopCapture]);
 
+  // Keep ref updated with latest performCapture
+  performCaptureRef.current = performCapture;
+
+  // startCapture uses performCapture via ref to avoid stale closures
   const startCapture = useCallback(
     (videoElement: HTMLVideoElement) => {
       if (!enabled || isCapturing) {
+        console.log('[VideoCapture] startCapture called but skipped:', { enabled, isCapturing });
         return;
       }
 
+      console.log('[VideoCapture] Starting capture');
       videoRef.current = videoElement;
       setIsCapturing(true);
+      frameCountRef.current = 0; // Reset the ref
       setFrameCount(0);
       setError(null);
 
-      // Initial capture
-      performCapture();
+      // Initial capture - use ref to get latest function
+      performCaptureRef.current?.();
 
-      // Set up interval for periodic captures
-      intervalRef.current = window.setInterval(performCapture, captureInterval);
+      // Set up interval that calls via ref (always gets latest performCapture)
+      intervalRef.current = window.setInterval(() => {
+        performCaptureRef.current?.();
+      }, captureInterval);
     },
-    [enabled, isCapturing, captureInterval, performCapture]
+    [enabled, isCapturing, captureInterval]
   );
-
-  const stopCapture = useCallback(() => {
-    if (intervalRef.current) {
-      clearInterval(intervalRef.current);
-      intervalRef.current = null;
-    }
-    setIsCapturing(false);
-    videoRef.current = null;
-  }, []);
 
   // Clean up on unmount
   useEffect(() => {
