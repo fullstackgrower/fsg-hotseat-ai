@@ -264,6 +264,7 @@ class QuestionGenerator:
         - Resume experiences (deep dive)
         """
         questions = []
+        seen_questions: set[str] = set()  # Track question text for deduplication
 
         # Determine style from role
         role_lower = persona_role.lower()
@@ -296,10 +297,31 @@ class QuestionGenerator:
         used_gap_topics = set()
         used_experience_stories = set()
 
+        def _normalize_question(q: str) -> str:
+            """Normalize question for comparison (lowercase, strip punctuation)."""
+            return re.sub(r'[^\w\s]', '', q.lower()).strip()
+
+        def _add_if_unique(q: InterviewQuestion) -> bool:
+            """Add question if not a duplicate. Returns True if added."""
+            normalized = _normalize_question(q.question)
+            if normalized in seen_questions:
+                print(f"[QuestionGenerator] Skipping duplicate question: {q.question[:50]}...")
+                return False
+            seen_questions.add(normalized)
+            questions.append(q)
+            return True
+
         # Generate questions for each type
-        for _ in range(num_questions):
+        # Allow extra attempts to handle duplicates
+        max_attempts = num_questions * 3
+        attempts = 0
+
+        while len(questions) < num_questions and attempts < max_attempts:
+            attempts += 1
             q_type = self._weighted_choice(type_weights)
             difficulty = self._weighted_choice(difficulty_weights)
+
+            question: Optional[InterviewQuestion] = None
 
             # Handle skill-specific question types
             if q_type == "depth_verification" and skill_analysis:
@@ -307,38 +329,32 @@ class QuestionGenerator:
                     skill_analysis, resume_data, jd_analysis,
                     used_deep_dive_topics, QuestionDifficulty(difficulty)
                 )
-                if question:
-                    questions.append(question)
-                    continue
-
             elif q_type == "gap_assessment" and skill_analysis and gap_question_tone != "skip":
                 question = await self._generate_gap_assessment_question(
                     skill_analysis, resume_data, gap_question_tone,
                     used_gap_topics, QuestionDifficulty(difficulty)
                 )
-                if question:
-                    questions.append(question)
-                    continue
-
             elif q_type == "resume_deep_dive" and skill_analysis:
                 question = await self._generate_resume_deep_dive_question(
                     skill_analysis, resume_data, jd_analysis,
                     used_experience_stories, QuestionDifficulty(difficulty)
                 )
-                if question:
-                    questions.append(question)
-                    continue
+            else:
+                # Standard question generation
+                topic = random.choice(topics) if topics else "general"
+                question = await self._generate_single_question(
+                    question_type=q_type,
+                    difficulty=QuestionDifficulty(difficulty),
+                    topic=topic,
+                    jd_analysis=jd_analysis,
+                    resume_data=resume_data,
+                )
 
-            # Standard question generation
-            topic = random.choice(topics) if topics else "general"
-            question = await self._generate_single_question(
-                question_type=q_type,
-                difficulty=QuestionDifficulty(difficulty),
-                topic=topic,
-                jd_analysis=jd_analysis,
-                resume_data=resume_data,
-            )
-            questions.append(question)
+            if question:
+                _add_if_unique(question)
+
+        if len(questions) < num_questions:
+            print(f"[QuestionGenerator] Warning: Only generated {len(questions)}/{num_questions} unique questions after {attempts} attempts")
 
         return questions
 

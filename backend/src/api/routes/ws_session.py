@@ -405,7 +405,13 @@ class SessionWebSocketHandler:
         elif event.type == "interview_ended":
             # Complete session
             await self.session_service.complete(self.session_id)
+            # Send the interview_ended message but don't close yet
+            # Give frontend time to receive the closing audio and message
+            await self._send(message)
+            # Wait a bit for the message to be delivered before closing
+            await asyncio.sleep(2.0)
             self._is_active = False
+            return  # Skip the default send below since we already sent
 
         # Handle audio data separately (binary)
         if event.type == "audio_generated" and audio_data is not None:

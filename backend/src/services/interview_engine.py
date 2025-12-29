@@ -439,8 +439,10 @@ class InterviewEngine:
 
         # Use prepared questions if available
         if self.context.prepared_questions and self.context.question_count < len(self.context.prepared_questions):
+            print(f"[InterviewEngine] Getting prepared question at index {self.context.question_count} of {len(self.context.prepared_questions)}")
             interview_question = self.context.prepared_questions[self.context.question_count]
             question = interview_question.question
+            print(f"[InterviewEngine] Question text: {question[:80]}...")
             self.context.current_interview_question = interview_question
         else:
             # Fall back to LLM generation
@@ -464,6 +466,7 @@ class InterviewEngine:
         self.context.current_question = question
         self.context.question_count += 1
         self.context.questions_asked.append(question)
+        print(f"[InterviewEngine] Incremented question_count to {self.context.question_count}, total asked: {len(self.context.questions_asked)}")
 
         # Emit question event with additional metadata if from prepared questions
         event_data = {

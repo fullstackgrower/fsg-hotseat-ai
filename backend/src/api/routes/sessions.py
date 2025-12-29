@@ -854,22 +854,31 @@ Your question:"""
             # Update total_questions to reflect actual count after ordering/filtering
             actual_question_count = len(questions)
 
-            # Store questions
+            # Store questions with deduplication
+            seen_question_texts: set[str] = set()
             for q in questions:
-                prepared_content["questions"].append(
-                    q.question if hasattr(q, 'question') else str(q)
-                )
+                question_text = q.question if hasattr(q, 'question') else str(q)
+                # Normalize for comparison
+                normalized = question_text.lower().strip()
+                if normalized not in seen_question_texts:
+                    prepared_content["questions"].append(question_text)
+                    seen_question_texts.add(normalized)
+                else:
+                    print(f"[SessionPrep] Skipping duplicate question: {question_text[:50]}...")
+
+            # Update count to reflect deduplicated questions
+            actual_question_count = len(prepared_content["questions"])
 
             # Emit an event with the final question count after ordering
             yield f"data: {json.dumps({'step': 'questions_finalized', 'progress': 37, 'message': f'Prepared {actual_question_count} interview questions', 'questions_generated': actual_question_count, 'total_questions': actual_question_count})}\n\n"
 
-            # Step 3: Generate TTS for each question (38-70% of progress)
+            # Step 3: Generate TTS for each DEDUPLICATED question (38-70% of progress)
             # Note: Don't send questions_prepared here to avoid resetting the UI counter
             yield f"data: {json.dumps({'step': 'question_audio_start', 'progress': 38, 'message': f'Converting {actual_question_count} questions to speech...', 'total_questions': actual_question_count})}\n\n"
 
             progress_per_question = 32 / max(1, actual_question_count)  # 38-70% range
-            for i, q in enumerate(questions):
-                question_text = q.question if hasattr(q, 'question') else str(q)
+            # Use prepared_content["questions"] which is the deduplicated list
+            for i, question_text in enumerate(prepared_content["questions"]):
                 progress = 38 + int((i + 1) * progress_per_question)
 
                 yield f"data: {json.dumps({'step': 'question_audio', 'progress': progress, 'message': f'Generating voice for question {i+1} of {actual_question_count}...', 'questions_prepared': i + 1, 'total_questions': actual_question_count})}\n\n"
@@ -1335,12 +1344,14 @@ async def upload_snapshot(
             f.write(frame_data)
 
         # Create database record
+        # Calculate timestamp_ms from frame_number (assuming 5 second intervals)
+        timestamp_ms = frame_number * 5000
         snapshot = VideoSnapshot(
             id=generate_uuid(),
             session_id=session_id,
-            timestamp=datetime.utcnow(),
-            file_path=str(file_path),
             frame_number=frame_number,
+            timestamp_ms=timestamp_ms,
+            file_path=str(file_path),
         )
         db.add(snapshot)
         await db.commit()
@@ -1396,7 +1407,8 @@ async def list_snapshots(
             {
                 "id": s.id,
                 "frame_number": s.frame_number,
-                "timestamp": s.timestamp.isoformat(),
+                "timestamp_ms": s.timestamp_ms,
+                "timestamp_formatted": s.timestamp_formatted,
             }
             for s in snapshots
         ],
