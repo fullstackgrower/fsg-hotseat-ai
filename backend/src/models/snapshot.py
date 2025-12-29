@@ -26,8 +26,11 @@ class VideoSnapshot(Base, UUIDMixin, TimestampMixin):
         nullable=False,
     )
 
-    # Capture timestamp within session (milliseconds)
-    timestamp_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    # Frame number in sequence
+    frame_number: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+    # Capture timestamp within session (milliseconds from session start)
+    timestamp_ms: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
     # Path to snapshot image file
     file_path: Mapped[str] = mapped_column(String(500), nullable=False)

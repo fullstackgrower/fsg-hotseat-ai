@@ -24,7 +24,7 @@ class CapturedSnapshot:
 
     id: str
     session_id: str
-    timestamp: datetime
+    timestamp_ms: int
     file_path: str
     frame_number: int
 
@@ -52,6 +52,7 @@ class SnapshotCapture:
         self._is_capturing = False
         self._frame_number = 0
         self._current_session_id: Optional[str] = None
+        self._session_start_time: Optional[datetime] = None
 
     async def start_capture(self, session_id: str) -> bool:
         """Start periodic snapshot capture for a session.
@@ -78,6 +79,7 @@ class SnapshotCapture:
         self._current_session_id = session_id
         self._frame_number = 0
         self._is_capturing = True
+        self._session_start_time = datetime.utcnow()
 
         logger.info(f"Started snapshot capture for session {session_id}")
         return True
@@ -99,6 +101,7 @@ class SnapshotCapture:
         captured = self._frame_number
         self._current_session_id = None
         self._frame_number = 0
+        self._session_start_time = None
 
         logger.info(f"Stopped snapshot capture, captured {captured} frames")
         return captured
@@ -122,7 +125,15 @@ class SnapshotCapture:
         try:
             # Generate snapshot ID and path
             snapshot_id = str(uuid4())
-            timestamp = datetime.utcnow()
+            now = datetime.utcnow()
+
+            # Calculate timestamp in milliseconds from session start
+            if self._session_start_time:
+                delta = now - self._session_start_time
+                timestamp_ms = int(delta.total_seconds() * 1000)
+            else:
+                # Fallback: estimate from frame number (5 second intervals)
+                timestamp_ms = self._frame_number * 5000
 
             # Get storage path for snapshots
             storage_path = get_storage_path()
@@ -141,7 +152,7 @@ class SnapshotCapture:
             snapshot = VideoSnapshot(
                 id=snapshot_id,
                 session_id=self._current_session_id,
-                timestamp=timestamp,
+                timestamp_ms=timestamp_ms,
                 file_path=str(file_path),
                 frame_number=self._frame_number,
             )
@@ -153,7 +164,7 @@ class SnapshotCapture:
             return CapturedSnapshot(
                 id=snapshot_id,
                 session_id=self._current_session_id,
-                timestamp=timestamp,
+                timestamp_ms=timestamp_ms,
                 file_path=str(file_path),
                 frame_number=self._frame_number - 1,
             )

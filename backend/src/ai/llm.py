@@ -506,9 +506,29 @@ Just the exact words you would say to the candidate."""
         answer: str,
     ) -> str:
         """Generate a brief acknowledgment response."""
+        # Handle minimal/empty answers appropriately
+        answer_length = len(answer.strip())
+        is_minimal = answer_length < 20 or answer.lower().strip() in [
+            "no", "not really", "i don't know", "pass", "skip", "next",
+            "yes", "yeah", "sure", "ok", "okay", "um", "uh"
+        ]
+
+        if is_minimal:
+            # Use a simple, appropriate acknowledgment for minimal answers
+            minimal_responses = [
+                "Okay, let's move on to the next question.",
+                "Understood. Let me ask you something else.",
+                "That's fine, let's continue.",
+                "Alright, moving on.",
+            ]
+            import random
+            return random.choice(minimal_responses)
+
         system_prompt = f"""You are an interviewer with the role of {persona_role}.
 Generate a very brief acknowledgment (1 sentence) before moving to the next question.
-Be encouraging but not overly effusive."""
+Be encouraging but not overly effusive.
+Do NOT say things like "That's really insightful" or "Great answer" for short or unclear answers.
+Match your enthusiasm to the depth of their response."""
 
         prompt = f"The candidate answered: {answer[:300]}"
         if question:
@@ -601,11 +621,27 @@ Generate 3 specific recommendations:"""
         try:
             response = await self.generate(prompt, system_prompt, use_cache=False)
             import json
-            recommendations = json.loads(response.text)
+            import re
+
+            text = response.text.strip() if response and response.text else ""
+
+            if not text:
+                logger.warning("LLM returned empty response for recommendations")
+                return []
+
+            # Try to extract JSON array from response
+            # Sometimes LLM wraps it in markdown code blocks
+            json_match = re.search(r'\[.*\]', text, re.DOTALL)
+            if json_match:
+                text = json_match.group(0)
+
+            recommendations = json.loads(text)
             if isinstance(recommendations, list):
                 return [str(r) for r in recommendations[:3]]
+        except json.JSONDecodeError as e:
+            logger.warning(f"Failed to parse LLM recommendations JSON: {e}. Response: {text[:200] if text else '(empty)'}")
         except Exception as e:
-            logger.warning(f"Failed to parse LLM recommendations: {e}")
+            logger.warning(f"Failed to generate LLM recommendations: {e}")
 
         return []
 

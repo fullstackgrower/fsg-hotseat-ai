@@ -10,6 +10,9 @@ logger = logging.getLogger(__name__)
 # Try to import MediaPipe
 try:
     import mediapipe as mp
+    from mediapipe.tasks import python as mp_python
+    from mediapipe.tasks.python import vision
+    from mediapipe.tasks.python.core.base_options import BaseOptions
     import numpy as np
     from PIL import Image
 
@@ -44,15 +47,36 @@ class EyeContactSummary:
     recommendations: list[str]
 
 
-class EyeContactTracker:
-    """Tracks eye contact using MediaPipe Face Mesh."""
-
-    # Face mesh landmark indices for eyes
-    LEFT_EYE_INDICES = [33, 133, 160, 159, 158, 144, 145, 153]
-    RIGHT_EYE_INDICES = [362, 263, 387, 386, 385, 373, 374, 380]
+# Face mesh landmark indices (same as legacy API)
+class FaceLandmark:
+    """Face mesh landmark indices for MediaPipe Tasks API."""
+    # Eye landmarks for gaze calculation
+    LEFT_EYE_INNER = 133
+    LEFT_EYE_OUTER = 33
+    RIGHT_EYE_INNER = 362
+    RIGHT_EYE_OUTER = 263
+    # Iris centers (with refine_landmarks)
     LEFT_IRIS_CENTER = 468
     RIGHT_IRIS_CENTER = 473
+    # Additional eye landmarks
+    LEFT_EYE_UPPER = 159
+    RIGHT_EYE_UPPER = 386
+    # Nose
     NOSE_TIP = 1
+
+
+def _get_models_dir() -> Path:
+    """Get the path to the models directory."""
+    current_dir = Path(__file__).parent
+    models_dir = current_dir.parent.parent / "models"
+    if models_dir.exists():
+        return models_dir
+    backend_dir = current_dir.parent.parent
+    return backend_dir / "models"
+
+
+class EyeContactTracker:
+    """Tracks eye contact using MediaPipe Face Landmarker."""
 
     def __init__(self, camera_threshold: float = 0.15):
         """Initialize eye contact tracker.
@@ -60,7 +84,7 @@ class EyeContactTracker:
         Args:
             camera_threshold: Maximum deviation from center to count as eye contact
         """
-        self._face_mesh = None
+        self._face_landmarker = None
         self._initialized = False
         self.camera_threshold = camera_threshold
 
@@ -68,17 +92,28 @@ class EyeContactTracker:
             self._initialize()
 
     def _initialize(self) -> None:
-        """Initialize MediaPipe Face Mesh."""
+        """Initialize MediaPipe Face Landmarker."""
         try:
-            self._face_mesh = mp.solutions.face_mesh.FaceMesh(
-                static_image_mode=True,
-                max_num_faces=1,
-                refine_landmarks=True,  # Enables iris tracking
-                min_detection_confidence=0.5,
+            models_dir = _get_models_dir()
+            face_model = models_dir / "face_landmarker.task"
+
+            if not face_model.exists():
+                logger.error(f"Face model not found at {face_model}")
+                return
+
+            options = vision.FaceLandmarkerOptions(
+                base_options=BaseOptions(model_asset_path=str(face_model)),
+                running_mode=vision.RunningMode.IMAGE,
+                num_faces=1,
+                min_face_detection_confidence=0.5,
+                min_face_presence_confidence=0.5,
                 min_tracking_confidence=0.5,
+                output_face_blendshapes=False,
+                output_facial_transformation_matrixes=False,
             )
+            self._face_landmarker = vision.FaceLandmarker.create_from_options(options)
             self._initialized = True
-            logger.info("Eye contact tracker initialized")
+            logger.info("Eye contact tracker initialized with Tasks API")
         except Exception as e:
             logger.error(f"Failed to initialize eye contact tracker: {e}")
             self._initialized = False
@@ -105,13 +140,13 @@ class EyeContactTracker:
             return self._create_fallback_frame(frame_number, timestamp)
 
         try:
-            # Load and process image
-            image = Image.open(image_path)
-            image_rgb = np.array(image.convert("RGB"))
+            # Load image using MediaPipe Image
+            mp_image = mp.Image.create_from_file(image_path)
+            image_shape = (mp_image.height, mp_image.width)
 
-            results = self._face_mesh.process(image_rgb)
+            result = self._face_landmarker.detect(mp_image)
 
-            if not results.multi_face_landmarks:
+            if not result.face_landmarks:
                 return EyeContactFrame(
                     frame_number=frame_number,
                     timestamp=timestamp,
@@ -121,10 +156,10 @@ class EyeContactTracker:
                     eyes_detected=False,
                 )
 
-            landmarks = results.multi_face_landmarks[0].landmark
+            landmarks = result.face_landmarks[0]  # First face
 
             # Calculate gaze direction
-            gaze = self._calculate_gaze(landmarks, image_rgb.shape)
+            gaze = self._calculate_gaze(landmarks, image_shape)
 
             # Determine if looking at camera
             is_looking = self._is_looking_at_camera(gaze)
@@ -156,20 +191,20 @@ class EyeContactTracker:
         """
         height, width = image_shape[:2]
 
-        # Get iris centers (if available with refine_landmarks)
         try:
-            left_iris = landmarks[self.LEFT_IRIS_CENTER]
-            right_iris = landmarks[self.RIGHT_IRIS_CENTER]
+            # Get iris centers (if available)
+            left_iris = landmarks[FaceLandmark.LEFT_IRIS_CENTER]
+            right_iris = landmarks[FaceLandmark.RIGHT_IRIS_CENTER]
 
             # Average iris position
             iris_x = (left_iris.x + right_iris.x) / 2
             iris_y = (left_iris.y + right_iris.y) / 2
 
             # Get eye corners for reference
-            left_eye_inner = landmarks[133]
-            left_eye_outer = landmarks[33]
-            right_eye_inner = landmarks[362]
-            right_eye_outer = landmarks[263]
+            left_eye_inner = landmarks[FaceLandmark.LEFT_EYE_INNER]
+            left_eye_outer = landmarks[FaceLandmark.LEFT_EYE_OUTER]
+            right_eye_inner = landmarks[FaceLandmark.RIGHT_EYE_INNER]
+            right_eye_outer = landmarks[FaceLandmark.RIGHT_EYE_OUTER]
 
             # Calculate eye center
             eye_center_x = (
@@ -184,17 +219,19 @@ class EyeContactTracker:
             h_deviation = (iris_x - eye_center_x) / max(eye_width, 0.01) * 2
 
             # Calculate vertical deviation
+            left_eye_upper = landmarks[FaceLandmark.LEFT_EYE_UPPER]
+            right_eye_upper = landmarks[FaceLandmark.RIGHT_EYE_UPPER]
             eye_height = abs(
                 (left_eye_inner.y + right_eye_inner.y) / 2
-                - (landmarks[159].y + landmarks[386].y) / 2
+                - (left_eye_upper.y + right_eye_upper.y) / 2
             )
             v_deviation = (iris_y - eye_center_y) / max(eye_height, 0.01) * 2
 
             return (float(h_deviation), float(v_deviation))
 
         except (IndexError, AttributeError):
-            # Fallback: estimate from head pose
-            nose_tip = landmarks[self.NOSE_TIP]
+            # Fallback: estimate from head pose using nose position
+            nose_tip = landmarks[FaceLandmark.NOSE_TIP]
             face_center = 0.5  # Assume face should be centered
 
             h_deviation = (nose_tip.x - face_center) * 2
@@ -210,19 +247,33 @@ class EyeContactTracker:
 
     def _calculate_confidence(self, landmarks) -> float:
         """Calculate confidence score based on landmark detection quality."""
-        # Check visibility of key eye landmarks
-        key_indices = [33, 133, 362, 263, 468, 473]
-        visibilities = []
+        # Check visibility/presence of key eye landmarks
+        key_indices = [
+            FaceLandmark.LEFT_EYE_INNER,
+            FaceLandmark.LEFT_EYE_OUTER,
+            FaceLandmark.RIGHT_EYE_INNER,
+            FaceLandmark.RIGHT_EYE_OUTER,
+        ]
 
-        for idx in key_indices:
-            try:
-                if hasattr(landmarks[idx], "visibility"):
-                    visibilities.append(landmarks[idx].visibility)
-            except (IndexError, AttributeError):
-                pass
+        try:
+            # In Tasks API, landmarks have presence and visibility
+            visibilities = []
+            for idx in key_indices:
+                lm = landmarks[idx]
+                # Try visibility first, fall back to presence
+                if hasattr(lm, "visibility") and lm.visibility is not None:
+                    visibilities.append(lm.visibility)
+                elif hasattr(lm, "presence") and lm.presence is not None:
+                    visibilities.append(lm.presence)
+                else:
+                    # Landmark exists, assume visible
+                    visibilities.append(0.8)
 
-        if visibilities:
-            return sum(visibilities) / len(visibilities)
+            if visibilities:
+                return sum(visibilities) / len(visibilities)
+        except (IndexError, AttributeError):
+            pass
+
         return 0.5
 
     def _create_fallback_frame(
@@ -380,5 +431,5 @@ class EyeContactTracker:
 
     def close(self) -> None:
         """Clean up MediaPipe resources."""
-        if self._face_mesh:
-            self._face_mesh.close()
+        if self._face_landmarker:
+            self._face_landmarker.close()

@@ -215,8 +215,10 @@ export function useSession(options: UseSessionOptions): UseSessionReturn {
 
           source.onended = () => {
             console.log('[Audio] Playback ended, processing next in queue...');
-            // Process next item in queue
-            processAudioQueue();
+            // Add small delay between audio segments to prevent clipping
+            setTimeout(() => {
+              processAudioQueue();
+            }, 150); // 150ms gap between audio segments
           };
 
           source.start();

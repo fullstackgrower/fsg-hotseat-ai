@@ -11,6 +11,9 @@ logger = logging.getLogger(__name__)
 # Try to import MediaPipe, but allow graceful fallback
 try:
     import mediapipe as mp
+    from mediapipe.tasks import python as mp_python
+    from mediapipe.tasks.python import vision
+    from mediapipe.tasks.python.core.base_options import BaseOptions
     import numpy as np
     from PIL import Image
 
@@ -89,35 +92,83 @@ class SessionBodyLanguageSummary:
     overall_rating: PostureRating
 
 
+# Pose landmark indices (MediaPipe Tasks API uses same indices)
+class PoseLandmark:
+    """Pose landmark indices for MediaPipe Tasks API."""
+    NOSE = 0
+    LEFT_EYE = 2
+    RIGHT_EYE = 5
+    LEFT_SHOULDER = 11
+    RIGHT_SHOULDER = 12
+    LEFT_ELBOW = 13
+    RIGHT_ELBOW = 14
+    LEFT_WRIST = 15
+    RIGHT_WRIST = 16
+
+
+def _get_models_dir() -> Path:
+    """Get the path to the models directory."""
+    # Check relative to this file first
+    current_dir = Path(__file__).parent
+    models_dir = current_dir.parent.parent / "models"
+    if models_dir.exists():
+        return models_dir
+    # Fallback to backend/models
+    backend_dir = current_dir.parent.parent
+    return backend_dir / "models"
+
+
 class BodyLanguageAnalyzer:
     """Analyzes body language from video frames using MediaPipe."""
 
     def __init__(self):
         """Initialize the body language analyzer."""
-        self._pose = None
-        self._hands = None
-        self._face_mesh = None
+        self._pose_landmarker = None
+        self._hand_landmarker = None
         self._initialized = False
 
         if MEDIAPIPE_AVAILABLE:
             self._initialize_mediapipe()
 
     def _initialize_mediapipe(self) -> None:
-        """Initialize MediaPipe models."""
+        """Initialize MediaPipe models using Tasks API."""
         try:
-            self._pose = mp.solutions.pose.Pose(
-                static_image_mode=True,
-                model_complexity=1,
-                enable_segmentation=False,
-                min_detection_confidence=0.5,
+            models_dir = _get_models_dir()
+            pose_model = models_dir / "pose_landmarker.task"
+            hand_model = models_dir / "hand_landmarker.task"
+
+            if not pose_model.exists():
+                logger.error(f"Pose model not found at {pose_model}")
+                return
+
+            if not hand_model.exists():
+                logger.error(f"Hand model not found at {hand_model}")
+                return
+
+            # Initialize Pose Landmarker
+            pose_options = vision.PoseLandmarkerOptions(
+                base_options=BaseOptions(model_asset_path=str(pose_model)),
+                running_mode=vision.RunningMode.IMAGE,
+                num_poses=1,
+                min_pose_detection_confidence=0.5,
+                min_pose_presence_confidence=0.5,
+                min_tracking_confidence=0.5,
             )
-            self._hands = mp.solutions.hands.Hands(
-                static_image_mode=True,
-                max_num_hands=2,
-                min_detection_confidence=0.5,
+            self._pose_landmarker = vision.PoseLandmarker.create_from_options(pose_options)
+
+            # Initialize Hand Landmarker
+            hand_options = vision.HandLandmarkerOptions(
+                base_options=BaseOptions(model_asset_path=str(hand_model)),
+                running_mode=vision.RunningMode.IMAGE,
+                num_hands=2,
+                min_hand_detection_confidence=0.5,
+                min_hand_presence_confidence=0.5,
+                min_tracking_confidence=0.5,
             )
+            self._hand_landmarker = vision.HandLandmarker.create_from_options(hand_options)
+
             self._initialized = True
-            logger.info("MediaPipe initialized successfully")
+            logger.info("MediaPipe Tasks API initialized successfully")
         except Exception as e:
             logger.error(f"Failed to initialize MediaPipe: {e}")
             self._initialized = False
@@ -146,21 +197,20 @@ class BodyLanguageAnalyzer:
             )
 
         try:
-            # Load image
-            image = Image.open(image_path)
-            image_rgb = np.array(image.convert("RGB"))
+            # Load image using MediaPipe Image
+            mp_image = mp.Image.create_from_file(image_path)
 
             # Analyze pose
-            pose_results = self._pose.process(image_rgb)
-            posture = self._analyze_posture(pose_results)
+            pose_result = self._pose_landmarker.detect(mp_image)
+            posture = self._analyze_posture(pose_result)
 
             # Analyze hands/gestures
-            hand_results = self._hands.process(image_rgb)
-            gesture = self._analyze_gestures(hand_results, pose_results)
+            hand_result = self._hand_landmarker.detect(mp_image)
+            gesture = self._analyze_gestures(hand_result, pose_result)
 
             # Check visibility
-            face_visible = self._check_face_visible(pose_results)
-            body_visible = pose_results.pose_landmarks is not None
+            face_visible = self._check_face_visible(pose_result)
+            body_visible = len(pose_result.pose_landmarks) > 0
 
             return FrameAnalysis(
                 frame_number=frame_number,
@@ -176,9 +226,9 @@ class BodyLanguageAnalyzer:
             logger.error(f"Frame analysis failed: {e}")
             return self._create_fallback_analysis(frame_number, timestamp, str(e))
 
-    def _analyze_posture(self, pose_results) -> PostureAnalysis:
+    def _analyze_posture(self, pose_result) -> PostureAnalysis:
         """Analyze posture from pose landmarks."""
-        if not pose_results.pose_landmarks:
+        if not pose_result.pose_landmarks:
             return PostureAnalysis(
                 rating=PostureRating.FAIR,
                 shoulder_alignment=0.5,
@@ -187,12 +237,12 @@ class BodyLanguageAnalyzer:
                 confidence=0.0,
             )
 
-        landmarks = pose_results.pose_landmarks.landmark
+        landmarks = pose_result.pose_landmarks[0]  # First person
 
         # Get key landmarks
-        left_shoulder = landmarks[mp.solutions.pose.PoseLandmark.LEFT_SHOULDER]
-        right_shoulder = landmarks[mp.solutions.pose.PoseLandmark.RIGHT_SHOULDER]
-        nose = landmarks[mp.solutions.pose.PoseLandmark.NOSE]
+        left_shoulder = landmarks[PoseLandmark.LEFT_SHOULDER]
+        right_shoulder = landmarks[PoseLandmark.RIGHT_SHOULDER]
+        nose = landmarks[PoseLandmark.NOSE]
 
         # Calculate shoulder alignment (how level the shoulders are)
         shoulder_diff = abs(left_shoulder.y - right_shoulder.y)
@@ -221,7 +271,7 @@ class BodyLanguageAnalyzer:
         else:
             rating = PostureRating.POOR
 
-        # Average confidence of landmarks
+        # Average confidence of landmarks (visibility is now a float)
         confidence = (left_shoulder.visibility + right_shoulder.visibility + nose.visibility) / 3
 
         return PostureAnalysis(
@@ -232,20 +282,20 @@ class BodyLanguageAnalyzer:
             confidence=confidence,
         )
 
-    def _analyze_gestures(self, hand_results, pose_results) -> GestureAnalysis:
+    def _analyze_gestures(self, hand_result, pose_result) -> GestureAnalysis:
         """Analyze gestures from hand and pose landmarks."""
         detected_gestures = []
         hand_positions = {}
         is_gesturing = False
         confidence = 0.0
 
-        if hand_results.multi_hand_landmarks:
+        if hand_result.hand_landmarks:
             is_gesturing = True
 
-            for idx, hand_landmarks in enumerate(hand_results.multi_hand_landmarks):
+            for idx, hand_landmarks in enumerate(hand_result.hand_landmarks):
                 # Get hand center position
-                center_x = sum(lm.x for lm in hand_landmarks.landmark) / len(hand_landmarks.landmark)
-                center_y = sum(lm.y for lm in hand_landmarks.landmark) / len(hand_landmarks.landmark)
+                center_x = sum(lm.x for lm in hand_landmarks) / len(hand_landmarks)
+                center_y = sum(lm.y for lm in hand_landmarks) / len(hand_landmarks)
 
                 hand_positions[f"hand_{idx}"] = {"x": center_x, "y": center_y}
 
@@ -254,26 +304,24 @@ class BodyLanguageAnalyzer:
                     detected_gestures.append(GestureType.HAND_TO_FACE)
 
             # Check for open hands gesture
-            if len(hand_results.multi_hand_landmarks) >= 2:
+            if len(hand_result.hand_landmarks) >= 2:
                 detected_gestures.append(GestureType.OPEN_HANDS)
 
             confidence = 0.8
 
         # Check for crossed arms from pose
-        if pose_results.pose_landmarks:
-            landmarks = pose_results.pose_landmarks.landmark
-            left_wrist = landmarks[mp.solutions.pose.PoseLandmark.LEFT_WRIST]
-            right_wrist = landmarks[mp.solutions.pose.PoseLandmark.RIGHT_WRIST]
-            left_elbow = landmarks[mp.solutions.pose.PoseLandmark.LEFT_ELBOW]
-            right_elbow = landmarks[mp.solutions.pose.PoseLandmark.RIGHT_ELBOW]
+        if pose_result.pose_landmarks:
+            landmarks = pose_result.pose_landmarks[0]
+            left_wrist = landmarks[PoseLandmark.LEFT_WRIST]
+            right_wrist = landmarks[PoseLandmark.RIGHT_WRIST]
 
             # Crossed arms: wrists are on opposite sides of body
             if left_wrist.x > right_wrist.x + 0.1:
                 detected_gestures.append(GestureType.CROSSED_ARMS)
 
             # Leaning detection from shoulder position
-            left_shoulder = landmarks[mp.solutions.pose.PoseLandmark.LEFT_SHOULDER]
-            right_shoulder = landmarks[mp.solutions.pose.PoseLandmark.RIGHT_SHOULDER]
+            left_shoulder = landmarks[PoseLandmark.LEFT_SHOULDER]
+            right_shoulder = landmarks[PoseLandmark.RIGHT_SHOULDER]
             shoulder_z = (left_shoulder.z + right_shoulder.z) / 2
 
             if shoulder_z < -0.1:
@@ -291,15 +339,15 @@ class BodyLanguageAnalyzer:
             confidence=confidence,
         )
 
-    def _check_face_visible(self, pose_results) -> bool:
+    def _check_face_visible(self, pose_result) -> bool:
         """Check if face is visible in the frame."""
-        if not pose_results.pose_landmarks:
+        if not pose_result.pose_landmarks:
             return False
 
-        landmarks = pose_results.pose_landmarks.landmark
-        nose = landmarks[mp.solutions.pose.PoseLandmark.NOSE]
-        left_eye = landmarks[mp.solutions.pose.PoseLandmark.LEFT_EYE]
-        right_eye = landmarks[mp.solutions.pose.PoseLandmark.RIGHT_EYE]
+        landmarks = pose_result.pose_landmarks[0]
+        nose = landmarks[PoseLandmark.NOSE]
+        left_eye = landmarks[PoseLandmark.LEFT_EYE]
+        right_eye = landmarks[PoseLandmark.RIGHT_EYE]
 
         # Face is visible if key landmarks have good visibility
         return (nose.visibility > 0.5 and left_eye.visibility > 0.5 and right_eye.visibility > 0.5)
@@ -485,9 +533,7 @@ class BodyLanguageAnalyzer:
 
     def close(self) -> None:
         """Clean up MediaPipe resources."""
-        if self._pose:
-            self._pose.close()
-        if self._hands:
-            self._hands.close()
-        if self._face_mesh:
-            self._face_mesh.close()
+        if self._pose_landmarker:
+            self._pose_landmarker.close()
+        if self._hand_landmarker:
+            self._hand_landmarker.close()

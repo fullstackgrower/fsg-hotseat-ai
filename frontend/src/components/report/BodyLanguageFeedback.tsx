@@ -12,10 +12,10 @@ interface Observation {
 }
 
 interface NonverbalFeedback {
-  eye_contact_percentage: number;
-  observations: Observation[];
+  eye_contact_percentage?: number;
+  observations?: Observation[];
   posture_notes?: string;
-  recommendations: string[];
+  recommendations?: string[];
 }
 
 interface BodyLanguageFeedbackProps {
@@ -23,7 +23,10 @@ interface BodyLanguageFeedbackProps {
 }
 
 export function BodyLanguageFeedback({ feedback }: BodyLanguageFeedbackProps) {
-  const { observations, posture_notes, recommendations } = feedback;
+  // Defensive: ensure arrays exist
+  const observations = feedback?.observations ?? [];
+  const recommendations = feedback?.recommendations ?? [];
+  const posture_notes = feedback?.posture_notes;
 
   // Separate observations by type
   const postureObs = observations.filter((o) => o.type === 'posture');
