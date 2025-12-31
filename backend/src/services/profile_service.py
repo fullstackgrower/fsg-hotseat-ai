@@ -79,12 +79,16 @@ class ProfileService:
 
         if name is not None:
             profile.name = name
+
+        # Build updated preferences
+        updated_prefs = dict(profile.preferences)
         if target_role is not None:
-            profile.target_role = target_role
+            updated_prefs["target_role"] = target_role
         if experience_level is not None:
-            profile.experience_level = experience_level
+            updated_prefs["experience_level"] = experience_level
         if preferences is not None:
-            profile.preferences = preferences
+            updated_prefs.update(preferences)
+        profile.preferences = updated_prefs
 
         await self.db.commit()
         await self.db.refresh(profile)

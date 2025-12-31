@@ -265,7 +265,7 @@ export interface UseSessionWebSocketOptions {
   autoConnect?: boolean;
   onTranscription?: (text: string, confidence: number) => void;
   onQuestion?: (question: string, questionNumber: number) => void;
-  onInterviewerSpeaking?: (text: string, phase: string) => void;
+  onInterviewerSpeaking?: (text: string, phase: string, metadata?: Record<string, any>) => void;
   onAudioGenerated?: (audio: ArrayBuffer) => void;
   onStateChange?: (state: string) => void;
   onPhaseChange?: (phase: string) => void;
@@ -314,8 +314,8 @@ export function useSessionWebSocket(options: UseSessionWebSocketOptions) {
           onQuestion?.(message.question as string, message.question_number as number);
           break;
         case 'interviewer_speaking':
-          console.log('[WebSocket] Interviewer speaking:', message.text, 'phase:', message.phase);
-          onInterviewerSpeaking?.(message.text as string, message.phase as string);
+          console.log('[WebSocket] Interviewer speaking:', message.text, 'phase:', message.phase, 'metadata:', message);
+          onInterviewerSpeaking?.(message.text as string, message.phase as string, message);
           break;
         case 'interview_started':
         case 'interview_ended':

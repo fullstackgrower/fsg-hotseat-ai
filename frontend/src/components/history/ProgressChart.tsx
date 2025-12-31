@@ -33,6 +33,44 @@ interface ProgressChartProps {
   data: ProgressData;
 }
 
+// Generate contextual improvement tips based on the area text
+function getImprovementTip(area: string): string {
+  const lowerArea = area.toLowerCase();
+
+  if (lowerArea.includes('star') || lowerArea.includes('structure')) {
+    return 'Use Situation-Task-Action-Result format for behavioral questions';
+  }
+  if (lowerArea.includes('specific') || lowerArea.includes('example') || lowerArea.includes('detail')) {
+    return 'Include concrete numbers, metrics, and specific outcomes';
+  }
+  if (lowerArea.includes('confidence') || lowerArea.includes('hesitant') || lowerArea.includes('uncertain')) {
+    return 'Practice your answers aloud and use assertive language';
+  }
+  if (lowerArea.includes('clarity') || lowerArea.includes('clear') || lowerArea.includes('concise')) {
+    return 'Structure answers with a clear beginning, middle, and end';
+  }
+  if (lowerArea.includes('technical') || lowerArea.includes('depth') || lowerArea.includes('knowledge')) {
+    return 'Review core concepts and prepare to explain your thought process';
+  }
+  if (lowerArea.includes('communication') || lowerArea.includes('articulate')) {
+    return 'Slow down, pause between points, and check for understanding';
+  }
+  if (lowerArea.includes('relevance') || lowerArea.includes('focus') || lowerArea.includes('tangent')) {
+    return 'Always tie your answer back to what was asked';
+  }
+  if (lowerArea.includes('listen') || lowerArea.includes('question')) {
+    return 'Repeat key points and ask clarifying questions when needed';
+  }
+  if (lowerArea.includes('leadership') || lowerArea.includes('initiative')) {
+    return 'Highlight times you took ownership or influenced outcomes';
+  }
+  if (lowerArea.includes('problem') || lowerArea.includes('solving') || lowerArea.includes('analytical')) {
+    return 'Walk through your reasoning step-by-step when solving problems';
+  }
+
+  return 'Focus on this area in your next practice session';
+}
+
 export function ProgressChart({ data }: ProgressChartProps) {
   const {
     total_sessions,
@@ -217,46 +255,67 @@ export function ProgressChart({ data }: ProgressChartProps) {
         </Card>
       )}
 
-      {/* Strengths and Improvements */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {strengths.length > 0 && (
-          <Card className="p-4">
-            <div className="flex items-center gap-2 mb-3">
-              <svg className="w-5 h-5 text-green-500" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
-              </svg>
-              <h3 className="font-medium text-gray-900 dark:text-white">Strengths</h3>
-            </div>
-            <ul className="space-y-2">
-              {strengths.map((strength, index) => (
-                <li key={index} className="text-sm text-gray-600 dark:text-gray-400 flex items-start gap-2">
-                  <span className="text-green-500 mt-0.5">-</span>
-                  {strength}
-                </li>
-              ))}
-            </ul>
-          </Card>
-        )}
+      {/* Strengths */}
+      {strengths.length > 0 && (
+        <Card className="p-4">
+          <div className="flex items-center gap-2 mb-3">
+            <svg className="w-5 h-5 text-green-500" fill="currentColor" viewBox="0 0 20 20">
+              <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+            </svg>
+            <h3 className="font-medium text-gray-900 dark:text-white">Strengths</h3>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
+            {strengths.map((strength, index) => (
+              <div key={index} className="flex items-start gap-2 p-2 bg-green-50 dark:bg-green-900/10 rounded-lg">
+                <svg className="w-4 h-4 text-green-500 mt-0.5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                  <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
+                </svg>
+                <span className="text-sm text-gray-700 dark:text-gray-300">{strength}</span>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
 
-        {improvement_areas.length > 0 && (
-          <Card className="p-4">
-            <div className="flex items-center gap-2 mb-3">
-              <svg className="w-5 h-5 text-yellow-500" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+      {/* Areas to Improve - Full Width with Actionable Tips */}
+      {improvement_areas.length > 0 && (
+        <Card className="p-5 border-l-4 border-yellow-400">
+          <div className="flex items-center gap-2 mb-4">
+            <svg className="w-5 h-5 text-yellow-500" fill="currentColor" viewBox="0 0 20 20">
+              <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+            </svg>
+            <h3 className="font-medium text-gray-900 dark:text-white">Areas to Improve</h3>
+            <span className="ml-auto text-xs text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 px-2 py-0.5 rounded-full">
+              {improvement_areas.length} {improvement_areas.length === 1 ? 'area' : 'areas'}
+            </span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {improvement_areas.map((area, index) => (
+              <div key={index} className="p-3 bg-yellow-50 dark:bg-yellow-900/10 rounded-lg border border-yellow-100 dark:border-yellow-900/30">
+                <div className="flex items-start gap-3">
+                  <span className="flex-shrink-0 w-6 h-6 rounded-full bg-yellow-100 dark:bg-yellow-900/30 text-yellow-600 dark:text-yellow-400 flex items-center justify-center text-xs font-medium">
+                    {index + 1}
+                  </span>
+                  <div className="flex-1">
+                    <p className="text-sm font-medium text-gray-800 dark:text-gray-200">{area}</p>
+                    <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                      {getImprovementTip(area)}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="mt-4 pt-3 border-t border-yellow-200 dark:border-yellow-900/30">
+            <p className="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-1">
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
-              <h3 className="font-medium text-gray-900 dark:text-white">Areas to Improve</h3>
-            </div>
-            <ul className="space-y-2">
-              {improvement_areas.map((area, index) => (
-                <li key={index} className="text-sm text-gray-600 dark:text-gray-400 flex items-start gap-2">
-                  <span className="text-yellow-500 mt-0.5">-</span>
-                  {area}
-                </li>
-              ))}
-            </ul>
-          </Card>
-        )}
-      </div>
+              Practice regularly and focus on one area at a time for best results
+            </p>
+          </div>
+        </Card>
+      )}
     </div>
   );
 }

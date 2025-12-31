@@ -12,6 +12,52 @@ export type TranscriptEntryType =
   | 'candidate_question_response'
   | 'closing';
 
+// Map various phases to display groups for separators
+function getPhaseGroup(phase?: string): string | null {
+  if (!phase) return null;
+
+  switch (phase) {
+    case 'greeting':
+    case 'greeting_response':
+      return 'Greeting';
+    case 'interviewer_intro':
+    case 'intro':
+    case 'intro_response':
+    case 'introduction':
+      return 'Introduction';
+    case 'qa':
+    case 'question':
+    case 'answer':
+    case 'response':
+    case 'follow_up':
+    case 'clarification':
+      return 'Questions & Answers';
+    case 'candidate_questions':
+    case 'candidate_questions_transition':
+    case 'candidate_question':
+    case 'candidate_question_response':
+    case 'transition':
+      return 'Your Questions';
+    case 'closing':
+    case 'closing_acknowledgment':
+      return 'Closing';
+    default:
+      return null;
+  }
+}
+
+function PhaseSeparator({ phase }: { phase: string }) {
+  return (
+    <div className="flex items-center gap-3 my-4">
+      <div className="flex-1 h-px bg-gray-300 dark:bg-gray-600" />
+      <span className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">
+        {phase}
+      </span>
+      <div className="flex-1 h-px bg-gray-300 dark:bg-gray-600" />
+    </div>
+  );
+}
+
 export interface TranscriptEntry {
   id: string;
   speaker: 'interviewer' | 'candidate';
@@ -74,13 +120,25 @@ export function TranscriptPanel({
             <p>The interview transcript will appear here.</p>
           </div>
         ) : (
-          entries.map((entry) => (
-            <TranscriptBubble
-              key={entry.id}
-              entry={entry}
-              isActive={currentSpeaker === entry.speaker}
-            />
-          ))
+          entries.map((entry, index) => {
+            // Check if we need to show a phase separator
+            const prevEntry = index > 0 ? entries[index - 1] : null;
+            const currentPhaseGroup = getPhaseGroup(entry.phase || entry.entryType);
+            const prevPhaseGroup = prevEntry ? getPhaseGroup(prevEntry.phase || prevEntry.entryType) : null;
+            const showSeparator = currentPhaseGroup && prevPhaseGroup && currentPhaseGroup !== prevPhaseGroup;
+
+            return (
+              <div key={entry.id}>
+                {showSeparator && (
+                  <PhaseSeparator phase={currentPhaseGroup} />
+                )}
+                <TranscriptBubble
+                  entry={entry}
+                  isActive={currentSpeaker === entry.speaker}
+                />
+              </div>
+            );
+          })
         )}
 
         {/* Interim transcription */}

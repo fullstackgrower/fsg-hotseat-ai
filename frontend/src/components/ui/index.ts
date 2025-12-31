@@ -15,3 +15,5 @@ export { Modal, ConfirmModal, type ModalProps, type ConfirmModalProps } from './
 export { Input, type InputProps } from './Input';
 export { Select, type SelectProps, type SelectOption } from './Select';
 export { Spinner, LoadingOverlay, type SpinnerProps, type LoadingOverlayProps } from './Spinner';
+export { Tabs, type Tab, type TabsProps } from './Tabs';
+export { ThemeToggle, ThemeToggleCompact } from './ThemeToggle';

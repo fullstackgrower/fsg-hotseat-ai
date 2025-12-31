@@ -18,7 +18,7 @@ export interface RadarChartProps {
 
 const DIMENSIONS = [
   { key: 'clarity', label: 'Clarity' },
-  { key: 'technical_accuracy', label: 'Technical' },
+  { key: 'technical_accuracy', label: 'Expertise' },
   { key: 'confidence', label: 'Confidence' },
   { key: 'relevance', label: 'Relevance' },
   { key: 'communication', label: 'Communication' },

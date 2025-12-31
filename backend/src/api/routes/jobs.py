@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ...models import JobDescription, UserProfile, generate_uuid
+from ...models import JobDescription, ResumeSource, ResumeVersion, UserProfile, generate_uuid
 from ...storage.database import get_db
 from ...services import JDAnalyzer, ResumeParser
 
@@ -496,17 +496,54 @@ class ResumeTextRequest(BaseModel):
     text: str = Field(..., min_length=50)
 
 
+class WorkExperienceResponse(BaseModel):
+    """Work experience entry."""
+    title: str
+    company: Optional[str] = None
+    start_date: Optional[str] = None
+    end_date: Optional[str] = None
+    description: Optional[str] = None
+    technologies: list[str] = []
+    achievements: list[str] = []
+
+
+class EducationResponse(BaseModel):
+    """Education entry."""
+    degree: str
+    institution: Optional[str] = None
+    field_of_study: Optional[str] = None
+    graduation_date: Optional[str] = None
+    gpa: Optional[str] = None
+
+
 class EnhancedResumeResponse(BaseModel):
-    """Enhanced resume analysis response with categories and proficiency."""
+    """Enhanced resume analysis response with full parsed data."""
 
     message: str
+    # Skills
     extracted_skills: list[str]
     enhanced_skills: list[dict]  # Skills with category and proficiency
+    soft_skills: list[str] = []
+    certifications: list[str] = []
+    languages: list[str] = []
+    # Achievements
     key_achievements: list[dict]  # Achievements with action verbs and metrics
+    # Contact info
     name: Optional[str] = None
     email: Optional[str] = None
+    phone: Optional[str] = None
+    location: Optional[str] = None
+    linkedin: Optional[str] = None
+    github: Optional[str] = None
+    # Experience & Education
+    work_experience: list[dict] = []
+    education: list[dict] = []
+    projects: list[dict] = []
+    # Metadata
     detected_industry: Optional[str] = None
     experience_level: Optional[str] = None
+    # Raw text for reference
+    raw_text: Optional[str] = None
 
 
 @router.post("/profiles/{profile_id}/resume/upload", response_model=EnhancedResumeResponse)
@@ -596,13 +633,30 @@ async def upload_resume(
 
     return EnhancedResumeResponse(
         message="Resume uploaded and parsed successfully",
+        # Skills
         extracted_skills=resume_data.technical_skills,
         enhanced_skills=[s.to_dict() for s in resume_data.enhanced_skills],
+        soft_skills=resume_data.soft_skills,
+        certifications=resume_data.certifications,
+        languages=resume_data.languages,
+        # Achievements
         key_achievements=[a.to_dict() for a in resume_data.key_achievements],
+        # Contact info
         name=resume_data.name,
         email=resume_data.email,
+        phone=resume_data.phone,
+        location=resume_data.location,
+        linkedin=resume_data.linkedin,
+        github=resume_data.github,
+        # Experience & Education
+        work_experience=[exp.to_dict() for exp in resume_data.work_experience],
+        education=[edu.to_dict() for edu in resume_data.education],
+        projects=resume_data.projects,
+        # Metadata
         detected_industry=resume_data.detected_industry,
         experience_level=resume_data.experience_level,
+        # Raw text
+        raw_text=text,
     )
 
 
@@ -641,11 +695,441 @@ async def parse_resume_text(
 
     return EnhancedResumeResponse(
         message="Resume parsed successfully",
+        # Skills
         extracted_skills=resume_data.technical_skills,
         enhanced_skills=[s.to_dict() for s in resume_data.enhanced_skills],
+        soft_skills=resume_data.soft_skills,
+        certifications=resume_data.certifications,
+        languages=resume_data.languages,
+        # Achievements
         key_achievements=[a.to_dict() for a in resume_data.key_achievements],
+        # Contact info
         name=resume_data.name,
         email=resume_data.email,
+        phone=resume_data.phone,
+        location=resume_data.location,
+        linkedin=resume_data.linkedin,
+        github=resume_data.github,
+        # Experience & Education
+        work_experience=[exp.to_dict() for exp in resume_data.work_experience],
+        education=[edu.to_dict() for edu in resume_data.education],
+        projects=resume_data.projects,
+        # Metadata
         detected_industry=resume_data.detected_industry,
         experience_level=resume_data.experience_level,
+        # Raw text
+        raw_text=request.text,
+    )
+
+
+@router.get("/profiles/{profile_id}/resume", response_model=Optional[EnhancedResumeResponse])
+async def get_resume(
+    profile_id: str,
+    db: AsyncSession = Depends(get_db),
+):
+    """Get the cached resume data for a profile."""
+    profile_result = await db.execute(
+        select(UserProfile).where(UserProfile.id == profile_id)
+    )
+    profile = profile_result.scalar_one_or_none()
+
+    if not profile:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Profile not found: {profile_id}",
+        )
+
+    # Check if resume exists
+    if not profile.resume_data_cache and not profile.resume_text:
+        return None
+
+    # If we have cached data, reconstruct from it
+    if profile.resume_data_cache:
+        from ...services.resume_parser import ResumeData as ResumeDataClass
+        try:
+            resume_data = ResumeDataClass.from_dict(profile.resume_data_cache)
+            return EnhancedResumeResponse(
+                message="Resume loaded from cache",
+                # Skills
+                extracted_skills=resume_data.technical_skills,
+                enhanced_skills=[s.to_dict() for s in resume_data.enhanced_skills],
+                soft_skills=resume_data.soft_skills,
+                certifications=resume_data.certifications,
+                languages=resume_data.languages,
+                # Achievements
+                key_achievements=[a.to_dict() for a in resume_data.key_achievements],
+                # Contact info
+                name=resume_data.name,
+                email=resume_data.email,
+                phone=resume_data.phone,
+                location=resume_data.location,
+                linkedin=resume_data.linkedin,
+                github=resume_data.github,
+                # Experience & Education
+                work_experience=[exp.to_dict() for exp in resume_data.work_experience],
+                education=[edu.to_dict() for edu in resume_data.education],
+                projects=resume_data.projects,
+                # Metadata
+                detected_industry=resume_data.detected_industry,
+                experience_level=resume_data.experience_level,
+                # Raw text
+                raw_text=resume_data.raw_text,
+            )
+        except Exception as e:
+            logger.warning(f"Failed to load cached resume, re-parsing: {e}")
+
+    # Fall back to re-parsing raw text
+    if profile.resume_text:
+        parser = ResumeParser()
+        resume_data = await parser.parse(profile.resume_text)
+
+        # Update cache
+        profile.resume_data_cache = resume_data.to_dict()
+        await db.commit()
+
+        return EnhancedResumeResponse(
+            message="Resume re-parsed and cached",
+            extracted_skills=resume_data.technical_skills,
+            enhanced_skills=[s.to_dict() for s in resume_data.enhanced_skills],
+            soft_skills=resume_data.soft_skills,
+            certifications=resume_data.certifications,
+            languages=resume_data.languages,
+            key_achievements=[a.to_dict() for a in resume_data.key_achievements],
+            name=resume_data.name,
+            email=resume_data.email,
+            phone=resume_data.phone,
+            location=resume_data.location,
+            linkedin=resume_data.linkedin,
+            github=resume_data.github,
+            work_experience=[exp.to_dict() for exp in resume_data.work_experience],
+            education=[edu.to_dict() for edu in resume_data.education],
+            projects=resume_data.projects,
+            detected_industry=resume_data.detected_industry,
+            experience_level=resume_data.experience_level,
+            raw_text=profile.resume_text,
+        )
+
+    return None
+
+
+@router.delete("/profiles/{profile_id}/resume")
+async def delete_resume(
+    profile_id: str,
+    db: AsyncSession = Depends(get_db),
+):
+    """Delete/clear the resume for a profile."""
+    profile_result = await db.execute(
+        select(UserProfile).where(UserProfile.id == profile_id)
+    )
+    profile = profile_result.scalar_one_or_none()
+
+    if not profile:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Profile not found: {profile_id}",
+        )
+
+    # Clear all resume data
+    profile.resume_text = None
+    profile.resume_skills = None
+    profile.resume_data_cache = None
+
+    await db.commit()
+
+    return {"message": "Resume deleted successfully"}
+
+
+# =============================================================================
+# Resume Optimization Endpoints
+# =============================================================================
+
+
+class ResumeCritiqueResponse(BaseModel):
+    """Response for resume critique."""
+    overall_score: int
+    formatting_score: int
+    content_quality_score: int
+    achievements_score: int
+    structure_score: int
+    top_strengths: list[str]
+    priority_improvements: list[str]
+    executive_summary: str
+    section_feedback: dict
+
+
+class ATSAnalysisRequest(BaseModel):
+    """Request for ATS analysis."""
+    generate_optimized: bool = False
+    target_industry: Optional[str] = None
+    save_as_version: bool = False  # Save optimized text as a new resume version
+
+
+class ATSAnalysisResponse(BaseModel):
+    """Response for ATS analysis."""
+    ats_score: int
+    issues: list[dict]
+    format_warnings: list[str]
+    keyword_coverage: float
+    positive_findings: list[str]
+    optimized_text: Optional[str] = None
+    saved_version_id: Optional[str] = None  # ID of saved version if save_as_version=True
+
+
+class TailorResumeRequest(BaseModel):
+    """Request to tailor resume for a job."""
+    job_description_text: Optional[str] = None
+    job_description_id: Optional[str] = None
+
+
+class TailorResumeResponse(BaseModel):
+    """Response for tailored resume suggestions."""
+    overall_match_score: float
+    matched_skills: list[str]
+    skill_gaps: list[str]
+    transferable_skills: list[str]
+    content_suggestions: list[dict]
+    tailored_bullets: list[dict]
+    priority_additions: list[str]
+    tailored_summary: str
+
+
+class KeywordAnalysisRequest(BaseModel):
+    """Request for keyword analysis."""
+    target_industry: Optional[str] = None
+    job_description_id: Optional[str] = None
+    job_description_text: Optional[str] = None
+
+
+class KeywordAnalysisResponse(BaseModel):
+    """Response for keyword analysis."""
+    overall_score: int
+    detected_industry: str
+    industry_coverage: float
+    job_coverage: Optional[float] = None
+    keyword_density: dict[str, int]
+    found_keywords: dict[str, list[str]]
+    missing_critical: list[str]
+    missing_important: list[str]
+    overused_keywords: list[str]
+    suggestions: list[dict]
+
+
+async def _get_profile_resume_data(profile_id: str, db: AsyncSession):
+    """Helper to get profile and resume data."""
+    from ...services.resume_parser import ResumeData as ResumeDataClass
+
+    profile_result = await db.execute(
+        select(UserProfile).where(UserProfile.id == profile_id)
+    )
+    profile = profile_result.scalar_one_or_none()
+
+    if not profile:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Profile not found: {profile_id}",
+        )
+
+    if not profile.resume_data_cache and not profile.resume_text:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No resume found. Please upload a resume first.",
+        )
+
+    # Get resume data from cache or parse
+    if profile.resume_data_cache:
+        resume_data = ResumeDataClass.from_dict(profile.resume_data_cache)
+        # Ensure raw_text is set (might be missing from older cached data)
+        if not resume_data.raw_text and profile.resume_text:
+            resume_data.raw_text = profile.resume_text
+    else:
+        parser = ResumeParser()
+        resume_data = await parser.parse(profile.resume_text)
+
+    # Final safety check for raw_text
+    if not resume_data.raw_text and profile.resume_text:
+        resume_data.raw_text = profile.resume_text
+
+    return profile, resume_data
+
+
+@router.post("/profiles/{profile_id}/resume/critique", response_model=ResumeCritiqueResponse)
+async def critique_resume(
+    profile_id: str,
+    db: AsyncSession = Depends(get_db),
+):
+    """Get comprehensive AI-powered critique of the resume."""
+    from ...services.resume_optimizer import ResumeOptimizer
+
+    _, resume_data = await _get_profile_resume_data(profile_id, db)
+
+    optimizer = ResumeOptimizer()
+    result = await optimizer.critique(resume_data)
+
+    return ResumeCritiqueResponse(
+        overall_score=result.overall_score,
+        formatting_score=result.formatting_score,
+        content_quality_score=result.content_quality_score,
+        achievements_score=result.achievements_score,
+        structure_score=result.structure_score,
+        top_strengths=result.top_strengths,
+        priority_improvements=result.priority_improvements,
+        executive_summary=result.executive_summary,
+        section_feedback={k: v.to_dict() for k, v in result.section_feedback.items()},
+    )
+
+
+@router.post("/profiles/{profile_id}/resume/ats-analyze", response_model=ATSAnalysisResponse)
+async def analyze_ats_compatibility(
+    profile_id: str,
+    request: ATSAnalysisRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """Analyze resume for ATS compatibility."""
+    from datetime import datetime
+    from ...services.resume_optimizer import ResumeOptimizer
+
+    _, resume_data = await _get_profile_resume_data(profile_id, db)
+
+    optimizer = ResumeOptimizer()
+    result = await optimizer.analyze_ats(resume_data, request.target_industry)
+
+    # Generate optimized version if requested
+    optimized_text = None
+    saved_version_id = None
+    if request.generate_optimized:
+        optimized_text = await optimizer.generate_optimized_resume(resume_data, result)
+
+        # Save as new version if requested
+        if request.save_as_version and optimized_text:
+            # Parse the optimized resume
+            parser = ResumeParser()
+            parsed_data = await parser.parse(optimized_text)
+
+            # Create new version
+            version = ResumeVersion(
+                id=generate_uuid(),
+                profile_id=profile_id,
+                name=f"ATS Optimized - {datetime.now().strftime('%Y-%m-%d %H:%M')}",
+                source=ResumeSource.ATS_OPTIMIZED.value,
+                is_default=False,
+                raw_text=optimized_text,
+                parsed_data=parsed_data.to_dict(),
+                extracted_skills=parsed_data.technical_skills,
+            )
+            db.add(version)
+            await db.commit()
+            await db.refresh(version)
+            saved_version_id = version.id
+
+    return ATSAnalysisResponse(
+        ats_score=result.ats_score,
+        issues=[i.to_dict() for i in result.issues],
+        format_warnings=result.format_warnings,
+        keyword_coverage=result.keyword_coverage,
+        positive_findings=result.positive_findings,
+        optimized_text=optimized_text,
+        saved_version_id=saved_version_id,
+    )
+
+
+@router.post("/profiles/{profile_id}/resume/tailor", response_model=TailorResumeResponse)
+async def tailor_resume_for_job(
+    profile_id: str,
+    request: TailorResumeRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """Get suggestions to tailor resume for a specific job."""
+    from ...services.resume_optimizer import ResumeOptimizer
+
+    _, resume_data = await _get_profile_resume_data(profile_id, db)
+
+    # Get job description
+    job_description = None
+    job_title = None
+    company = None
+
+    if request.job_description_id:
+        # Get from saved job
+        job_result = await db.execute(
+            select(JobDescription).where(
+                JobDescription.id == request.job_description_id,
+                JobDescription.profile_id == profile_id,
+            )
+        )
+        job = job_result.scalar_one_or_none()
+        if job:
+            job_description = job.raw_text
+            job_title = job.title
+            company = job.company
+    elif request.job_description_text:
+        job_description = request.job_description_text
+
+    if not job_description:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No job description provided. Please select a saved job or paste a job description.",
+        )
+
+    optimizer = ResumeOptimizer()
+    result = await optimizer.tailor_for_job(
+        resume_data=resume_data,
+        job_description=job_description,
+        job_title=job_title,
+        company=company,
+    )
+
+    return TailorResumeResponse(
+        overall_match_score=result.overall_match_score,
+        matched_skills=result.matched_skills,
+        skill_gaps=result.skill_gaps,
+        transferable_skills=result.transferable_skills,
+        content_suggestions=[s.to_dict() for s in result.content_suggestions],
+        tailored_bullets=[b.to_dict() for b in result.tailored_bullets],
+        priority_additions=result.priority_additions,
+        tailored_summary=result.tailored_summary,
+    )
+
+
+@router.post("/profiles/{profile_id}/resume/keyword-analysis", response_model=KeywordAnalysisResponse)
+async def analyze_resume_keywords(
+    profile_id: str,
+    request: KeywordAnalysisRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """Analyze keyword coverage in resume."""
+    from ...services.resume_optimizer import ResumeOptimizer
+
+    _, resume_data = await _get_profile_resume_data(profile_id, db)
+
+    # Get job description if ID provided
+    job_description = request.job_description_text
+    if request.job_description_id and not job_description:
+        job_result = await db.execute(
+            select(JobDescription).where(
+                JobDescription.id == request.job_description_id,
+                JobDescription.profile_id == profile_id,
+            )
+        )
+        job = job_result.scalar_one_or_none()
+        if job:
+            job_description = job.raw_text
+
+    optimizer = ResumeOptimizer()
+    result = await optimizer.analyze_keywords(
+        resume_data=resume_data,
+        target_industry=request.target_industry,
+        job_description=job_description,
+    )
+
+    return KeywordAnalysisResponse(
+        overall_score=result.overall_score,
+        detected_industry=result.detected_industry,
+        industry_coverage=result.industry_coverage,
+        job_coverage=result.job_coverage,
+        keyword_density=result.keyword_density,
+        found_keywords=result.found_keywords,
+        missing_critical=result.missing_critical,
+        missing_important=result.missing_important,
+        overused_keywords=result.overused_keywords,
+        suggestions=[s.to_dict() for s in result.suggestions],
     )

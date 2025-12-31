@@ -23,6 +23,7 @@ class TranscriptEntry:
     audio_offset_ms: Optional[int] = None
     duration_ms: Optional[int] = None
     confidence: Optional[float] = None
+    phase: Optional[str] = None
     is_final: bool = True
 
     def to_dict(self) -> dict:
@@ -40,6 +41,7 @@ class TranscriptEntry:
             audio_offset_ms=data.get("audio_offset_ms"),
             duration_ms=data.get("duration_ms"),
             confidence=data.get("confidence"),
+            phase=data.get("phase"),
             is_final=data.get("is_final", True),
         )
 
@@ -136,17 +138,21 @@ class SessionTranscript(Base, UUIDMixin, TimestampMixin):
         confidence_indicators: dict | None = None,
     ) -> dict:
         """Add a new entry to the transcript."""
-        entry = {
-            "timestamp_ms": timestamp_ms,
-            "speaker": speaker,
-            "text": text,
-            "phase": phase,
-        }
+        entry = TranscriptEntry(
+            id=str(uuid4()),
+            timestamp=datetime.now(timezone.utc).isoformat(),
+            speaker=speaker,
+            text=text,
+            phase=phase,
+            audio_offset_ms=timestamp_ms,
+        )
+        
+        entry_dict = entry.to_dict()
         if confidence_indicators:
-            entry["confidence_indicators"] = confidence_indicators
+            entry_dict["confidence_indicators"] = confidence_indicators
 
-        self.entries.append(entry)
-        return entry
+        self.entries.append(entry_dict)
+        return entry_dict
 
     def get_entries_by_phase(self, phase: str) -> list[dict]:
         """Get entries for a specific phase."""

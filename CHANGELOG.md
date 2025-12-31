@@ -202,3 +202,116 @@ The application requires compilation and distribution across MacOS, Windows, and
 4. Model bundling strategy (important for UX)
 5. Code signing (important for distribution)
 6. CI/CD automation (nice to have)
+
+---
+
+### Internationalization (i18n) Support
+
+**Assessment Date:** 2025-12-29
+**Status:** Not Started
+**Priority:** Future Enhancement
+
+#### Overview
+
+The application currently has no internationalization infrastructure. All UI text and interview engine prompts are hardcoded in English. Below is a comprehensive assessment for adding multi-language support (German, Spanish, French, Bosnian, Croatian, etc.).
+
+#### Current State
+
+| Metric | Status |
+|--------|--------|
+| i18n Readiness Score | 5/100 |
+| Frontend | 2,000+ hardcoded English strings across 40+ components |
+| Backend | All LLM prompts, scoring rubrics, and feedback in English only |
+| Data Models | No language fields in UserPreferences, Session, or Transcript |
+| STT (Whisper) | Already supports `language` parameter |
+| TTS | Would need multilingual voice selection |
+
+#### Required Changes
+
+**Frontend (Website Menus/UI)**
+- Install `react-i18next` library
+- Create translation files: `frontend/src/locales/{en,de,es,fr,bs,hr}/translation.json`
+- Add language preference to `UserPreferences` type
+- Refactor all components to use translation hooks
+- Add language selector to settings UI
+
+**Backend (Interview Engine)**
+- Add `language` field to `InterviewContext`, `InterviewSession`, `CreateSessionRequest`
+- Create prompt template files per language:
+  ```
+  backend/prompts/{en,de,es,fr,bs,hr}/
+    question_generation.txt
+    response_evaluation.txt
+    star_analysis.txt
+  ```
+- Modify LLM service to load prompts based on session language
+- Configure Whisper STT with session language
+- Add multilingual TTS voice selection
+
+**Data Model Changes**
+
+| Model | New Fields |
+|-------|------------|
+| `UserPreferences` | `ui_language`, `interview_language` |
+| `InterviewSession` | `language` |
+| `SessionTranscript` | `language` metadata |
+| `PerformanceReport` | `language` |
+
+#### Key Files Requiring Changes
+
+**Frontend:**
+- `frontend/src/components/layout/Header.tsx` - navigation labels
+- `frontend/src/components/layout/Sidebar.tsx` - menu items
+- `frontend/src/pages/InterviewSessionPage.tsx` - 200+ UI strings
+- `frontend/src/pages/SessionConfigPage.tsx` - form labels
+- `frontend/src/pages/ReportPage.tsx` - report content
+
+**Backend:**
+- `backend/src/ai/llm.py` - ~1000 lines of English prompts
+- `backend/src/services/interview_engine.py` - interview flow
+- `backend/src/services/question_generator.py` - question prompts
+- `backend/src/services/report_generator.py` - feedback generation
+- `backend/src/ai/speech_to_text.py` - language config (already supported)
+
+**Shared Types:**
+- `shared/types/api.ts` - add language fields to API types
+
+#### Implementation Phases
+
+1. **Foundation** - Add react-i18next, language fields to models, extract English strings
+2. **Frontend UI** - Migrate components to translation hooks, add language selector
+3. **Interview Engine Core** - Add language parameter, create German prompt templates, configure STT/TTS
+4. **Expand Languages** - Add Spanish, French, Bosnian, Croatian
+5. **Quality Assurance** - Native speaker review, cultural adaptation, E2E testing
+
+#### Challenges
+
+| Challenge | Impact |
+|-----------|--------|
+| LLM Quality in non-English | Ollama models have varying multilingual capability; may need model selection per language |
+| Cultural Adaptation | Interview styles and scoring rubrics may need regional adjustment |
+| Translation Maintenance | Every new feature requires strings in 6+ languages |
+| TTS Voices | Need quality voices for each supported language |
+
+#### Effort Estimate
+
+| Category | Complexity |
+|----------|------------|
+| Frontend i18n setup | Low |
+| Frontend string extraction (40+ files) | Medium-High |
+| Translation files (6 languages) | Medium (ongoing) |
+| Backend API/model changes | Medium |
+| LLM prompt templates (20 files × 6 languages) | High |
+| STT configuration | Low (already supported) |
+| TTS voice selection | Medium |
+| Testing per language | High |
+
+#### Priority Order
+
+1. Install react-i18next and create base English translation file
+2. Add language fields to data models and API types
+3. Migrate frontend components to use translation hooks
+4. Create German prompt templates (pilot language)
+5. Configure Whisper and TTS for German
+6. Expand to remaining languages
+7. Native speaker review and cultural adaptation

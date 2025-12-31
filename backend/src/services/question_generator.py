@@ -156,6 +156,30 @@ class QuestionGenerator:
     Creates questions based on job description analysis and candidate profile.
     """
 
+    def _clean_question_text(self, text: str, company_name: Optional[str]) -> str:
+        """Replace placeholders like [Company Name] with actual values."""
+        if not text:
+            return ""
+        
+        # If no company name, try to use a generic one but avoid placeholders
+        final_company = company_name or "our company"
+        if final_company.lower() == "acme":
+            final_company = "this company"
+
+        # Common placeholders to replace
+        placeholders = [
+            r"\[Company Name\]", r"\[Company\]", r"\[Organization\]",
+            r"\{Company Name\}", r"\{Company\}",
+            r"\(Company Name\)", r"\(Company\)",
+            r"<Company Name>", r"<Company>"
+        ]
+        
+        cleaned = text
+        for p in placeholders:
+            cleaned = re.sub(p, final_company, cleaned, flags=re.IGNORECASE)
+            
+        return cleaned
+
     # Template questions by type
     BEHAVIORAL_TEMPLATES = [
         "Tell me about a time when you {scenario}. What was the outcome?",
@@ -164,12 +188,14 @@ class QuestionGenerator:
         "Can you share an experience where you {scenario}?",
     ]
 
+    # Technical/expertise templates (applicable to any domain expertise)
     TECHNICAL_TEMPLATES = [
-        "How would you implement {concept} in a production system?",
-        "Explain the difference between {concept_a} and {concept_b}.",
+        "How would you approach {concept} in your work?",
+        "Explain the key considerations when dealing with {concept}.",
         "What are the best practices for {concept}?",
-        "Walk me through how you would troubleshoot {scenario}.",
-        "How do you approach {concept} in your projects?",
+        "Walk me through how you would handle {scenario}.",
+        "How do you stay current with developments in {concept}?",
+        "What's your methodology for {concept}?",
     ]
 
     SITUATIONAL_TEMPLATES = [
@@ -178,37 +204,342 @@ class QuestionGenerator:
         "How would you handle a situation where {scenario}?",
     ]
 
-    # Common scenarios by skill type
+    # Common scenarios by skill type (industry-agnostic)
     BEHAVIORAL_SCENARIOS = {
         "leadership": [
             "led a team through a difficult project",
             "had to motivate team members who were struggling",
             "made an unpopular decision that turned out to be right",
+            "had to manage competing priorities across stakeholders",
         ],
         "communication": [
-            "had to explain a complex technical concept to a non-technical audience",
-            "dealt with a miscommunication that affected a project",
-            "had to give critical feedback to a colleague",
+            "had to explain a complex concept to someone unfamiliar with your field",
+            "dealt with a miscommunication that affected a project or outcome",
+            "had to give critical feedback to a colleague or direct report",
+            "presented important information to senior leadership",
         ],
         "problem_solving": [
-            "solved a particularly challenging technical problem",
+            "solved a particularly challenging problem in your role",
             "had to find a creative solution with limited resources",
-            "debugged an issue that others couldn't figure out",
+            "identified and resolved an issue that others had overlooked",
+            "improved a process or system that wasn't working well",
         ],
         "teamwork": [
-            "worked with a difficult team member",
+            "worked with a difficult team member or stakeholder",
             "had to collaborate across different teams or departments",
-            "helped a struggling teammate succeed",
+            "helped a struggling teammate or colleague succeed",
+            "built consensus among people with different viewpoints",
         ],
         "adaptability": [
-            "had to quickly learn a new technology or framework",
-            "dealt with changing requirements mid-project",
+            "had to quickly learn a new skill, tool, or process",
+            "dealt with changing requirements or priorities mid-project",
             "worked on something completely outside your comfort zone",
+            "adapted to a significant change in your organization or industry",
         ],
+        "customer_focus": [
+            "went above and beyond to help a customer or client",
+            "handled a difficult customer situation or complaint",
+            "identified and addressed an unmet customer need",
+        ],
+        "decision_making": [
+            "had to make a difficult decision with incomplete information",
+            "balanced short-term needs against long-term goals",
+            "took a calculated risk that paid off",
+        ],
+    }
+
+    # Industry-specific behavioral scenarios
+    INDUSTRY_SCENARIOS = {
+        "retail": {
+            "customer_service": [
+                "turned an unhappy customer into a satisfied one",
+                "handled a customer complaint about a product or policy",
+                "upsold or cross-sold products to increase a transaction",
+                "dealt with a long line or rush period while maintaining service quality",
+            ],
+            "loss_prevention": [
+                "noticed and addressed potential theft or fraud",
+                "handled a situation involving shoplifting",
+                "identified a discrepancy in inventory or cash handling",
+            ],
+            "merchandising": [
+                "improved the display or organization of products",
+                "adapted to a last-minute planogram or layout change",
+                "managed inventory during a high-demand period or sale",
+            ],
+            "team_dynamics": [
+                "covered for a coworker who called in sick during a busy shift",
+                "trained a new team member on store procedures",
+                "resolved a scheduling conflict with a colleague",
+            ],
+        },
+        "hospitality": {
+            "guest_experience": [
+                "went above and beyond to make a guest's stay memorable",
+                "handled a guest complaint about their room or service",
+                "accommodated a special request on short notice",
+                "turned a negative review situation into a positive outcome",
+            ],
+            "service_recovery": [
+                "fixed a mistake made by yourself or a colleague",
+                "compensated for something that was unavailable or delayed",
+                "dealt with an overbooking or reservation error",
+            ],
+            "high_pressure": [
+                "managed a fully booked restaurant or hotel during peak hours",
+                "handled multiple demanding guests at the same time",
+                "stayed calm during an unexpected event or emergency",
+            ],
+            "cultural_sensitivity": [
+                "served guests from different cultural backgrounds",
+                "adapted your communication style for international guests",
+                "handled a dietary or religious accommodation request",
+            ],
+        },
+        "sales": {
+            "closing_deals": [
+                "closed a particularly difficult or complex sale",
+                "overcame multiple objections from a hesitant prospect",
+                "salvaged a deal that was about to fall through",
+                "exceeded your sales quota or target",
+            ],
+            "relationship_building": [
+                "built a long-term relationship with a key client",
+                "won back a client who had gone to a competitor",
+                "turned a cold lead into a significant opportunity",
+            ],
+            "negotiation": [
+                "negotiated a win-win outcome with a demanding client",
+                "handled a request for a significant discount",
+                "navigated a complex multi-stakeholder buying decision",
+            ],
+            "pipeline_management": [
+                "prioritized your leads when you had too many opportunities",
+                "recovered from a slow quarter or missed target",
+                "balanced prospecting with managing existing accounts",
+            ],
+        },
+        "healthcare": {
+            "patient_care": [
+                "went above and beyond for a patient's comfort or wellbeing",
+                "handled a difficult patient or family member",
+                "advocated for a patient when you saw something concerning",
+                "provided care to a patient with special needs or considerations",
+            ],
+            "crisis_response": [
+                "responded to a medical emergency or code situation",
+                "made a quick decision that impacted patient safety",
+                "managed a high-stress situation while maintaining composure",
+            ],
+            "communication": [
+                "explained a complex medical situation to a patient or family",
+                "delivered difficult news with compassion",
+                "coordinated care with other healthcare providers",
+            ],
+            "compliance": [
+                "caught and prevented a potential medication error",
+                "ensured proper documentation under time pressure",
+                "handled a HIPAA or privacy concern",
+            ],
+        },
+        "finance": {
+            "analysis": [
+                "identified an error or discrepancy in financial data",
+                "made a recommendation that saved money or increased revenue",
+                "presented complex financial information to non-financial stakeholders",
+            ],
+            "compliance": [
+                "ensured adherence to regulations under tight deadlines",
+                "identified and escalated a potential compliance issue",
+                "balanced business needs with regulatory requirements",
+            ],
+            "client_service": [
+                "helped a client understand a complex financial product or situation",
+                "managed client expectations during market volatility",
+                "resolved a billing or account discrepancy",
+            ],
+            "deadline_pressure": [
+                "closed the books or completed reporting under extreme time pressure",
+                "handled multiple urgent requests during month-end or year-end",
+                "managed accuracy while working against a tight deadline",
+            ],
+        },
+        "operations": {
+            "process_improvement": [
+                "identified and eliminated a bottleneck in a process",
+                "implemented a change that improved efficiency",
+                "reduced waste or cost in an operation",
+            ],
+            "supply_chain": [
+                "resolved a supplier delay or shortage",
+                "managed inventory during unexpected demand changes",
+                "negotiated with vendors to improve terms or delivery",
+            ],
+            "quality_control": [
+                "caught a quality issue before it reached customers",
+                "implemented a quality improvement that reduced defects",
+                "handled a product recall or quality crisis",
+            ],
+            "safety": [
+                "identified and addressed a safety hazard",
+                "responded to a workplace accident or near-miss",
+                "improved safety procedures in your area",
+            ],
+        },
+        "creative": {
+            "design_process": [
+                "took a project from concept to completion",
+                "incorporated feedback that significantly changed your direction",
+                "balanced creative vision with business requirements",
+            ],
+            "client_collaboration": [
+                "managed a client with unclear or changing requirements",
+                "presented work that was initially rejected and won them over",
+                "educated a client on design principles or best practices",
+            ],
+            "deadline_creativity": [
+                "delivered quality work under a very tight deadline",
+                "managed multiple projects with competing priorities",
+                "adapted when a project scope changed mid-stream",
+            ],
+        },
+        "legal": {
+            "case_management": [
+                "managed a complex case with multiple parties or issues",
+                "handled a case that took an unexpected turn",
+                "prioritized when workload exceeded capacity",
+            ],
+            "client_relations": [
+                "managed client expectations during an uncertain outcome",
+                "explained complex legal concepts to a non-legal audience",
+                "delivered unwelcome news to a client",
+            ],
+            "negotiation": [
+                "negotiated a favorable settlement or agreement",
+                "found common ground between opposing parties",
+                "handled a particularly difficult opposing counsel",
+            ],
+            "ethics": [
+                "faced an ethical dilemma and how you resolved it",
+                "maintained confidentiality under pressure",
+                "balanced client interests with professional obligations",
+            ],
+        },
+        "marketing": {
+            "campaign_management": [
+                "launched a successful campaign under tight deadlines",
+                "pivoted a campaign strategy based on early results",
+                "managed a campaign that didn't perform as expected",
+            ],
+            "data_driven": [
+                "used data to make a marketing decision",
+                "identified an insight that changed your approach",
+                "measured and reported on campaign performance",
+            ],
+            "cross_functional": [
+                "collaborated with sales on a marketing initiative",
+                "aligned marketing efforts with product launches",
+                "got buy-in from stakeholders for a new idea",
+            ],
+            "brand": [
+                "maintained brand consistency across channels",
+                "handled a brand crisis or negative publicity",
+                "refreshed or evolved a brand element",
+            ],
+        },
+        "customer_success": {
+            "retention": [
+                "saved an at-risk account or customer",
+                "turned a churning customer into an advocate",
+                "identified warning signs before a customer escalated",
+            ],
+            "onboarding": [
+                "successfully onboarded a complex or demanding customer",
+                "created or improved an onboarding process",
+                "handled a customer who struggled with adoption",
+            ],
+            "escalation": [
+                "de-escalated a frustrated or angry customer",
+                "handled an executive escalation",
+                "resolved a situation where the customer felt unheard",
+            ],
+            "growth": [
+                "identified an upsell or expansion opportunity",
+                "helped a customer realize more value from the product",
+                "gathered feedback that led to product improvements",
+            ],
+        },
     }
 
     def __init__(self, llm: Optional[LLMService] = None):
         self.llm = llm or LLMService()
+
+    def _detect_persona_style(self, role: str) -> str:
+        """Detect persona style from interviewer role or title.
+
+        Returns one of: friendly, technical, challenging, sales, marketing,
+        finance, healthcare, retail, hospitality, operations, creative, legal, balanced
+        """
+        role_lower = role.lower()
+
+        # HR/People - friendly, relationship-focused
+        if any(word in role_lower for word in ["hr", "people", "culture", "talent", "recruiter", "recruiting"]):
+            return "friendly"
+
+        # Technical/Engineering - deep technical probing
+        if any(word in role_lower for word in ["engineer", "technical", "developer", "architect", "programmer", "software", "devops", "sre", "qa", "data scientist", "machine learning", "ai "]):
+            return "technical"
+
+        # Executive/Leadership - challenging, strategic
+        if any(word in role_lower for word in ["director", "vp", "cto", "ceo", "cfo", "coo", "chief", "president", "executive", "head of"]):
+            return "challenging"
+
+        # Sales/Business Development - relationship and results focused
+        if any(word in role_lower for word in ["sales", "business development", "account", "revenue", "partnerships", "bd "]):
+            return "sales"
+
+        # Marketing - creative and analytical
+        if any(word in role_lower for word in ["marketing", "brand", "content", "digital", "growth", "communications", "pr ", "public relations", "social media"]):
+            return "marketing"
+
+        # Finance/Accounting - analytical and detail-oriented
+        if any(word in role_lower for word in ["finance", "accounting", "financial", "banking", "investment", "analyst", "controller", "auditor", "treasury"]):
+            return "finance"
+
+        # Healthcare - patient-focused and compliance-aware
+        if any(word in role_lower for word in ["medical", "nurse", "doctor", "healthcare", "clinical", "patient", "hospital", "pharmacy", "therapist", "physician", "caregiver"]):
+            return "healthcare"
+
+        # Retail - customer service and sales oriented
+        if any(word in role_lower for word in ["retail", "store", "merchandis", "buyer", "visual", "loss prevention", "inventory"]):
+            return "retail"
+
+        # Hospitality - service excellence focused
+        if any(word in role_lower for word in ["hospitality", "hotel", "restaurant", "food service", "front desk", "concierge", "catering", "event", "guest"]):
+            return "hospitality"
+
+        # Operations/Logistics - process and efficiency focused
+        if any(word in role_lower for word in ["operations", "logistics", "supply chain", "manufacturing", "warehouse", "production", "quality", "process", "facilities"]):
+            return "operations"
+
+        # Creative/Design - portfolio and process focused
+        if any(word in role_lower for word in ["design", "creative", "art", "ux", "ui", "graphic", "visual", "product design", "media", "video", "animation"]):
+            return "creative"
+
+        # Legal - precision and analytical
+        if any(word in role_lower for word in ["legal", "attorney", "lawyer", "paralegal", "compliance", "regulatory", "counsel", "contract"]):
+            return "legal"
+
+        # Product - balanced technical and business
+        if any(word in role_lower for word in ["product", "pm ", "product manager", "product owner"]):
+            return "product"
+
+        # Customer Success/Support - service and relationship focused
+        if any(word in role_lower for word in ["customer success", "customer support", "support", "help desk", "service"]):
+            return "customer_success"
+
+        # Default to balanced
+        return "balanced"
 
     async def generate_single_question(
         self,
@@ -217,16 +548,8 @@ class QuestionGenerator:
         persona_role: str = "Interviewer",
     ) -> Optional[InterviewQuestion]:
         """Generate a single interview question (public API for progress tracking)."""
-        # Determine style from role
-        role_lower = persona_role.lower()
-        if any(word in role_lower for word in ["hr", "people", "culture", "talent"]):
-            persona_style = "friendly"
-        elif any(word in role_lower for word in ["engineer", "technical", "developer", "architect"]):
-            persona_style = "technical"
-        elif any(word in role_lower for word in ["director", "vp", "cto", "ceo", "senior"]):
-            persona_style = "challenging"
-        else:
-            persona_style = "balanced"
+        # Determine style from role using comprehensive detection
+        persona_style = self._detect_persona_style(persona_role)
 
         # Standard medium difficulty for all
         difficulty_weights = {"easy": 0.3, "medium": 0.5, "hard": 0.2}
@@ -251,6 +574,7 @@ class QuestionGenerator:
         resume_data: Optional[ResumeData] = None,
         skill_analysis: Optional[SkillMatchAnalysis] = None,
         persona_role: str = "Interviewer",
+        company_name: Optional[str] = None,
         num_questions: int = 10,
         gap_question_tone: str = "growth",  # "growth" | "situational" | "skip"
         question_distribution: str = "balanced",  # "balanced" | "match_heavy" | "resume_heavy"
@@ -266,16 +590,8 @@ class QuestionGenerator:
         questions = []
         seen_questions: set[str] = set()  # Track question text for deduplication
 
-        # Determine style from role
-        role_lower = persona_role.lower()
-        if any(word in role_lower for word in ["hr", "people", "culture", "talent"]):
-            persona_style = "friendly"
-        elif any(word in role_lower for word in ["engineer", "technical", "developer", "architect"]):
-            persona_style = "technical"
-        elif any(word in role_lower for word in ["director", "vp", "cto", "ceo", "senior"]):
-            persona_style = "challenging"
-        else:
-            persona_style = "balanced"
+        # Determine style from role using comprehensive detection
+        persona_style = self._detect_persona_style(persona_role)
 
         # Standard medium difficulty for all
         difficulty_weights = {"easy": 0.3, "medium": 0.5, "hard": 0.2}
@@ -327,17 +643,20 @@ class QuestionGenerator:
             if q_type == "depth_verification" and skill_analysis:
                 question = await self._generate_depth_verification_question(
                     skill_analysis, resume_data, jd_analysis,
-                    used_deep_dive_topics, QuestionDifficulty(difficulty)
+                    used_deep_dive_topics, QuestionDifficulty(difficulty),
+                    company_name=company_name
                 )
             elif q_type == "gap_assessment" and skill_analysis and gap_question_tone != "skip":
                 question = await self._generate_gap_assessment_question(
                     skill_analysis, resume_data, gap_question_tone,
-                    used_gap_topics, QuestionDifficulty(difficulty)
+                    used_gap_topics, QuestionDifficulty(difficulty),
+                    company_name=company_name
                 )
             elif q_type == "resume_deep_dive" and skill_analysis:
                 question = await self._generate_resume_deep_dive_question(
                     skill_analysis, resume_data, jd_analysis,
-                    used_experience_stories, QuestionDifficulty(difficulty)
+                    used_experience_stories, QuestionDifficulty(difficulty),
+                    company_name=company_name
                 )
             else:
                 # Standard question generation
@@ -348,6 +667,7 @@ class QuestionGenerator:
                     topic=topic,
                     jd_analysis=jd_analysis,
                     resume_data=resume_data,
+                    company_name=company_name,
                 )
 
             if question:
@@ -425,9 +745,30 @@ class QuestionGenerator:
 
         return weights
 
-    def _get_type_weights(self, persona_style: str) -> dict[str, float]:
-        """Get question type weights based on persona style."""
+    def _get_type_weights(
+        self,
+        persona_style: str,
+        custom_weights: Optional[dict[str, float]] = None,
+    ) -> dict[str, float]:
+        """Get question type weights based on persona style.
+
+        Args:
+            persona_style: Detected persona style from role/industry
+            custom_weights: Optional user-provided weights that override defaults
+
+        Supports: friendly, technical, challenging, sales, marketing, finance,
+        healthcare, retail, hospitality, operations, creative, legal, product,
+        customer_success, balanced
+        """
+        # If custom weights provided, normalize and return them
+        if custom_weights:
+            # Convert percentages to fractions
+            total = sum(custom_weights.values())
+            if total > 0:
+                return {k: v / total for k, v in custom_weights.items()}
+            # Fall through to default if all weights are 0
         styles = {
+            # HR/Recruiting - focus on culture and soft skills
             "friendly": {
                 "behavioral": 0.35,
                 "experience": 0.25,
@@ -435,13 +776,14 @@ class QuestionGenerator:
                 "technical": 0.15,
                 "problem_solving": 0.05,
             },
-            "balanced": {
-                "technical": 0.30,
-                "behavioral": 0.25,
-                "experience": 0.20,
-                "situational": 0.15,
-                "cultural_fit": 0.10,
+            # Engineering/Technical - deep technical probing
+            "technical": {
+                "technical": 0.50,
+                "problem_solving": 0.30,
+                "experience": 0.10,
+                "situational": 0.10,
             },
+            # Executive/Leadership - strategic and challenging
             "challenging": {
                 "technical": 0.40,
                 "problem_solving": 0.25,
@@ -449,11 +791,101 @@ class QuestionGenerator:
                 "behavioral": 0.10,
                 "experience": 0.05,
             },
-            "technical": {
-                "technical": 0.50,
+            # Sales/BD - relationship building and results
+            "sales": {
+                "behavioral": 0.30,
+                "situational": 0.25,
+                "experience": 0.25,
+                "problem_solving": 0.15,
+                "cultural_fit": 0.05,
+            },
+            # Marketing - creative and analytical balance
+            "marketing": {
+                "experience": 0.30,
+                "behavioral": 0.25,
+                "situational": 0.20,
+                "problem_solving": 0.15,
+                "cultural_fit": 0.10,
+            },
+            # Finance/Accounting - analytical and detail-oriented
+            "finance": {
+                "technical": 0.35,
+                "situational": 0.25,
+                "problem_solving": 0.20,
+                "experience": 0.15,
+                "behavioral": 0.05,
+            },
+            # Healthcare - patient care and compliance focused
+            "healthcare": {
+                "situational": 0.35,
+                "behavioral": 0.25,
+                "experience": 0.20,
+                "problem_solving": 0.15,
+                "cultural_fit": 0.05,
+            },
+            # Retail - customer service and sales focused
+            "retail": {
+                "situational": 0.30,
+                "behavioral": 0.30,
+                "experience": 0.20,
+                "cultural_fit": 0.15,
+                "problem_solving": 0.05,
+            },
+            # Hospitality - service excellence and guest relations
+            "hospitality": {
+                "situational": 0.35,
+                "behavioral": 0.30,
+                "experience": 0.15,
+                "cultural_fit": 0.15,
+                "problem_solving": 0.05,
+            },
+            # Operations/Logistics - process and efficiency
+            "operations": {
                 "problem_solving": 0.30,
-                "experience": 0.10,
-                "situational": 0.10,
+                "situational": 0.25,
+                "experience": 0.25,
+                "technical": 0.15,
+                "behavioral": 0.05,
+            },
+            # Creative/Design - portfolio and process
+            "creative": {
+                "experience": 0.40,
+                "behavioral": 0.20,
+                "situational": 0.20,
+                "problem_solving": 0.15,
+                "cultural_fit": 0.05,
+            },
+            # Legal - precision and analytical
+            "legal": {
+                "situational": 0.30,
+                "experience": 0.25,
+                "problem_solving": 0.25,
+                "technical": 0.15,
+                "behavioral": 0.05,
+            },
+            # Product Management - balanced technical and business
+            "product": {
+                "situational": 0.25,
+                "behavioral": 0.25,
+                "experience": 0.20,
+                "problem_solving": 0.20,
+                "technical": 0.10,
+            },
+            # Customer Success/Support - service and relationship
+            "customer_success": {
+                "situational": 0.35,
+                "behavioral": 0.30,
+                "experience": 0.15,
+                "problem_solving": 0.15,
+                "cultural_fit": 0.05,
+            },
+            # Default balanced mix
+            "balanced": {
+                "technical": 0.25,
+                "behavioral": 0.25,
+                "experience": 0.20,
+                "situational": 0.20,
+                "cultural_fit": 0.10,
             },
         }
         return styles.get(persona_style, styles["balanced"])
@@ -488,13 +920,14 @@ class QuestionGenerator:
         topic: str,
         jd_analysis: Optional[JDAnalysisResult],
         resume_data: Optional[ResumeData],
+        company_name: Optional[str] = None,
     ) -> InterviewQuestion:
         """Generate a single interview question."""
         q_type = QuestionType(question_type) if question_type in [e.value for e in QuestionType] else QuestionType.BEHAVIORAL
 
         # Try LLM generation first
         llm_question = await self._llm_generate_question(
-            q_type, difficulty, topic, jd_analysis, resume_data
+            q_type, difficulty, topic, jd_analysis, resume_data, company_name
         )
 
         if llm_question:
@@ -510,9 +943,22 @@ class QuestionGenerator:
         topic: str,
         jd_analysis: Optional[JDAnalysisResult],
         resume_data: Optional[ResumeData],
+        company_name: Optional[str] = None,
     ) -> Optional[InterviewQuestion]:
         """Generate a question using LLM."""
         context = []
+
+        # Priority: JD Company -> persona/param company
+        effective_company = None
+        if jd_analysis and jd_analysis.company and jd_analysis.company != "Unknown":
+            effective_company = jd_analysis.company
+        elif company_name and company_name != "Acme":
+            effective_company = company_name
+
+        if effective_company:
+            context.append(f"Company: {effective_company}")
+        
+        # ... rest of context building ...
         if jd_analysis and jd_analysis.job_title:
             context.append(f"Role: {jd_analysis.job_title}")
         if jd_analysis and jd_analysis.key_technologies:
@@ -520,7 +966,7 @@ class QuestionGenerator:
         if resume_data and resume_data.technical_skills:
             context.append(f"Candidate skills: {', '.join(resume_data.technical_skills[:5])}")
 
-        context_str = "\n".join(context) if context else "General software engineering role"
+        context_str = "\n".join(context) if context else "General professional role"
 
         prompt = f"""Generate a {difficulty.value} difficulty {question_type.value} interview question about {topic}.
 
@@ -533,6 +979,7 @@ IMPORTANT GUIDELINES:
 - Do NOT ask multiple questions at once
 - Do NOT include extensive setup paragraphs or hypothetical details
 - Speak naturally as an interviewer would in a real interview
+- Use the company name "{effective_company or 'our company'}" naturally if appropriate
 
 Return JSON:
 {{
@@ -548,12 +995,21 @@ Return JSON:
             if response and response.text:
                 data = _robust_json_parse(response.text)
                 if data and data.get("question"):
+                    raw_question = data.get("question", "")
+                    cleaned_question = self._clean_question_text(raw_question, effective_company)
+                    
+                    # Also clean follow ups
+                    cleaned_follow_ups = [
+                        self._clean_question_text(f, effective_company) 
+                        for f in data.get("follow_ups", [])
+                    ]
+
                     return InterviewQuestion(
-                        question=data.get("question", ""),
+                        question=cleaned_question,
                         question_type=question_type,
                         difficulty=difficulty,
                         topic=topic,
-                        follow_ups=data.get("follow_ups", []),
+                        follow_ups=cleaned_follow_ups,
                         evaluation_criteria=data.get("evaluation_criteria", []),
                         sample_answer_points=data.get("sample_answer_points", []),
                         related_skills=data.get("related_skills", []),
@@ -565,24 +1021,63 @@ Return JSON:
         print(f"Falling back to template-based question for topic: {topic}")
         return self._template_generate_question(question_type, difficulty, topic)
 
+    def _get_scenarios_for_style(self, persona_style: str) -> dict[str, list[str]]:
+        """Get behavioral scenarios appropriate for the persona style.
+
+        Returns industry-specific scenarios if available, otherwise generic scenarios.
+        For most industries, returns a mix of both.
+        """
+        # Check if we have industry-specific scenarios
+        if persona_style in self.INDUSTRY_SCENARIOS:
+            # Combine industry-specific with generic scenarios
+            industry_scenarios = self.INDUSTRY_SCENARIOS[persona_style]
+            combined = {}
+
+            # Add all industry-specific categories
+            for category, scenarios in industry_scenarios.items():
+                combined[category] = scenarios
+
+            # Add generic scenarios that don't overlap
+            for category, scenarios in self.BEHAVIORAL_SCENARIOS.items():
+                if category not in combined:
+                    combined[category] = scenarios
+                else:
+                    # Add some generic scenarios to existing category for variety
+                    combined[category] = combined[category] + scenarios[:2]
+
+            return combined
+
+        # Default to generic scenarios
+        return self.BEHAVIORAL_SCENARIOS
+
     def _template_generate_question(
         self,
         question_type: QuestionType,
         difficulty: QuestionDifficulty,
         topic: str,
+        persona_style: str = "balanced",
     ) -> InterviewQuestion:
-        """Generate a question using templates."""
+        """Generate a question using templates.
+
+        Uses industry-specific scenarios when persona_style matches an industry.
+        """
         if question_type == QuestionType.BEHAVIORAL:
             template = random.choice(self.BEHAVIORAL_TEMPLATES)
-            scenario_category = random.choice(list(self.BEHAVIORAL_SCENARIOS.keys()))
-            scenario = random.choice(self.BEHAVIORAL_SCENARIOS[scenario_category])
+            # Get scenarios appropriate for the persona style
+            scenarios = self._get_scenarios_for_style(persona_style)
+            scenario_category = random.choice(list(scenarios.keys()))
+            scenario = random.choice(scenarios[scenario_category])
+            question = template.format(scenario=scenario)
+        elif question_type == QuestionType.SITUATIONAL:
+            template = random.choice(self.SITUATIONAL_TEMPLATES)
+            # For situational questions, also use industry-specific scenarios
+            scenarios = self._get_scenarios_for_style(persona_style)
+            scenario_category = random.choice(list(scenarios.keys()))
+            scenario = random.choice(scenarios[scenario_category])
             question = template.format(scenario=scenario)
         elif question_type == QuestionType.TECHNICAL:
             template = random.choice(self.TECHNICAL_TEMPLATES)
             question = template.format(concept=topic, concept_a=topic, concept_b=f"alternative to {topic}", scenario=f"issues with {topic}")
-        elif question_type == QuestionType.SITUATIONAL:
-            template = random.choice(self.SITUATIONAL_TEMPLATES)
-            question = template.format(scenario=f"you need to quickly implement {topic}")
         else:
             question = f"Tell me about your experience with {topic}."
 
@@ -699,6 +1194,7 @@ Return only the follow-up question, no explanation."""
         jd_analysis: Optional[JDAnalysisResult],
         used_topics: set,
         difficulty: QuestionDifficulty,
+        company_name: Optional[str] = None,
     ) -> Optional[InterviewQuestion]:
         """Generate a question to verify depth of expertise in a matched skill."""
         # Find an unused topic
@@ -755,12 +1251,15 @@ Return JSON:
             if response and response.text:
                 data = _robust_json_parse(response.text)
                 if data and data.get("question"):
+                    question_text = self._clean_question_text(data.get("question", ""), company_name)
+                    follow_ups = [self._clean_question_text(f, company_name) for f in data.get("follow_ups", [])]
+                    
                     return InterviewQuestion(
-                        question=data.get("question", f"Tell me about your experience with {topic}."),
+                        question=question_text,
                         question_type=QuestionType.DEPTH_VERIFICATION,
                         difficulty=difficulty,
                         topic=topic,
-                        follow_ups=data.get("follow_ups", [])[:2],
+                        follow_ups=follow_ups[:2],
                         evaluation_criteria=data.get("evaluation_criteria", [])[:3],
                         sample_answer_points=data.get("sample_answer_points", [])[:3],
                         related_skills=data.get("related_skills", [topic]),
@@ -775,8 +1274,8 @@ Return JSON:
             difficulty=difficulty,
             topic=topic,
             follow_ups=["What alternatives did you consider?", "How did you validate your solution?"],
-            evaluation_criteria=["Specific technical details", "Problem-solving process", "Results achieved"],
-            sample_answer_points=["Clear problem description", "Technical approach", "Outcome"],
+            evaluation_criteria=["Specific details and depth", "Problem-solving process", "Results achieved"],
+            sample_answer_points=["Clear problem description", "Approach taken", "Measurable outcome"],
             related_skills=[topic],
         )
 
@@ -787,6 +1286,7 @@ Return JSON:
         gap_tone: str,
         used_topics: set,
         difficulty: QuestionDifficulty,
+        company_name: Optional[str] = None,
     ) -> Optional[InterviewQuestion]:
         """Generate a question to assess adaptability for a skill gap."""
         # Find an unused gap topic
@@ -834,12 +1334,15 @@ Return JSON:
             if response and response.text:
                 data = _robust_json_parse(response.text)
                 if data and data.get("question"):
+                    question_text = self._clean_question_text(data.get("question", ""), company_name)
+                    follow_ups = [self._clean_question_text(f, company_name) for f in data.get("follow_ups", [])]
+                    
                     return InterviewQuestion(
-                        question=data.get("question", ""),
+                        question=question_text,
                         question_type=QuestionType.GAP_ASSESSMENT,
                         difficulty=difficulty,
                         topic=gap_skill,
-                        follow_ups=data.get("follow_ups", [])[:2],
+                        follow_ups=follow_ups[:2],
                         evaluation_criteria=data.get("evaluation_criteria", [])[:3],
                         sample_answer_points=data.get("sample_answer_points", [])[:3],
                         related_skills=data.get("related_skills", [gap_skill]),
@@ -871,6 +1374,7 @@ Return JSON:
         jd_analysis: Optional[JDAnalysisResult],
         used_stories: set,
         difficulty: QuestionDifficulty,
+        company_name: Optional[str] = None,
     ) -> Optional[InterviewQuestion]:
         """Generate a question exploring a specific resume experience."""
         # Find an unused experience story
@@ -921,12 +1425,15 @@ Return JSON:
             if response and response.text:
                 data = _robust_json_parse(response.text)
                 if data and data.get("question"):
+                    question_text = self._clean_question_text(data.get("question", ""), company_name)
+                    follow_ups = [self._clean_question_text(f, company_name) for f in data.get("follow_ups", [])]
+
                     return InterviewQuestion(
-                        question=data.get("question", ""),
+                        question=question_text,
                         question_type=QuestionType.RESUME_DEEP_DIVE,
                         difficulty=difficulty,
                         topic=company,
-                        follow_ups=data.get("follow_ups", [])[:2],
+                        follow_ups=follow_ups[:2],
                         evaluation_criteria=data.get("evaluation_criteria", [])[:3],
                         sample_answer_points=data.get("sample_answer_points", [])[:3],
                         related_skills=data.get("related_skills", technologies[:3] or ["experience"]),

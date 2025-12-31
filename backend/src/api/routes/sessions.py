@@ -33,9 +33,46 @@ from ...services.transcript_service import TranscriptService
 
 router = APIRouter()
 
+
+def strip_quotes(text: str) -> str:
+    """Strip surrounding quotes (single, double, or curly) from LLM output."""
+    if not text:
+        return text
+    result = text.strip()
+    # Define quote pairs to strip (opening, closing)
+    quote_pairs = [
+        ('"', '"'),   # Straight double quotes
+        ("'", "'"),   # Straight single quotes
+        ('"', '"'),   # Curly double quotes
+        (''', '''),   # Curly single quotes
+        ('「', '」'),  # CJK quotes
+        ('«', '»'),   # Guillemets
+    ]
+    # Keep stripping quotes until none remain at edges
+    changed = True
+    while changed and result:
+        changed = False
+        for open_q, close_q in quote_pairs:
+            if result.startswith(open_q) and result.endswith(close_q):
+                result = result[len(open_q):-len(close_q)].strip()
+                changed = True
+                break
+    return result
+
+
 # In-memory cache for prepared session content
 # In production, this should be stored in Redis or database
 _prepared_sessions: dict[str, dict] = {}
+
+
+class QuestionTypeWeights(BaseModel):
+    """Custom question type weights."""
+    behavioral: int = Field(default=25, ge=0, le=100)
+    technical: int = Field(default=25, ge=0, le=100)
+    situational: int = Field(default=20, ge=0, le=100)
+    experience: int = Field(default=20, ge=0, le=100)
+    cultural_fit: int = Field(default=10, ge=0, le=100)
+    problem_solving: int = Field(default=0, ge=0, le=100)
 
 
 class CreateSessionRequest(BaseModel):
@@ -67,6 +104,21 @@ class CreateSessionRequest(BaseModel):
         default=None,
         description="Target job role ID (e.g., 'software_engineer', 'product_manager')",
     )
+    # Company name for interviewer introduction (overrides persona.company and JD company)
+    company_name: Optional[str] = Field(
+        default=None,
+        description="Company name for interviewer to use (e.g., 'Acme Corp')",
+    )
+    grading_scale: Optional[str] = Field(
+        default="normal",
+        pattern="^(relaxed|normal|critical)$",
+        description="Strictness of interview grading",
+    )
+    # Custom question type weights (overrides persona-based defaults)
+    question_type_weights: Optional[QuestionTypeWeights] = Field(
+        default=None,
+        description="Custom weights for question type distribution",
+    )
 
 
 class SessionControlRequest(BaseModel):
@@ -97,6 +149,7 @@ class SessionResponse(BaseModel):
     gap_question_tone: Optional[str] = None
     question_distribution: Optional[str] = None
     target_role: Optional[str] = None
+    grading_scale: Optional[str] = "normal"
 
     class Config:
         from_attributes = True
@@ -153,6 +206,12 @@ async def create_session(
 
     # Create session with CREATED status - transitions to ACTIVE when WebSocket connects
     now = datetime.utcnow()
+
+    # Serialize question type weights if provided
+    question_type_weights_json = None
+    if request.question_type_weights:
+        question_type_weights_json = json.dumps(request.question_type_weights.model_dump())
+
     session = InterviewSession(
         id=generate_uuid(),
         profile_id=profile_id,
@@ -169,6 +228,8 @@ async def create_session(
         gap_question_tone=request.gap_question_tone,
         question_distribution=request.question_distribution,
         target_role=request.target_role,
+        grading_scale=request.grading_scale,
+        question_type_weights=question_type_weights_json,
     )
 
     db.add(session)
@@ -193,6 +254,7 @@ async def create_session(
         gap_question_tone=session.gap_question_tone,
         question_distribution=session.question_distribution,
         target_role=session.target_role,
+        grading_scale=session.grading_scale,
     )
 
 
@@ -398,7 +460,7 @@ async def control_session(
 
         async def generate_report():
             try:
-                async with get_session() as bg_db:
+                async with get_db_session() as bg_db:
                     # Re-fetch session in new db context
                     session_result = await bg_db.execute(
                         select(InterviewSession).where(InterviewSession.id == the_session_id)
@@ -549,6 +611,9 @@ async def prepare_session(
     profile_id: str,
     session_id: str,
     time_of_day: Optional[str] = None,  # morning, afternoon, or evening
+    company_name: Optional[str] = None,  # Company name for interviewer introduction
+    candidate_title: Optional[str] = None,  # Candidate's title/role for personalized greeting
+    candidate_name: Optional[str] = None,  # Candidate's name for personalized greeting
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -598,7 +663,8 @@ async def prepare_session(
             job_description_text = job_description.raw_text
 
     # Calculate expected questions based on duration (~3 min per question)
-    total_questions = max(3, session.duration_minutes // 3)
+    # Ensure at least 5 questions are generated (requested for Quick Mode)
+    total_questions = max(5, session.duration_minutes // 3)
 
     # Validate time_of_day
     valid_times = {"morning", "afternoon", "evening"}
@@ -637,58 +703,101 @@ async def prepare_session(
         voice_model = persona.voice_model if hasattr(persona, 'voice_model') else None
 
         try:
-            # Step 1: Generate greeting (10% of progress)
-            yield f"data: {json.dumps({'step': 'greeting_text', 'progress': 3, 'message': 'Creating personalized greeting...'})}\n\n"
+            # Step 0: Determine effective company name
+            # Priority:
+            #   1. JobDescription company (if JD is used)
+            #   2. Profile's default_company preference (user setting)
+            #   3. API param company_name (if provided)
+            #   4. Hardcoded fallback "Acme"
+
+            effective_company = None
+            jd_analysis = None
+
+            # Step 1: If we have a JobDescription, use its company
+            if job_description and job_description.company:
+                effective_company = job_description.company
+                print(f"[Prepare] Using company from JobDescription: {effective_company}")
+
+            # Step 1b: If JD text exists but no company yet, analyze JD for company
+            if not effective_company and job_description_text:
+                yield f"data: {json.dumps({'step': 'jd_analysis', 'progress': 10, 'message': 'Analyzing job description...'})}\n\n"
+                jd_analysis = await jd_analyzer.analyze(job_description_text)
+                if jd_analysis and jd_analysis.company and jd_analysis.company != "Unknown":
+                    effective_company = jd_analysis.company
+                    print(f"[Prepare] Using company from JD analysis: {effective_company}")
+
+            # Step 2: If no JD company, use profile's default_company preference
+            if not effective_company and profile:
+                profile_default_company = profile.preferences.get('default_company')
+                if profile_default_company:
+                    effective_company = profile_default_company
+                    print(f"[Prepare] Using company from profile preferences: {effective_company}")
+
+            # Step 3: Use API param if provided and still no company
+            if not effective_company and company_name:
+                effective_company = company_name
+                print(f"[Prepare] Using company from API param: {effective_company}")
+
+            # Step 4: Final fallback to "Acme"
+            if not effective_company:
+                effective_company = "Acme"
+                print(f"[Prepare] Using fallback company: {effective_company}")
+
+            # Determine effective job title
+            # Priority: JobDescription model field > session.target_role > JD analysis > persona role
+            effective_job_title = session.target_role
+            if job_description and job_description.title:
+                effective_job_title = job_description.title
+            
+            if (not effective_job_title or effective_job_title == "Unknown") and jd_analysis:
+                effective_job_title = jd_analysis.job_title
+            
+            if not effective_job_title:
+                effective_job_title = persona.role if hasattr(persona, 'role') else "the position"
+
+            # Step 1: Generate greeting (15% of progress)
+            yield f"data: {json.dumps({'step': 'greeting_text', 'progress': 15, 'message': 'Creating personalized greeting...'})}\n\n"
 
             greeting = await llm.generate_greeting(
                 persona_name=persona.name,
                 persona_role=persona.role,
                 candidate_context=profile.resume_text if profile else None,
                 time_of_day=greeting_time,
+                company_name=effective_company,
+                candidate_title=candidate_title,
+                candidate_name=candidate_name,
             )
             prepared_content["greeting"] = greeting
 
-            yield f"data: {json.dumps({'step': 'greeting_audio', 'progress': 5, 'message': 'Generating greeting audio...'})}\n\n"
+            # Step 1.2: Generate interviewer self-introduction (25% of progress)
+            yield f"data: {json.dumps({'step': 'interviewer_intro_text', 'progress': 25, 'message': 'Preparing interviewer introduction...'})}\n\n"
 
-            greeting_tts = await tts.synthesize(greeting, voice_model=voice_model)
-            if greeting_tts and greeting_tts.audio_data:
-                # Store as base64 for JSON serialization
-                import base64
-                prepared_content["greeting_audio"] = base64.b64encode(greeting_tts.audio_data).decode()
-                prepared_content["greeting_duration_ms"] = greeting_tts.duration_ms
+            # Build company phrase for prompt
+            # Always include company name if provided
+            company_phrase = f" at {effective_company}" if effective_company else ""
+            company_example = effective_company if effective_company else "the company"
 
-            # Step 1.2: Generate interviewer self-introduction (7-9% of progress)
-            yield f"data: {json.dumps({'step': 'interviewer_intro_text', 'progress': 7, 'message': 'Preparing interviewer introduction...'})}\n\n"
-
-            interviewer_intro_prompt = f"""You are {persona.name}, a {persona.role} conducting a job interview.
+            interviewer_intro_prompt = f"""You are {persona.name}, a {persona.role}{company_phrase} conducting a job interview for the {effective_job_title} position.
 After the candidate responds to your greeting, you should briefly introduce yourself.
-Include: your name, your role/what you do, and what to expect in the interview.
+Include: your name, your role/what you do{company_phrase}, and what to expect in the interview.
 Keep it brief and natural (2-3 sentences). Be warm but professional.
 
 IMPORTANT: Output ONLY your self-introduction. No options, no alternatives, no meta-commentary.
 Just the exact words you would say to the candidate.
 
-Example: "Great to meet you! So, a little about me - I'm {persona.name}, and I work as a {persona.role} here. Today we'll go through some questions about your experience and skills, and you'll also have a chance to ask me any questions at the end."
+Example: "Great to meet you! So, a little about me - I'm {persona.name}, and I work as a {persona.role} at {company_example}. Today we'll go through some questions about your experience and skills, and you'll also have a chance to ask me any questions at the end."
 
 Your self-introduction:"""
 
             interviewer_intro_response = await llm.generate(interviewer_intro_prompt)
-            interviewer_intro = interviewer_intro_response.text.strip().strip('"').strip()
+            interviewer_intro = strip_quotes(interviewer_intro_response.text)
             # If LLM still returned options, extract first meaningful content
             if "Option" in interviewer_intro or "**" in interviewer_intro:
-                interviewer_intro = f"Great to meet you! I'm {persona.name}, and I work as a {persona.role} here. Today we'll go through some questions about your experience and skills, and you'll also have a chance to ask me any questions at the end."
+                interviewer_intro = f"Great to meet you! I'm {persona.name}, and I work as a {persona.role}{company_phrase}. Today we'll go through some questions about your experience and skills, and you'll also have a chance to ask me any questions at the end."
             prepared_content["interviewer_intro"] = interviewer_intro
 
-            yield f"data: {json.dumps({'step': 'interviewer_intro_audio', 'progress': 9, 'message': 'Generating interviewer intro audio...'})}\n\n"
-
-            interviewer_intro_tts = await tts.synthesize(interviewer_intro, voice_model=voice_model)
-            if interviewer_intro_tts and interviewer_intro_tts.audio_data:
-                import base64
-                prepared_content["interviewer_intro_audio"] = base64.b64encode(interviewer_intro_tts.audio_data).decode()
-                prepared_content["interviewer_intro_duration_ms"] = interviewer_intro_tts.duration_ms
-
-            # Step 1.5: Generate intro question "Tell me about yourself" (11-13% of progress)
-            yield f"data: {json.dumps({'step': 'intro_text', 'progress': 11, 'message': 'Preparing intro question...'})}\n\n"
+            # Step 1.5: Generate intro question "Tell me about yourself" (25% of progress)
+            yield f"data: {json.dumps({'step': 'intro_text', 'progress': 25, 'message': 'Preparing intro question...'})}\n\n"
 
             # Generate a contextual "tell me about yourself" intro
             intro_prompt = f"""You are {persona.name}, a {persona.role} conducting a job interview.
@@ -703,7 +812,7 @@ Example output: "So, tell me a little about yourself and what brings you here to
 Your question:"""
 
             intro_response = await llm.generate(intro_prompt)
-            intro_question = intro_response.text.strip().strip('"').strip()
+            intro_question = strip_quotes(intro_response.text)
             # If LLM still returned options, extract just the first question
             if "Option" in intro_question or "**" in intro_question:
                 # Try to extract first quoted question
@@ -716,26 +825,19 @@ Your question:"""
                     intro_question = "So, tell me a little about yourself and what brings you here today."
             prepared_content["intro_question"] = intro_question
 
-            yield f"data: {json.dumps({'step': 'intro_audio', 'progress': 13, 'message': 'Generating intro question audio...'})}\n\n"
-
-            intro_tts = await tts.synthesize(intro_question, voice_model=voice_model)
-            if intro_tts and intro_tts.audio_data:
-                import base64
-                prepared_content["intro_audio"] = base64.b64encode(intro_tts.audio_data).decode()
-                prepared_content["intro_duration_ms"] = intro_tts.duration_ms
-
-            # Step 2: Analyze JD and generate questions (15-35% of progress)
+            # Step 2: Analyze JD and generate questions (35-80% of progress)
             questions = []
             jd_analysis = None
             resume_data = None
             skill_analysis = None
 
             if job_description_text:
-                yield f"data: {json.dumps({'step': 'jd_analysis', 'progress': 15, 'message': 'Analyzing job requirements...'})}\n\n"
-                jd_analysis = await jd_analyzer.analyze(job_description_text)
+                # jd_analysis already done above for the intro
+                if not jd_analysis:
+                    jd_analysis = await jd_analyzer.analyze(job_description_text)
 
                 if profile and (profile.resume_data_cache or profile.resume_text):
-                    yield f"data: {json.dumps({'step': 'resume_parsing', 'progress': 17, 'message': 'Analyzing your resume...'})}\n\n"
+                    yield f"data: {json.dumps({'step': 'resume_parsing', 'progress': 40, 'message': 'Analyzing your resume...'})}\n\n"
 
                     # Use cached resume data if available, otherwise parse fresh
                     if profile.resume_data_cache:
@@ -756,7 +858,7 @@ Your question:"""
                         cached = job_description.skill_match_cache
                         if cached.get("resume_hash") == resume_hash:
                             cached_match = cached
-                            yield f"data: {json.dumps({'step': 'skill_analysis', 'progress': 18, 'message': 'Using cached skill match analysis...'})}\n\n"
+                            yield f"data: {json.dumps({'step': 'skill_analysis', 'progress': 45, 'message': 'Using cached skill match analysis...'})}\n\n"
 
                     if cached_match:
                         # Use cached SkillMatchAnalysis
@@ -777,7 +879,7 @@ Your question:"""
                         )
                     else:
                         # Compute fresh skill match analysis
-                        yield f"data: {json.dumps({'step': 'skill_analysis', 'progress': 18, 'message': 'Matching skills to job requirements...'})}\n\n"
+                        yield f"data: {json.dumps({'step': 'skill_analysis', 'progress': 45, 'message': 'Matching skills to job requirements...'})}\n\n"
                         skill_analysis = await jd_analyzer.analyze_skill_match(jd_analysis, resume_data)
 
                         # Update cache on JD if available
@@ -802,47 +904,30 @@ Your question:"""
                     match_msg = f"Found {len(skill_analysis.matched_skills)} matching skills"
                     if skill_analysis.gap_skills:
                         match_msg += f", {len(skill_analysis.gap_skills)} areas to explore"
-                    yield f"data: {json.dumps({'step': 'skill_match_complete', 'progress': 19, 'message': match_msg, 'matched_skills': skill_analysis.matched_skills[:5], 'gap_skills': skill_analysis.gap_skills[:3], 'match_percentage': skill_analysis.matched_percentage})}\n\n"
+                    yield f"data: {json.dumps({'step': 'skill_match_complete', 'progress': 48, 'message': match_msg, 'matched_skills': skill_analysis.matched_skills[:5], 'gap_skills': skill_analysis.gap_skills[:3], 'match_percentage': skill_analysis.matched_percentage})}\n\n"
 
             # Get session question generation config
             gap_tone = session.gap_question_tone or "growth"
             distribution = session.question_distribution or "balanced"
 
             # Generate all questions with skill analysis (when available)
-            if skill_analysis or jd_analysis:
-                yield f"data: {json.dumps({'step': 'question_text', 'progress': 20, 'message': f'Generating {total_questions} tailored interview questions...'})}\n\n"
+            # Generate questions (using QuestionGenerator for both tailored and generic scenarios)
+            yield f"data: {json.dumps({'step': 'question_text', 'progress': 50, 'message': f'Generating {total_questions} interview questions...'})}\n\n"
 
-                questions = await question_generator.generate_questions(
-                    jd_analysis=jd_analysis,
-                    resume_data=resume_data,
-                    skill_analysis=skill_analysis,
-                    persona_role=persona.role,
-                    num_questions=total_questions,
-                    gap_question_tone=gap_tone,
-                    question_distribution=distribution,
-                )
+            questions = await question_generator.generate_questions(
+                jd_analysis=jd_analysis,
+                resume_data=resume_data,
+                skill_analysis=skill_analysis,
+                persona_role=persona.role,
+                company_name=effective_company,
+                num_questions=total_questions,
+                gap_question_tone=gap_tone,
+                question_distribution=distribution,
+            )
 
-                yield f"data: {json.dumps({'step': 'questions_generated', 'progress': 35, 'message': f'Generated {len(questions)} questions', 'questions_generated': len(questions), 'total_questions': total_questions})}\n\n"
-            else:
-                # Fallback: Generate questions one by one for generic sessions
-                progress_per_question_text = 15 / max(1, total_questions)  # 20-35% range
-                for i in range(total_questions):
-                    progress = 20 + int((i + 1) * progress_per_question_text)
-                    yield f"data: {json.dumps({'step': 'question_text', 'progress': progress, 'message': f'Generating question {i+1} of {total_questions}...', 'questions_generated': i + 1, 'total_questions': total_questions})}\n\n"
+            yield f"data: {json.dumps({'step': 'questions_generated', 'progress': 75, 'message': f'Generated {len(questions)} questions', 'questions_generated': len(questions), 'total_questions': total_questions})}\n\n"
 
-                    q_response = await llm.generate_question(
-                        context=f"Role: {persona.role}",
-                        previous_response=None,
-                        job_description=None,
-                        question_type="behavioral",
-                    )
-                    # generate_question returns InterviewQuestion with .question attribute
-                    q = q_response if q_response else type('Question', (), {'question': "Tell me about yourself and your experience."})()
-
-                    if q:
-                        questions.append(q)
-
-            yield f"data: {json.dumps({'step': 'questions_ordering', 'progress': 36, 'message': 'Ordering questions by difficulty and topic...', 'questions_generated': len(questions), 'total_questions': total_questions})}\n\n"
+            yield f"data: {json.dumps({'step': 'questions_ordering', 'progress': 78, 'message': 'Ordering questions by difficulty and topic...', 'questions_generated': len(questions), 'total_questions': total_questions})}\n\n"
 
             # Order questions by type (easier first, harder later)
             if questions:
@@ -870,33 +955,17 @@ Your question:"""
             actual_question_count = len(prepared_content["questions"])
 
             # Emit an event with the final question count after ordering
-            yield f"data: {json.dumps({'step': 'questions_finalized', 'progress': 37, 'message': f'Prepared {actual_question_count} interview questions', 'questions_generated': actual_question_count, 'total_questions': actual_question_count})}\n\n"
+            yield f"data: {json.dumps({'step': 'questions_finalized', 'progress': 80, 'message': f'Prepared {actual_question_count} interview questions', 'questions_generated': actual_question_count, 'total_questions': actual_question_count})}\n\n"
 
-            # Step 3: Generate TTS for each DEDUPLICATED question (38-70% of progress)
-            # Note: Don't send questions_prepared here to avoid resetting the UI counter
-            yield f"data: {json.dumps({'step': 'question_audio_start', 'progress': 38, 'message': f'Converting {actual_question_count} questions to speech...', 'total_questions': actual_question_count})}\n\n"
+            # Loop for audio generation REMOVED as per optimization request (T2024-SPEED)
+            # We will generate TTS on-the-fly during the interview
 
-            progress_per_question = 32 / max(1, actual_question_count)  # 38-70% range
-            # Use prepared_content["questions"] which is the deduplicated list
-            for i, question_text in enumerate(prepared_content["questions"]):
-                progress = 38 + int((i + 1) * progress_per_question)
+            # Step 3.5: Generate candidate questions transition (85% of progress)
+            yield f"data: {json.dumps({'step': 'candidate_questions_transition_text', 'progress': 85, 'message': 'Preparing candidate questions transition...'})}\n\n"
 
-                yield f"data: {json.dumps({'step': 'question_audio', 'progress': progress, 'message': f'Generating voice for question {i+1} of {actual_question_count}...', 'questions_prepared': i + 1, 'total_questions': actual_question_count})}\n\n"
-
-                q_tts = await tts.synthesize(question_text, voice_model=voice_model)
-                if q_tts and q_tts.audio_data:
-                    import base64
-                    prepared_content["question_audio"].append({
-                        "audio": base64.b64encode(q_tts.audio_data).decode(),
-                        "duration_ms": q_tts.duration_ms,
-                    })
-                else:
-                    prepared_content["question_audio"].append(None)
-
-            # Step 3.5: Generate candidate questions transition (72-76% of progress)
-            yield f"data: {json.dumps({'step': 'candidate_questions_transition_text', 'progress': 72, 'message': 'Preparing candidate questions transition...'})}\n\n"
-
-            transition_prompt = f"""You are {persona.name}, a {persona.role} conducting a job interview.
+            # Always include company name if provided
+            company_phrase = f" at {effective_company}" if effective_company else ""
+            transition_prompt = f"""You are {persona.name}, a {persona.role}{company_phrase} conducting a job interview.
 All the interview questions are done. Now you need to transition to letting the candidate ask questions.
 Generate a natural, warm remark to signal this transition (2-3 sentences).
 Example: "That's all the questions I have for you today. Now, I'd love to give you a chance to ask me anything.
@@ -904,34 +973,19 @@ Do you have any questions about the role, the team, or anything else?"
 Be conversational and encouraging."""
 
             transition_response = await llm.generate(transition_prompt)
-            transition_text = transition_response.text.strip().strip('"')
+            transition_text = strip_quotes(transition_response.text)
             prepared_content["candidate_questions_transition"] = transition_text
 
-            yield f"data: {json.dumps({'step': 'candidate_questions_transition_audio', 'progress': 75, 'message': 'Generating transition audio...'})}\n\n"
-
-            transition_tts = await tts.synthesize(transition_text, voice_model=voice_model)
-            if transition_tts and transition_tts.audio_data:
-                import base64
-                prepared_content["candidate_questions_transition_audio"] = base64.b64encode(transition_tts.audio_data).decode()
-                prepared_content["candidate_questions_transition_duration_ms"] = transition_tts.duration_ms
-
-            # Step 4: Generate closing (78-90% of progress)
-            yield f"data: {json.dumps({'step': 'closing_text', 'progress': 78, 'message': 'Creating closing remarks...'})}\n\n"
+            # Step 4: Generate closing (90% of progress)
+            yield f"data: {json.dumps({'step': 'closing_text', 'progress': 90, 'message': 'Creating closing remarks...'})}\n\n"
 
             closing = await llm.generate_closing(
                 persona_name=persona.name,
                 persona_role=persona.role,
                 questions_asked=len(questions),
+                company_name=effective_company,
             )
             prepared_content["closing"] = closing
-
-            yield f"data: {json.dumps({'step': 'closing_audio', 'progress': 85, 'message': 'Generating closing audio...'})}\n\n"
-
-            closing_tts = await tts.synthesize(closing, voice_model=voice_model)
-            if closing_tts and closing_tts.audio_data:
-                import base64
-                prepared_content["closing_audio"] = base64.b64encode(closing_tts.audio_data).decode()
-                prepared_content["closing_duration_ms"] = closing_tts.duration_ms
 
             # Store prepared content
             _prepared_sessions[session_id] = prepared_content
@@ -991,7 +1045,7 @@ async def get_preparation_status(
         status="pending",
         progress=0,
         current_step="not_started",
-        total_questions=max(3, session.duration_minutes // 3),
+        total_questions=max(5, session.duration_minutes // 3),
         questions_prepared=0,
         greeting_ready=False,
         closing_ready=False,
@@ -1082,63 +1136,13 @@ async def prepare_mock_session(
     # Generate audio for all content
     prepared_content = {
         "greeting": mock_greeting,
-        "greeting_audio": None,
-        "greeting_duration_ms": 0,
+        # Audio fields removed as we generate on-the-fly
         "interviewer_intro": mock_interviewer_intro,
-        "interviewer_intro_audio": None,
-        "interviewer_intro_duration_ms": 0,
         "intro_question": mock_intro,
-        "intro_audio": None,
-        "intro_duration_ms": 0,
         "questions": [mock_question],
-        "question_audio": [],
         "candidate_questions_transition": mock_transition,
-        "candidate_questions_transition_audio": None,
-        "candidate_questions_transition_duration_ms": 0,
         "closing": mock_closing,
-        "closing_audio": None,
-        "closing_duration_ms": 0,
     }
-
-    # Generate greeting audio
-    greeting_tts = await tts.synthesize(mock_greeting, voice_model=voice_model)
-    if greeting_tts and greeting_tts.audio_data:
-        prepared_content["greeting_audio"] = base64.b64encode(greeting_tts.audio_data).decode()
-        prepared_content["greeting_duration_ms"] = greeting_tts.duration_ms
-
-    # Generate interviewer intro audio
-    interviewer_intro_tts = await tts.synthesize(mock_interviewer_intro, voice_model=voice_model)
-    if interviewer_intro_tts and interviewer_intro_tts.audio_data:
-        prepared_content["interviewer_intro_audio"] = base64.b64encode(interviewer_intro_tts.audio_data).decode()
-        prepared_content["interviewer_intro_duration_ms"] = interviewer_intro_tts.duration_ms
-
-    # Generate intro audio
-    intro_tts = await tts.synthesize(mock_intro, voice_model=voice_model)
-    if intro_tts and intro_tts.audio_data:
-        prepared_content["intro_audio"] = base64.b64encode(intro_tts.audio_data).decode()
-        prepared_content["intro_duration_ms"] = intro_tts.duration_ms
-
-    # Generate question audio
-    question_tts = await tts.synthesize(mock_question, voice_model=voice_model)
-    if question_tts and question_tts.audio_data:
-        prepared_content["question_audio"].append({
-            "audio": base64.b64encode(question_tts.audio_data).decode(),
-            "duration_ms": question_tts.duration_ms,
-        })
-    else:
-        prepared_content["question_audio"].append(None)
-
-    # Generate candidate questions transition audio
-    transition_tts = await tts.synthesize(mock_transition, voice_model=voice_model)
-    if transition_tts and transition_tts.audio_data:
-        prepared_content["candidate_questions_transition_audio"] = base64.b64encode(transition_tts.audio_data).decode()
-        prepared_content["candidate_questions_transition_duration_ms"] = transition_tts.duration_ms
-
-    # Generate closing audio
-    closing_tts = await tts.synthesize(mock_closing, voice_model=voice_model)
-    if closing_tts and closing_tts.audio_data:
-        prepared_content["closing_audio"] = base64.b64encode(closing_tts.audio_data).decode()
-        prepared_content["closing_duration_ms"] = closing_tts.duration_ms
 
     # Store prepared content
     _prepared_sessions[session_id] = prepared_content
@@ -1314,11 +1318,11 @@ async def upload_snapshot(
             detail=f"Session not found: {session_id}",
         )
 
-    # Only accept snapshots for active sessions
-    if session.status not in [SessionStatus.ACTIVE.value, SessionStatus.CREATED.value]:
+    # Only accept snapshots for active or paused sessions
+    if session.status not in [SessionStatus.ACTIVE.value, SessionStatus.CREATED.value, SessionStatus.PAUSED.value]:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Can only upload snapshots for active sessions",
+            detail="Can only upload snapshots for active or paused sessions",
         )
 
     try:

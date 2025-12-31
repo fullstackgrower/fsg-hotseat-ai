@@ -12,6 +12,7 @@ export type SessionPhase = 'greeting' | 'introduction' | 'qa' | 'candidate_quest
 export type Gender = 'male' | 'female' | 'neutral';
 export type SeniorityLevel = 'entry' | 'mid' | 'senior' | 'lead' | 'executive';
 export type InterviewMode = 'quick_start' | 'targeted' | 'random';
+export type GradingScale = 'relaxed' | 'normal' | 'critical';
 
 // =============================================================================
 // User Profile
@@ -26,14 +27,27 @@ export interface UserProfile {
   storage_path: string;
   created_at: string;
   updated_at: string;
+  // Convenience fields (from preferences)
+  target_role?: string;
+  experience_level?: 'junior' | 'mid' | 'senior' | 'lead';
 }
 
 export interface UserPreferences {
   default_duration_minutes?: number;
   default_persona_id?: string;
+  default_company?: string;
+  default_grading_scale?: GradingScale;
   video_enabled?: boolean;
   theme?: 'light' | 'dark' | 'system';
   auto_save_interval_seconds?: number;
+  // Analysis settings
+  eye_contact_threshold?: number;
+  face_detection_confidence?: number;
+  facial_expression_enabled?: boolean;
+  gesture_detection_enabled?: boolean;
+  // Profile settings
+  target_role?: string;
+  experience_level?: 'junior' | 'mid' | 'senior' | 'lead';
 }
 
 export interface CreateProfileRequest {
@@ -115,6 +129,17 @@ export interface InterviewSession {
   gap_question_tone?: string | null;
   question_distribution?: string | null;
   target_role?: string | null;
+  grading_scale?: GradingScale | null;
+}
+
+// Question type weights for customizing interview question distribution
+export interface QuestionTypeWeights {
+  behavioral: number;
+  technical: number;
+  situational: number;
+  experience: number;
+  cultural_fit: number;
+  problem_solving: number;
 }
 
 export interface CreateSessionRequest {
@@ -129,6 +154,11 @@ export interface CreateSessionRequest {
   question_distribution?: 'balanced' | 'match_heavy' | 'resume_heavy';
   // Target role for generating appropriate questions
   target_role?: string;
+  grading_scale?: GradingScale;
+  // Whether to include resume for question tailoring
+  include_resume?: boolean;
+  // Custom question type weights (overrides defaults)
+  question_type_weights?: QuestionTypeWeights;
 }
 
 export interface SessionControlRequest {
@@ -142,7 +172,10 @@ export interface SessionControlRequest {
 export interface QADetail {
   question_number: number;
   question: string;
+  question_id?: string;
   answer: string;
+  answer_id?: string;
+  phase?: string;
   skipped: boolean;
   scores: {
     overall: number;
@@ -262,13 +295,15 @@ export interface PerformanceReport {
 }
 
 export interface FeedbackItem {
-  timestamp_ms: number;
-  question: string;
-  response_excerpt: string;
-  category: 'clarity' | 'technical' | 'confidence' | 'relevance';
+  timestamp_ms?: number;
+  question?: string;
+  response_excerpt?: string;
+  category: string;
   score: number;
   feedback: string;
   suggestion: string;
+  phase?: string;
+  related_entry_ids?: string[];
 }
 
 export interface NonverbalFeedback {
@@ -281,6 +316,7 @@ export interface NonverbalObservation {
   timestamp_ms: number;
   type: 'eye_contact' | 'posture' | 'gesture';
   finding: string;
+  detail: string;
   suggestion?: string;
 }
 
@@ -381,10 +417,12 @@ export interface SessionTranscript {
 }
 
 export interface TranscriptEntry {
-  timestamp_ms: number;
+  id: string;
+  timestamp: string;
+  timestamp_ms?: number;
   speaker: 'interviewer' | 'candidate';
   text: string;
-  phase: SessionPhase;
+  phase?: string;
   confidence_indicators?: ConfidenceIndicators;
 }
 

@@ -12,6 +12,30 @@ from typing import AsyncGenerator, Optional, TYPE_CHECKING
 if TYPE_CHECKING:
     from src.services.question_generator import InterviewQuestion as QGInterviewQuestion
 
+
+def strip_quotes(text: str) -> str:
+    """Strip surrounding quotes (single, double, or curly) from LLM output."""
+    if not text:
+        return text
+    result = text.strip()
+    # Define quote pairs to strip (opening, closing)
+    quote_pairs = [
+        ('"', '"'),   # Straight double quotes
+        ("'", "'"),   # Straight single quotes
+        ('"', '"'),   # Curly double quotes
+        (''', '''),   # Curly single quotes
+    ]
+    # Keep stripping quotes until none remain at edges
+    changed = True
+    while changed and result:
+        changed = False
+        for open_q, close_q in quote_pairs:
+            if result.startswith(open_q) and result.endswith(close_q):
+                result = result[len(open_q):-len(close_q)].strip()
+                changed = True
+                break
+    return result
+
 logger = logging.getLogger(__name__)
 
 # Response cache TTL in seconds (T158)
@@ -160,6 +184,27 @@ class LLMService:
         self._cache = ResponseCache() if enable_cache else None
         self._cache_enabled = enable_cache
 
+    def _get_strictness_prompt(self, grading_scale: str = "normal") -> str:
+        """Get strictness guidelines based on the grading scale."""
+        if grading_scale == "critical":
+            return (
+                "You are an EXTREMELY CRITICAL interview evaluator. You hold the candidate to the highest elite standards. "
+                "Most answers should score between 20-40%. Only master-level responses with exceptional detail, "
+                "specific metrics, and perfect structure should score above 70%."
+            )
+        elif grading_scale == "relaxed":
+            return (
+                "You are a SUPPORTIVE and encouraging interview coach. While you should be honest, you should look for "
+                "potential and give the candidate the benefit of the doubt. Most answers should score between 60-80%. "
+                "Provide constructive feedback that focuses on small steps for improvement."
+            )
+        else: # normal
+            return (
+                "You are a professional interview evaluator. You evaluate responses fairly but strictly. "
+                "Acknowledge good points but don't ignore gaps. Most average interview answers should score between 40-60%. "
+                "Scores above 80% should be reserved for truly standout responses."
+            )
+
     @property
     def is_available(self) -> bool:
         """Check if Ollama is available."""
@@ -199,6 +244,7 @@ class LLMService:
         system_prompt: Optional[str] = None,
         stream: bool = False,
         use_cache: bool = True,
+        json_mode: bool = False,
     ) -> LLMResponse:
         """
         Generate text from the LLM.
@@ -208,6 +254,7 @@ class LLMService:
             system_prompt: Optional system prompt
             stream: Whether to stream the response
             use_cache: Whether to use response caching (T158)
+            json_mode: Whether to request JSON formatted output
 
         Returns:
             LLMResponse with generated text
@@ -230,14 +277,21 @@ class LLMService:
                 messages.append({"role": "system", "content": system_prompt})
             messages.append({"role": "user", "content": prompt})
 
-            response = await self._client.chat(
-                model=self.config.model_name,
-                messages=messages,
-                options={
+            # Build request kwargs
+            request_kwargs = {
+                "model": self.config.model_name,
+                "messages": messages,
+                "options": {
                     "temperature": self.config.temperature,
                     "num_predict": self.config.max_tokens,
                 },
-            )
+            }
+
+            # Add JSON format if requested
+            if json_mode:
+                request_kwargs["format"] = "json"
+
+            response = await self._client.chat(**request_kwargs)
 
             result = LLMResponse(
                 text=response["message"]["content"],
@@ -369,6 +423,7 @@ Respond with ONLY the question text, no additional commentary."""
         question: str,
         response: str,
         job_description: Optional[str] = None,
+        grading_scale: str = "normal",
     ) -> dict:
         """
         Analyze a candidate's response.
@@ -377,6 +432,7 @@ Respond with ONLY the question text, no additional commentary."""
             question: The interview question
             response: Candidate's response
             job_description: Optional job description for relevance scoring
+            grading_scale: Strictness of grading (relaxed, normal, critical)
 
         Returns:
             Analysis results with scores and feedback
@@ -384,10 +440,11 @@ Respond with ONLY the question text, no additional commentary."""
         # Calculate response metrics for context
         word_count = len(response.split())
 
-        system_prompt = """You are a STRICT interview evaluator from a top tech company.
-You must evaluate responses CRITICALLY - most interview answers are mediocre and should score 40-60%.
+        strictness_guidelines = self._get_strictness_prompt(grading_scale)
 
-SCORING CRITERIA (be strict!):
+        system_prompt = f"""{strictness_guidelines}
+
+SCORING CRITERIA:
 
 CLARITY (0-100):
 - 0-20: Incoherent, rambling, or incomprehensible
@@ -396,11 +453,11 @@ CLARITY (0-100):
 - 61-80: Well-organized with clear points, easy to follow
 - 81-100: Exceptionally clear, perfect structure, compelling narrative
 
-TECHNICAL ACCURACY (0-100):
-- 0-20: Factually wrong or no technical content when expected
-- 21-40: Vague or superficial, lacks any specific technical details
+DOMAIN EXPERTISE (0-100):
+- 0-20: Factually wrong or no relevant domain knowledge demonstrated
+- 21-40: Vague or superficial, lacks any specific professional details
 - 41-60: Some correct concepts but missing depth, no concrete examples
-- 61-80: Accurate with good depth, includes specific technologies/methods
+- 61-80: Accurate with good depth, includes specific methods/approaches
 - 81-100: Expert-level depth, precise terminology, demonstrates mastery
 
 CONFIDENCE (0-100):
@@ -417,14 +474,14 @@ RELEVANCE (0-100):
 - 61-80: Directly answers question with appropriate detail
 - 81-100: Perfectly targeted, addresses all aspects with insight
 
-CRITICAL PENALTIES (apply these!):
-- Short answers (<30 words): Max 40% for clarity, max 50% for technical
-- No specific examples: Max 60% for relevance and technical
+PENALTIES & BONUSES:
+- Short answers (<30 words): Max 40% for clarity, max 50% for domain expertise
+- No specific examples: Max 60% for relevance and domain expertise
 - Generic/vague statements: Max 50% across all scores
-- No metrics/numbers when discussing achievements: Max 60% for technical
+- No metrics/numbers when discussing achievements: Max 60% for domain expertise
 - Doesn't use STAR method for behavioral questions: Max 50% for clarity
 
-Output JSON with: clarity_score, technical_accuracy_score, confidence_score, relevance_score, feedback, suggestion"""
+Output JSON with: clarity_score, domain_expertise_score, confidence_score, relevance_score, feedback, suggestion"""
 
         prompt = f"""Question: {question}
 
@@ -432,7 +489,7 @@ Candidate's Response ({word_count} words): {response}
 
 {f"Job Context: {job_description[:300]}..." if job_description else ""}
 
-Evaluate this response STRICTLY. Remember: average answers should score 40-60%, only exceptional answers score above 80%."""
+Evaluate this response according to the provided strictness guidelines."""
 
         llm_response = await self.generate(prompt, system_prompt, use_cache=False)
 
@@ -458,7 +515,7 @@ Evaluate this response STRICTLY. Remember: average answers should score 40-60%, 
             # Fallback analysis - treat unparsed responses as 0% score
             return {
                 "clarity_score": 0,
-                "technical_accuracy_score": 0,
+                "domain_expertise_score": 0,
                 "confidence_score": 0,
                 "relevance_score": 0,
                 "feedback": "",
@@ -471,6 +528,9 @@ Evaluate this response STRICTLY. Remember: average answers should score 40-60%, 
         persona_role: str,
         candidate_context: Optional[str] = None,
         time_of_day: Optional[str] = None,
+        company_name: Optional[str] = None,
+        candidate_title: Optional[str] = None,
+        candidate_name: Optional[str] = None,
     ) -> str:
         """Generate an interview greeting."""
         # Use appropriate time-based greeting
@@ -478,26 +538,101 @@ Evaluate this response STRICTLY. Remember: average answers should score 40-60%, 
                        "Good afternoon" if time_of_day == "afternoon" else \
                        "Good evening" if time_of_day == "evening" else "Hello"
 
-        system_prompt = f"""You are {persona_name}, a {persona_role} conducting a job interview.
+        # Always include company name if provided (including "Acme" fallback)
+        company_phrase = f" at {company_name}" if company_name else ""
+
+        # Build candidate description - prefer explicit name/title over parsing resume
+        candidate_info = ""
+        if candidate_name:
+            candidate_info += f" The candidate's name is {candidate_name}."
+        if candidate_title:
+            candidate_info += f" They are a {candidate_title}."
+
+        # Build greeting instructions
+        name_instruction = f"Address the candidate by name: {candidate_name}." if candidate_name else ""
+        title_instruction = f"Mention that you are excited to learn more about their experience as a {candidate_title}." if candidate_title else ""
+
+        system_prompt = f"""You are {persona_name}, a {persona_role}{company_phrase} conducting a job interview.{candidate_info}
 Generate a brief, professional greeting to start the interview.
 Start with "{time_greeting}" as the opening.
+{name_instruction}
+{title_instruction}
 Be warm but professional. Keep it to 2-3 sentences.
 
 IMPORTANT: Output ONLY the greeting itself. No options, no alternatives, no meta-commentary.
 Just the exact words you would say to the candidate."""
 
         prompt = "Generate ONE greeting to start the interview. Output only the greeting text, nothing else."
-        if candidate_context:
+        # Only pass resume context if no explicit name/title was provided
+        if not candidate_name and not candidate_title and candidate_context:
             prompt += f"\n\nCandidate context: {candidate_context[:200]}"
 
         response = await self.generate(prompt, system_prompt)
-        greeting = response.text.strip().strip('"')
+        greeting = strip_quotes(response.text)
 
         # If LLM returned options, fall back to default
         if "Option" in greeting or "**" in greeting or "Which one" in greeting:
-            greeting = f"{time_greeting}! Thanks for taking the time to meet with me today. I'm {persona_name}, and I'm looking forward to learning more about your background and experience."
+            name_part = f", {candidate_name}" if candidate_name else ""
+            title_phrase = f" as a {candidate_title}" if candidate_title else ""
+            greeting = f"{time_greeting}{name_part}! Thanks for taking the time to meet with me today. I'm {persona_name}, and I'm looking forward to learning more about your background{title_phrase}."
 
         return greeting
+
+    async def classify_input(
+        self,
+        question: str,
+        user_input: str,
+    ) -> dict:
+        """
+        Classify candidate's input relative to the current question.
+
+        Args:
+            question: The interview question asked
+            user_input: Candidate's input
+
+        Returns:
+            Dictionary with classification and suggested response
+        """
+        system_prompt = """You are an interview assistant.
+Analyze the candidate's input in relation to the current interview question.
+Classify the input into one of these categories:
+- "answer": The candidate is providing an answer to the question.
+- "clarification": The candidate is asking for more details, clarification, or a repetition of the question.
+- "other": The candidate is saying something unrelated or asking to skip.
+
+If it's a "clarification" or "other", provide a helpful, professional response as the interviewer.
+If it's an "answer", provide an empty string for suggested_response.
+
+Respond with ONLY valid JSON:
+{
+  "classification": "answer" | "clarification" | "other",
+  "reason": "short explanation",
+  "suggested_response": "The interviewer's response if classification is not 'answer'"
+}"""
+
+        prompt = f"Question: {question}\nCandidate Input: {user_input}"
+
+        try:
+            llm_response = await self.generate(prompt, system_prompt, use_cache=False)
+            import json
+            text = llm_response.text.strip()
+            if text.startswith("```json"):
+                text = text[7:]
+            elif text.startswith("```"):
+                text = text[3:]
+            if text.endswith("```"):
+                text = text[:-3]
+            text = text.strip()
+
+            result = json.loads(text)
+            return result
+        except Exception as e:
+            logger.warning(f"Failed to classify input: {e}")
+            return {
+                "classification": "answer",
+                "reason": "fallback default",
+                "suggested_response": ""
+            }
 
     async def generate_response(
         self,
@@ -542,9 +677,12 @@ Match your enthusiasm to the depth of their response."""
         persona_name: str,
         persona_role: str,
         questions_asked: int,
+        company_name: Optional[str] = None,
     ) -> str:
         """Generate closing remarks."""
-        system_prompt = f"""You are {persona_name}, a {persona_role}, conducting a job interview.
+        # Always include company name if provided (including "Acme" fallback)
+        company_phrase = f" at {company_name}" if company_name else ""
+        system_prompt = f"""You are {persona_name}, a {persona_role}{company_phrase}, conducting a job interview.
 Generate brief closing remarks for an interview that covered {questions_asked} questions.
 
 IMPORTANT: Output ONLY ONE closing statement. Do NOT provide multiple options or alternatives.
@@ -556,7 +694,7 @@ Keep it to 2-3 natural sentences: thank the candidate and briefly mention next s
         prompt = "Generate the closing remarks now."
 
         response = await self.generate(prompt, system_prompt)
-        closing = response.text.strip()
+        closing = strip_quotes(response.text)
 
         # If LLM returned multiple options anyway, extract just the first one
         if "Option" in closing or "**Option" in closing:
@@ -567,7 +705,7 @@ Keep it to 2-3 natural sentences: thank the candidate and briefly mention next s
                 # Skip option headers and find actual content
                 if line and not line.startswith("Option") and not line.startswith("**Option") and not line.startswith("---"):
                     if not line.startswith("*") and len(line) > 20:
-                        closing = line.strip('"').strip("*").strip()
+                        closing = strip_quotes(line.strip("*"))
                         break
 
         return closing
@@ -608,7 +746,7 @@ Respond with ONLY a JSON array of strings, no other text."""
 
         prompt = f"""Interview Performance Summary:
 - Clarity: {scores.get('clarity', 70)}%
-- Technical Accuracy: {scores.get('technical_accuracy', 70)}%
+- Domain Expertise: {scores.get('domain_expertise', scores.get('technical_accuracy', 70))}%
 - Confidence: {scores.get('confidence', 70)}%
 - Relevance: {scores.get('relevance', 70)}%
 {jd_info}
@@ -1011,7 +1149,7 @@ Keep it under 100 words. Do not use bullet points or lists."""
         prompt = f"""Interview Performance Summary{role_context}:
 - Overall Score: {overall_score}%
 - Clarity: {subscores.get('clarity', 70)}%
-- Technical Accuracy: {subscores.get('technical_accuracy', 70)}%
+- Domain Expertise: {subscores.get('domain_expertise', subscores.get('technical_accuracy', 70))}%
 - Confidence: {subscores.get('confidence', 70)}%
 - Relevance: {subscores.get('relevance', 70)}%
 - Communication: {subscores.get('communication', 70)}%
@@ -1037,7 +1175,7 @@ Write a brief executive summary:"""
             "Tell me about a time when you had to solve a difficult problem.",
             "What is your greatest professional achievement?",
             "How do you handle feedback and criticism?",
-            "Describe your approach to learning new technologies.",
+            "Describe your approach to learning new skills in your field.",
             "What motivates you in your work?",
         ]
 
@@ -1068,6 +1206,89 @@ Write a brief executive summary:"""
         self._client = None
         self._initialized = False
         logger.info("LLM service shutdown")
+
+
+    async def analyze_enhanced_metrics(
+        self,
+        question: str,
+        response: str,
+        word_count: int,
+        grading_scale: str = "normal",
+    ) -> dict:
+        """
+        Perform unified analysis of STAR, Communication, Problem Solving, and Leadership.
+        
+        Combines 4 separate LLM calls into 1 to improve performance.
+        """
+        strictness_guidelines = self._get_strictness_prompt(grading_scale)
+
+        system_prompt = f"""{strictness_guidelines}
+Perform a comprehensive analysis of the candidate's response across 4 dimensions:
+1. STAR Method (Situation, Task, Action, Result)
+2. Communication Quality
+3. Problem Solving Skills
+4. Leadership Signals
+
+SCORING GUIDELINES:
+- 0-40: Poor/Missing
+- 41-60: Average/Fair
+- 61-80: Good
+- 81-100: Excellent/Exceptional
+
+Respond with ONLY a valid JSON object matching this structure:
+{{
+  "star_analysis": {{
+    "situation": {{"present": bool, "score": int, "feedback": "string"}},
+    "task": {{"present": bool, "score": int, "feedback": "string"}},
+    "action": {{"present": bool, "score": int, "feedback": "string"}},
+    "result": {{"present": bool, "score": int, "feedback": "string"}},
+    "overall_star_score": int,
+    "improvement_suggestion": "string"
+  }},
+  "communication": {{
+    "articulation_score": int,
+    "specificity_score": int,
+    "structure_quality": "string",
+    "uses_metrics": bool,
+    "has_specific_examples": bool,
+    "overall_communication_score": int
+  }},
+  "problem_solving": {{
+    "problem_solving_score": int,
+    "feedback": "string"
+  }},
+  "leadership": {{
+    "leadership_score": int,
+    "feedback": "string"
+  }}
+}}"""
+        prompt = f"""Question: {question}
+Response ({word_count} words): {response}
+
+Analyze this response strictly across all dimensions."""
+
+        llm_response = await self.generate(prompt, system_prompt, use_cache=False)
+        
+        try:
+            import json
+            text = llm_response.text.strip()
+            if text.startswith("```json"):
+                text = text[7:]
+            elif text.startswith("```"):
+                text = text[3:]
+            if text.endswith("```"):
+                text = text[:-3]
+            text = text.strip()
+            
+            return json.loads(text)
+        except Exception:
+            # Return safe default structure with minimal scores
+            return {
+                "star_analysis": {"overall_star_score": 0},
+                "communication": {"overall_communication_score": 50},
+                "problem_solving": {"problem_solving_score": 50},
+                "leadership": {"leadership_score": 40}
+            }
 
 
 # Global instance

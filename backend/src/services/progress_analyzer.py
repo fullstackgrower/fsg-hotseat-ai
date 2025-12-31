@@ -178,15 +178,24 @@ class ProgressAnalyzer:
         self,
         reports: list[PerformanceReport],
     ) -> dict[str, float]:
-        """Calculate average scores by category."""
+        """Calculate average scores by category including enhanced metrics."""
         categories = {
+            # Core categories
             "clarity": [],
             "technical_accuracy": [],
             "confidence": [],
             "relevance": [],
+            # Enhanced behavioral categories
+            "communication": [],
+            "problem_solving": [],
+            "leadership": [],
+            "star_method": [],
+            "specificity": [],
+            "examples_usage": [],
         }
 
         for report in reports:
+            # Core scores
             if report.clarity_score:
                 categories["clarity"].append(report.clarity_score)
             if report.technical_accuracy_score:
@@ -195,6 +204,29 @@ class ProgressAnalyzer:
                 categories["confidence"].append(report.confidence_score)
             if report.relevance_score:
                 categories["relevance"].append(report.relevance_score)
+
+            # Enhanced scores
+            if report.communication_score:
+                categories["communication"].append(report.communication_score)
+            if report.problem_solving_score:
+                categories["problem_solving"].append(report.problem_solving_score)
+            if report.leadership_score:
+                categories["leadership"].append(report.leadership_score)
+
+            # STAR method score from JSON
+            if report.star_analysis:
+                star_score = report.star_analysis.get("overall_star_score")
+                if star_score:
+                    categories["star_method"].append(star_score)
+
+            # Answer structure scores from JSON
+            if report.answer_structure_analysis:
+                specificity = report.answer_structure_analysis.get("specificity_score")
+                examples = report.answer_structure_analysis.get("examples_usage_score")
+                if specificity:
+                    categories["specificity"].append(specificity)
+                if examples:
+                    categories["examples_usage"].append(examples)
 
         averages = {}
         for category, scores in categories.items():
@@ -221,16 +253,25 @@ class ProgressAnalyzer:
 
         progress = []
         category_labels = {
+            # Core categories
             "clarity": "Clear Communication",
             "technical_accuracy": "Technical Accuracy",
             "confidence": "Confidence",
             "relevance": "Answer Relevance",
+            # Enhanced behavioral categories
+            "communication": "Communication Skills",
+            "problem_solving": "Problem Solving",
+            "leadership": "Leadership & Initiative",
+            "star_method": "STAR Method Usage",
+            "specificity": "Answer Specificity",
+            "examples_usage": "Use of Examples",
         }
 
         for category, label in category_labels.items():
             old_score = older_avgs.get(category, 0)
             new_score = recent_avgs.get(category, 0)
 
+            # Skip if no data for this category
             if old_score == 0 and new_score == 0:
                 continue
 
@@ -257,15 +298,54 @@ class ProgressAnalyzer:
         self,
         category_averages: dict[str, float],
     ) -> tuple[list[str], list[str]]:
-        """Identify top strengths and areas for improvement."""
+        """Identify top strengths and areas for improvement with actionable feedback."""
         if not category_averages:
             return [], []
 
-        category_labels = {
-            "clarity": "Clear and structured responses",
-            "technical_accuracy": "Technical knowledge and accuracy",
-            "confidence": "Confident delivery",
-            "relevance": "Relevant and focused answers",
+        # Map categories to display labels and improvement suggestions
+        category_config = {
+            # Core categories
+            "clarity": {
+                "label": "Clear and structured responses",
+                "improvement": "Structure answers with clear beginning, middle, and end",
+            },
+            "technical_accuracy": {
+                "label": "Technical knowledge and accuracy",
+                "improvement": "Review core concepts and explain your reasoning step-by-step",
+            },
+            "confidence": {
+                "label": "Confident delivery",
+                "improvement": "Practice answers aloud and use assertive language",
+            },
+            "relevance": {
+                "label": "Relevant and focused answers",
+                "improvement": "Listen carefully and tie answers back to what was asked",
+            },
+            # Enhanced behavioral categories
+            "communication": {
+                "label": "Strong communication skills",
+                "improvement": "Slow down, pause between points, and check understanding",
+            },
+            "problem_solving": {
+                "label": "Analytical problem-solving approach",
+                "improvement": "Walk through your reasoning process step-by-step",
+            },
+            "leadership": {
+                "label": "Leadership and initiative",
+                "improvement": "Highlight times you took ownership or influenced outcomes",
+            },
+            "star_method": {
+                "label": "Effective use of STAR method",
+                "improvement": "Use Situation-Task-Action-Result format for behavioral questions",
+            },
+            "specificity": {
+                "label": "Specific and detailed examples",
+                "improvement": "Include concrete numbers, metrics, and specific outcomes",
+            },
+            "examples_usage": {
+                "label": "Rich use of real examples",
+                "improvement": "Prepare 3-5 diverse examples from your experience",
+            },
         }
 
         # Sort by score
@@ -279,13 +359,17 @@ class ProgressAnalyzer:
         improvement_areas = []
 
         for category, score in sorted_cats:
-            label = category_labels.get(category, category)
-            if score >= 75:
-                strengths.append(label)
-            elif score < 60:
-                improvement_areas.append(label)
+            config = category_config.get(category)
+            if not config:
+                continue
 
-        return strengths[:3], improvement_areas[:3]
+            if score >= 75:
+                strengths.append(config["label"])
+            elif score < 60:
+                # Use the improvement suggestion for areas needing work
+                improvement_areas.append(config["improvement"])
+
+        return strengths[:5], improvement_areas[:5]
 
     async def _calculate_streak(self, profile_id: str) -> int:
         """Calculate consecutive days with completed sessions."""

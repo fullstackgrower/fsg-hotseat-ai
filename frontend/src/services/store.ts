@@ -10,6 +10,7 @@ import type {
   InterviewSession,
   SessionStatus,
   SessionPhase,
+  GradingScale,
 } from '../../shared/types/api';
 
 // Profile store
@@ -185,6 +186,91 @@ export const useUIStore = create<UIState>()(
     }),
     {
       name: 'hotseat-ui',
+    }
+  )
+);
+
+// Application settings store
+interface SettingsState {
+  // General settings
+  defaultCandidateName: string;
+  defaultCandidateTitle: string;
+  defaultCompanyName: string;
+  defaultGradingScale: GradingScale;
+
+  // Analysis thresholds
+  eyeContactThreshold: number;  // 0-1, deviation threshold for "looking at camera"
+  faceDetectionConfidence: number; // 0-1, minimum confidence for face detection
+  gestureDetectionEnabled: boolean;  // Whether to analyze gestures (crossed arms, etc.)
+  crossedArmsWristVisibility: number;  // 0-1, minimum wrist visibility for detection
+  crossedArmsElbowVisibility: number;  // 0-1, minimum elbow visibility for detection
+  crossedArmsWristCrossThreshold: number;  // 0-1, how far wrists must cross
+
+  // Facial Expression settings
+  facialExpressionEnabled: boolean; // Whether to analyze smiles and nervous habits
+
+  // Video capture settings
+  videoCaptureInterval: number;  // milliseconds between captures
+  maxVideoCaptures: number;  // maximum frames to capture per session
+  videoCaptureQuality: number;  // 0-1, JPEG quality for captured frames
+
+  // Setters
+  setDefaultCandidateName: (name: string) => void;
+  setDefaultCandidateTitle: (title: string) => void;
+  setDefaultCompanyName: (name: string) => void;
+  setDefaultGradingScale: (scale: GradingScale) => void;
+  setEyeContactThreshold: (value: number) => void;
+  setFaceDetectionConfidence: (value: number) => void;
+  setGestureDetectionEnabled: (enabled: boolean) => void;
+  setCrossedArmsWristVisibility: (value: number) => void;
+  setCrossedArmsElbowVisibility: (value: number) => void;
+  setCrossedArmsWristCrossThreshold: (value: number) => void;
+  setFacialExpressionEnabled: (value: boolean) => void;
+  setVideoCaptureInterval: (value: number) => void;
+  setMaxVideoCaptures: (value: number) => void;
+  setVideoCaptureQuality: (value: number) => void;
+  resetToDefaults: () => void;
+}
+
+const defaultSettings = {
+  defaultCandidateName: '',
+  defaultCandidateTitle: '',
+  defaultCompanyName: 'Acme',
+  defaultGradingScale: 'normal' as GradingScale,
+  eyeContactThreshold: 0.35,
+  faceDetectionConfidence: 0.4,
+  gestureDetectionEnabled: false,  // Disabled by default - most webcam setups don't show arms
+  crossedArmsWristVisibility: 0.6,
+  crossedArmsElbowVisibility: 0.5,
+  crossedArmsWristCrossThreshold: 0.15,
+  facialExpressionEnabled: true,
+  videoCaptureInterval: 5000,
+  maxVideoCaptures: 100,
+  videoCaptureQuality: 0.7,
+};
+
+export const useSettingsStore = create<SettingsState>()(
+  persist(
+    (set) => ({
+      ...defaultSettings,
+      setDefaultCandidateName: (name) => set({ defaultCandidateName: name }),
+      setDefaultCandidateTitle: (title) => set({ defaultCandidateTitle: title }),
+      setDefaultCompanyName: (name) => set({ defaultCompanyName: name }),
+      setDefaultGradingScale: (scale) => set({ defaultGradingScale: scale }),
+      setEyeContactThreshold: (value) => set({ eyeContactThreshold: value }),
+      setFaceDetectionConfidence: (value) => set({ faceDetectionConfidence: value }),
+      setGestureDetectionEnabled: (enabled) => set({ gestureDetectionEnabled: enabled }),
+      setCrossedArmsWristVisibility: (value) => set({ crossedArmsWristVisibility: value }),
+      setCrossedArmsElbowVisibility: (value) => set({ crossedArmsElbowVisibility: value }),
+      setCrossedArmsWristCrossThreshold: (value) => set({ crossedArmsWristCrossThreshold: value }),
+      setFacialExpressionEnabled: (value) => set({ facialExpressionEnabled: value }),
+      setVideoCaptureInterval: (value) => set({ videoCaptureInterval: value }),
+      setMaxVideoCaptures: (value) => set({ maxVideoCaptures: value }),
+      setVideoCaptureQuality: (value) => set({ videoCaptureQuality: value }),
+      resetToDefaults: () => set(defaultSettings),
+    }),
+    {
+      name: 'hotseat-settings',
     }
   )
 );

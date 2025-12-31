@@ -25,6 +25,11 @@ const CATEGORY_LABELS: Record<string, string> = {
   executive: 'Executive',
   design: 'Design',
   data: 'Data Science',
+  healthcare: 'Healthcare',
+  finance: 'Finance',
+  retail: 'Retail',
+  hospitality: 'Hospitality',
+  legal: 'Legal',
 };
 
 const CATEGORY_ICONS: Record<string, string> = {
@@ -34,6 +39,11 @@ const CATEGORY_ICONS: Record<string, string> = {
   executive: '👔',
   design: '🎨',
   data: '📈',
+  healthcare: '🏥',
+  finance: '💰',
+  retail: '🛍️',
+  hospitality: '🏨',
+  legal: '⚖️',
 };
 
 export function InterviewModeSelector({
@@ -154,9 +164,14 @@ export function InterviewModeSelector({
 
   return (
     <div className="space-y-6">
-      <h3 className="text-lg font-medium text-gray-900 dark:text-white">
-        Interview Mode
-      </h3>
+      <div>
+        <h3 className="text-lg font-medium text-gray-900 dark:text-white">
+          Interview Mode
+        </h3>
+        <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+          Choose how to set up your interviewer
+        </p>
+      </div>
 
       {/* Mode Selection Cards */}
       <div className="grid gap-4 md:grid-cols-3">
@@ -346,9 +361,13 @@ function QuickStartContent({
 
   return (
     <div className="space-y-4">
-      {/* Category tabs */}
-      <div className="flex flex-wrap gap-2">
-        {categories.map((category) => (
+      {/* Category selection label */}
+      <div>
+        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+          Interviewer Department
+        </label>
+        <div className="flex flex-wrap gap-2">
+          {categories.map((category) => (
           <button
             key={category}
             onClick={() => onCategorySelect(category)}
@@ -363,11 +382,16 @@ function QuickStartContent({
             {CATEGORY_ICONS[category] || '👤'} {CATEGORY_LABELS[category] || category}
           </button>
         ))}
+        </div>
       </div>
 
       {/* Template grid */}
       {selectedCategory && (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+            Select Interviewer
+          </label>
+          <div className="grid gap-3 sm:grid-cols-2">
           {currentTemplates.map((template) => (
             <button
               key={`${template.category}-${template.name}`}
@@ -409,6 +433,7 @@ function QuickStartContent({
               </div>
             </button>
           ))}
+          </div>
         </div>
       )}
     </div>

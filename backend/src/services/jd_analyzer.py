@@ -373,6 +373,13 @@ class JDAnalyzer:
         # Use LLM for deeper analysis if available
         llm_analysis = await self._llm_analyze(job_description)
         if llm_analysis:
+            # Prefer LLM extracted basic info if regex failed or yielded "Unknown"
+            if not result.job_title or result.job_title == "Unknown":
+                result.job_title = llm_analysis.get("job_title")
+            
+            if not result.company or result.company == "Unknown":
+                result.company = llm_analysis.get("company")
+
             result.interview_focus_areas = llm_analysis.get("focus_areas", [])
             result.suggested_questions = llm_analysis.get("suggested_questions", [])
 
@@ -560,15 +567,19 @@ class JDAnalyzer:
     async def _llm_analyze(self, text: str) -> Optional[dict]:
         """Use LLM for deeper analysis."""
         prompt = f"""Analyze this job description and extract:
-1. Key interview focus areas (3-5 topics that would likely be covered in an interview)
-2. Suggested interview questions (3-5 specific questions based on the requirements)
-3. Any additional technical requirements not obvious from keyword matching
+1. The company name (if mentioned, otherwise "Unknown")
+2. The job title
+3. Key interview focus areas (3-5 topics that would likely be covered in an interview)
+4. Suggested interview questions (3-5 specific questions based on the requirements)
+5. Any additional technical requirements not obvious from keyword matching
 
 Job Description:
 {text[:2000]}
 
 Respond in JSON format:
 {{
+    "company": "Company Name",
+    "job_title": "Position Title",
     "focus_areas": ["area1", "area2", ...],
     "suggested_questions": ["question1", "question2", ...],
     "additional_requirements": [

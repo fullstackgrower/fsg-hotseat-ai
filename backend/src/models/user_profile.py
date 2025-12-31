@@ -10,6 +10,7 @@ from .base import Base, TimestampMixin, UUIDMixin
 if TYPE_CHECKING:
     from .job_description import JobDescription
     from .persona import InterviewerPersona
+    from .resume_version import ResumeVersion
     from .session import InterviewSession
 
 
@@ -59,6 +60,12 @@ class UserProfile(Base, UUIDMixin, TimestampMixin):
         back_populates="profile",
         cascade="all, delete-orphan",
     )
+    resume_versions: Mapped[list["ResumeVersion"]] = relationship(
+        "ResumeVersion",
+        back_populates="profile",
+        cascade="all, delete-orphan",
+        order_by="ResumeVersion.created_at.desc()",
+    )
 
     def __repr__(self) -> str:
         return f"<UserProfile(id={self.id}, name={self.name})>"
@@ -74,6 +81,11 @@ class UserProfile(Base, UUIDMixin, TimestampMixin):
         return self.preferences.get("default_persona_id")
 
     @property
+    def default_grading_scale(self) -> str:
+        """Get default grading scale from preferences."""
+        return self.preferences.get("default_grading_scale", "normal")
+
+    @property
     def video_enabled(self) -> bool:
         """Check if video is enabled by default."""
         return self.preferences.get("video_enabled", True)
@@ -87,6 +99,16 @@ class UserProfile(Base, UUIDMixin, TimestampMixin):
     def auto_save_interval_seconds(self) -> int:
         """Get auto-save interval in seconds."""
         return self.preferences.get("auto_save_interval_seconds", 30)
+
+    @property
+    def eye_contact_threshold(self) -> float:
+        """Get eye contact detection threshold (default 0.35)."""
+        return self.preferences.get("eye_contact_threshold", 0.35)
+
+    @property
+    def face_detection_confidence(self) -> float:
+        """Get face detection confidence threshold (default 0.4)."""
+        return self.preferences.get("face_detection_confidence", 0.4)
 
     @property
     def has_cached_resume(self) -> bool:
@@ -116,3 +138,11 @@ class UserProfile(Base, UUIDMixin, TimestampMixin):
         if not self.resume_data_cache:
             return None
         return self.resume_data_cache.get("experience_level")
+
+    @property
+    def default_resume_version(self) -> Optional["ResumeVersion"]:
+        """Get the default resume version."""
+        for version in self.resume_versions:
+            if version.is_default:
+                return version
+        return None

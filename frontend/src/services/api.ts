@@ -82,7 +82,12 @@ export const profiles = {
       body: JSON.stringify(data),
     }),
 
-  update: (id: string, data: Partial<CreateProfileRequest>) =>
+  update: (id: string, data: {
+    name?: string;
+    target_role?: string;
+    experience_level?: 'junior' | 'mid' | 'senior' | 'lead';
+    preferences?: Partial<import('../../shared/types/api').UserPreferences>;
+  }) =>
     request<UserProfile>(`/profiles/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(data),
@@ -90,6 +95,69 @@ export const profiles = {
 
   delete: (id: string) =>
     request<void>(`/profiles/${id}`, { method: 'DELETE' }),
+
+  // Export profile as downloadable ZIP
+  export: async (id: string, options?: { includeAudio?: boolean; includeSnapshots?: boolean }) => {
+    const params = new URLSearchParams();
+    if (options?.includeAudio !== undefined) params.set('include_audio', String(options.includeAudio));
+    if (options?.includeSnapshots !== undefined) params.set('include_snapshots', String(options.includeSnapshots));
+    const query = params.toString() ? `?${params.toString()}` : '';
+
+    const response = await fetch(`${API_BASE}/profiles/${id}/export${query}`);
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ detail: 'Export failed' }));
+      throw new Error(error.detail || 'Export failed');
+    }
+
+    // Get filename from Content-Disposition header or generate one
+    const disposition = response.headers.get('Content-Disposition');
+    const filenameMatch = disposition?.match(/filename="?([^"]+)"?/);
+    const filename = filenameMatch?.[1] || `profile_export_${id}.zip`;
+
+    // Download the file
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    return {
+      success: true,
+      filename,
+      sessionsExported: parseInt(response.headers.get('X-Sessions-Exported') || '0'),
+    };
+  },
+
+  // Import profile from ZIP file
+  import: async (file: File, newName?: string) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    if (newName) {
+      formData.append('new_name', newName);
+    }
+
+    const response = await fetch(`${API_BASE}/profiles/import`, {
+      method: 'POST',
+      body: formData,
+    });
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ detail: 'Import failed' }));
+      throw new Error(error.detail || 'Import failed');
+    }
+
+    return response.json() as Promise<{
+      success: boolean;
+      profile_id: string | null;
+      profile_name: string | null;
+      sessions_imported: number;
+      errors: string[];
+    }>;
+  },
 };
 
 // Persona API
@@ -233,14 +301,28 @@ export const sessions = {
     sessionId: string,
     onProgress: (event: PreparationProgressEvent) => void,
     onComplete: () => void,
-    onError: (error: string) => void
+    onError: (error: string) => void,
+    companyName?: string,
+    candidateTitle?: string,
+    candidateName?: string
   ): Promise<void> => {
     // Get user's local time for time-aware greeting
     const now = new Date();
     const hour = now.getHours();
     const timeOfDay = hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening';
 
-    const url = `${API_BASE}/profiles/${profileId}/sessions/${sessionId}/prepare?time_of_day=${timeOfDay}`;
+    // Build query params
+    const params = new URLSearchParams({ time_of_day: timeOfDay });
+    if (companyName) {
+      params.append('company_name', companyName);
+    }
+    if (candidateTitle) {
+      params.append('candidate_title', candidateTitle);
+    }
+    if (candidateName) {
+      params.append('candidate_name', candidateName);
+    }
+    const url = `${API_BASE}/profiles/${profileId}/sessions/${sessionId}/prepare?${params.toString()}`;
 
     try {
       const response = await fetch(url, { method: 'POST' });
@@ -345,8 +427,27 @@ interface SkillsMatchResponse {
 }
 
 // Resume upload response type (enhanced with categories and proficiency)
-interface ResumeUploadResponse {
+interface WorkExperience {
+  title: string;
+  company?: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
+  description?: string | null;
+  technologies?: string[];
+  achievements?: string[];
+}
+
+interface Education {
+  degree: string;
+  institution?: string | null;
+  field_of_study?: string | null;
+  graduation_date?: string | null;
+  gpa?: string | null;
+}
+
+export interface ResumeUploadResponse {
   message: string;
+  // Skills
   extracted_skills: string[];
   enhanced_skills?: Array<{
     name: string;
@@ -355,16 +456,127 @@ interface ResumeUploadResponse {
     years_experience?: number | null;
     context?: string | null;
   }>;
+  soft_skills?: string[];
+  certifications?: string[];
+  languages?: string[];
+  // Achievements
   key_achievements?: Array<{
     text: string;
     action_verb: string;
     impact_metrics?: string | null;
     category?: string | null;
   }>;
-  name?: string;
-  email?: string;
+  // Contact info
+  name?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  location?: string | null;
+  linkedin?: string | null;
+  github?: string | null;
+  // Experience & Education
+  work_experience?: WorkExperience[];
+  education?: Education[];
+  projects?: Array<{
+    name: string;
+    description?: string | null;
+    technologies?: string[];
+    url?: string | null;
+  }>;
+  // Metadata
   detected_industry?: string | null;
   experience_level?: 'entry' | 'mid' | 'senior' | 'executive' | null;
+  // Raw text
+  raw_text?: string | null;
+}
+
+// Resume Optimization Response Types
+interface ResumeCritiqueResponse {
+  overall_score: number;
+  formatting_score: number;
+  content_quality_score: number;
+  achievements_score: number;
+  structure_score: number;
+  top_strengths: string[];
+  priority_improvements: string[];
+  executive_summary: string;
+  section_feedback: Record<string, {
+    score: number;
+    findings: string[];
+    suggestions: string[];
+  }>;
+}
+
+interface ATSAnalysisResponse {
+  ats_score: number;
+  issues: Array<{
+    category: string;
+    severity: 'high' | 'medium' | 'low';
+    description: string;
+    suggestion: string;
+    line_reference?: string;
+  }>;
+  format_warnings: string[];
+  keyword_coverage: number;
+  positive_findings: string[];
+  optimized_text?: string;
+  saved_version_id?: string;
+}
+
+// Resume Version types
+export type ResumeSourceType = 'uploaded' | 'pasted' | 'ats_optimized' | 'tailored';
+
+export interface ResumeVersion {
+  id: string;
+  profile_id: string;
+  name: string;
+  source: ResumeSourceType;
+  is_default: boolean;
+  job_description_id?: string | null;
+  raw_text: string;
+  extracted_skills?: string[] | null;
+  parsed_data?: ResumeUploadResponse | null;
+  created_at: string;
+  updated_at: string;
+}
+
+interface TailorResumeResponse {
+  overall_match_score: number;
+  matched_skills: string[];
+  skill_gaps: string[];
+  transferable_skills: string[];
+  content_suggestions: Array<{
+    section: string;
+    original_text?: string;
+    suggested_text: string;
+    reasoning: string;
+  }>;
+  tailored_bullets: Array<{
+    experience_title: string;
+    company: string;
+    original_bullet: string;
+    tailored_bullet: string;
+    keywords_added: string[];
+  }>;
+  priority_additions: string[];
+  tailored_summary: string;
+}
+
+interface KeywordAnalysisResponse {
+  overall_score: number;
+  detected_industry: string;
+  industry_coverage: number;
+  job_coverage?: number;
+  keyword_density: Record<string, number>;
+  found_keywords: Record<string, string[]>;
+  missing_critical: string[];
+  missing_important: string[];
+  overused_keywords: string[];
+  suggestions: Array<{
+    keyword: string;
+    importance: 'critical' | 'important' | 'nice_to_have';
+    where_to_add: string;
+    example_usage: string;
+  }>;
 }
 
 // Job Description API
@@ -401,6 +613,11 @@ export const jobs = {
 
 // Resume API
 export const resume = {
+  // Get cached resume data
+  get: (profileId: string) =>
+    request<ResumeUploadResponse | null>(`/profiles/${profileId}/resume`),
+
+  // Upload resume file
   upload: async (profileId: string, file: File): Promise<ResumeUploadResponse> => {
     const formData = new FormData();
     formData.append('file', file);
@@ -423,11 +640,137 @@ export const resume = {
     return response.json();
   },
 
+  // Parse resume text
   parseText: (profileId: string, text: string) =>
     request<ResumeUploadResponse>(`/profiles/${profileId}/resume/parse`, {
       method: 'POST',
       body: JSON.stringify({ text }),
     }),
+
+  // Delete/clear resume
+  delete: (profileId: string) =>
+    request<{ message: string }>(`/profiles/${profileId}/resume`, {
+      method: 'DELETE',
+    }),
+
+  // Resume Optimization APIs
+  critique: (profileId: string) =>
+    request<ResumeCritiqueResponse>(`/profiles/${profileId}/resume/critique`, {
+      method: 'POST',
+    }),
+
+  atsAnalyze: (profileId: string, options?: { generate_optimized?: boolean; target_industry?: string; save_as_version?: boolean }) =>
+    request<ATSAnalysisResponse>(`/profiles/${profileId}/resume/ats-analyze`, {
+      method: 'POST',
+      body: JSON.stringify(options || {}),
+    }),
+
+  tailor: (profileId: string, options: { job_description_text?: string; job_description_id?: string }) =>
+    request<TailorResumeResponse>(`/profiles/${profileId}/resume/tailor`, {
+      method: 'POST',
+      body: JSON.stringify(options),
+    }),
+
+  keywordAnalysis: (profileId: string, options?: { target_industry?: string; job_description_id?: string; job_description_text?: string }) =>
+    request<KeywordAnalysisResponse>(`/profiles/${profileId}/resume/keyword-analysis`, {
+      method: 'POST',
+      body: JSON.stringify(options || {}),
+    }),
+};
+
+// Resume Versions API
+export const resumeVersions = {
+  // List all versions for a profile
+  list: (profileId: string) =>
+    request<ResumeVersion[]>(`/profiles/${profileId}/resume-versions`),
+
+  // Get a specific version
+  get: (profileId: string, versionId: string) =>
+    request<ResumeVersion>(`/profiles/${profileId}/resume-versions/${versionId}`),
+
+  // Create a new version from text
+  create: (profileId: string, data: {
+    name: string;
+    text: string;
+    source?: ResumeSourceType;
+    set_as_default?: boolean;
+    job_description_id?: string;
+  }) =>
+    request<ResumeVersion>(`/profiles/${profileId}/resume-versions`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
+  // Upload a new version from file
+  upload: async (profileId: string, file: File, name?: string, setAsDefault?: boolean): Promise<ResumeVersion> => {
+    const formData = new FormData();
+    formData.append('file', file);
+    if (name) formData.append('name', name);
+    if (setAsDefault) formData.append('set_as_default', 'true');
+
+    const response = await fetch(`${API_BASE}/profiles/${profileId}/resume-versions/upload`, {
+      method: 'POST',
+      body: formData,
+    });
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new ApiError(
+        response.status,
+        error.code || 'UPLOAD_ERROR',
+        error.error || 'Failed to upload resume version',
+        error.detail
+      );
+    }
+
+    return response.json();
+  },
+
+  // Update a version (name, is_default)
+  update: (profileId: string, versionId: string, data: { name?: string; is_default?: boolean }) =>
+    request<ResumeVersion>(`/profiles/${profileId}/resume-versions/${versionId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+
+  // Delete a version
+  delete: (profileId: string, versionId: string) =>
+    request<void>(`/profiles/${profileId}/resume-versions/${versionId}`, {
+      method: 'DELETE',
+    }),
+
+  // Set a version as default
+  setDefault: (profileId: string, versionId: string) =>
+    request<ResumeVersion>(`/profiles/${profileId}/resume-versions/${versionId}/set-default`, {
+      method: 'POST',
+    }),
+
+  // Download a version as PDF
+  downloadPdf: async (profileId: string, versionId: string, filename?: string): Promise<void> => {
+    const response = await fetch(
+      `${API_BASE}/profiles/${profileId}/resume-versions/${versionId}/download-pdf`
+    );
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new ApiError(
+        response.status,
+        error.code || 'DOWNLOAD_ERROR',
+        error.detail || 'Failed to download PDF',
+      );
+    }
+
+    // Get the blob and trigger download
+    const blob = await response.blob();
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename || 'resume.pdf';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.URL.revokeObjectURL(url);
+  },
 };
 
 // Progress data response type
@@ -643,6 +986,44 @@ export const targetRoles = {
 
   getCategories: () =>
     request<string[]>('/target-roles/categories'),
+};
+
+// Applications API
+export interface ExtractedJobData {
+  company?: string;
+  company_url?: string;
+  role?: string;
+  location?: string;
+  salary_range?: string;
+  description?: string;
+  requirements?: string[];
+}
+
+export interface URLImportResponse {
+  success: boolean;
+  extracted_data: ExtractedJobData | null;
+  pdf_path: string | null;
+  error: string | null;
+}
+
+export const applications = {
+  importFromUrl: (profileId: string, url: string, fallbackText?: string) =>
+    request<URLImportResponse>(
+      `/profiles/${profileId}/applications/import-url`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ url, fallback_text: fallbackText }),
+      }
+    ),
+
+  extractFromText: (profileId: string, text: string) =>
+    request<URLImportResponse>(
+      `/profiles/${profileId}/applications/extract-text`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ text }),
+      }
+    ),
 };
 
 export { ApiError };

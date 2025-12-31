@@ -27,7 +27,7 @@ export function DurationSelector({
   return (
     <div className="space-y-4">
       <h3 className="text-lg font-medium text-gray-900 dark:text-white">
-        Session Duration
+        Session Duration & Style
       </h3>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {options.map((option) => (
@@ -110,7 +110,7 @@ export function DurationSlider({
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h3 className="text-lg font-medium text-gray-900 dark:text-white">
-          Session Duration
+          Session Duration & Style
         </h3>
         <span className="text-2xl font-bold text-primary-500">{value} min</span>
       </div>

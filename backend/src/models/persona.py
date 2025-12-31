@@ -180,6 +180,96 @@ TEMPLATE_PERSONAS = {
             "style_notes": "Statistical thinking, ML systems, business impact of data",
         },
     ],
+    "healthcare": [
+        {
+            "name": "Dr. Patricia",  # Female name for amy voice
+            "gender": Gender.FEMALE.value,
+            "role": "Chief Medical Officer",
+            "voice_model": "en_US-amy-medium",
+            "is_template": True,
+            "style_notes": "Clinical competency, patient care, medical ethics, team collaboration",
+        },
+        {
+            "name": "Thomas",  # Male name for joe voice
+            "gender": Gender.MALE.value,
+            "role": "Hospital Administrator",
+            "voice_model": "en_US-joe-medium",
+            "is_template": True,
+            "style_notes": "Healthcare operations, regulatory compliance, budget management",
+        },
+    ],
+    "finance": [
+        {
+            "name": "William",  # Male name for joe voice
+            "gender": Gender.MALE.value,
+            "role": "Managing Director",
+            "voice_model": "en_US-joe-medium",
+            "is_template": True,
+            "style_notes": "Financial analysis, deal experience, market knowledge, attention to detail",
+        },
+        {
+            "name": "Catherine",  # Female name for amy voice
+            "gender": Gender.FEMALE.value,
+            "role": "VP of Finance",
+            "voice_model": "en_US-amy-medium",
+            "is_template": True,
+            "style_notes": "Financial planning, risk management, strategic thinking",
+        },
+    ],
+    "retail": [
+        {
+            "name": "Jennifer",  # Female name for amy voice
+            "gender": Gender.FEMALE.value,
+            "role": "Regional Manager",
+            "voice_model": "en_US-amy-medium",
+            "is_template": True,
+            "style_notes": "Sales performance, customer service, team leadership, P&L management",
+        },
+        {
+            "name": "Marcus",  # Male name for joe voice
+            "gender": Gender.MALE.value,
+            "role": "Director of Operations",
+            "voice_model": "en_US-joe-medium",
+            "is_template": True,
+            "style_notes": "Store operations, inventory management, process improvement",
+        },
+    ],
+    "hospitality": [
+        {
+            "name": "Elizabeth",  # Female name for amy voice
+            "gender": Gender.FEMALE.value,
+            "role": "Hotel General Manager",
+            "voice_model": "en_US-amy-medium",
+            "is_template": True,
+            "style_notes": "Guest experience, service excellence, staff management, revenue optimization",
+        },
+        {
+            "name": "Anthony",  # Male name for joe voice
+            "gender": Gender.MALE.value,
+            "role": "Food & Beverage Director",
+            "voice_model": "en_US-joe-medium",
+            "is_template": True,
+            "style_notes": "Restaurant operations, quality standards, cost control, guest satisfaction",
+        },
+    ],
+    "legal": [
+        {
+            "name": "Margaret",  # Female name for amy voice
+            "gender": Gender.FEMALE.value,
+            "role": "General Counsel",
+            "voice_model": "en_US-amy-medium",
+            "is_template": True,
+            "style_notes": "Legal reasoning, risk assessment, contract negotiation, regulatory compliance",
+        },
+        {
+            "name": "Richard",  # Male name for joe voice
+            "gender": Gender.MALE.value,
+            "role": "Senior Partner",
+            "voice_model": "en_US-joe-medium",
+            "is_template": True,
+            "style_notes": "Case analysis, client management, legal strategy, attention to detail",
+        },
+    ],
 }
 
 # Flatten for easy iteration

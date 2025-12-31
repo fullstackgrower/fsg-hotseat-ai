@@ -11,7 +11,6 @@ export default function TestingPage() {
   return (
     <PageContainer
       title="Testing & Diagnostics"
-      maxWidth="4xl"
       backTo="/"
       backLabel="Back to Profiles"
     >

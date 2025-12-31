@@ -312,8 +312,8 @@ class ResumeData:
             ))
 
         return cls(
-            id=data["id"],
-            raw_text=data["raw_text"],
+            id=data.get("id", ""),
+            raw_text=data.get("raw_text", ""),
             name=data.get("name"),
             email=data.get("email"),
             phone=data.get("phone"),

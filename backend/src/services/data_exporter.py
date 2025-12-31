@@ -18,6 +18,8 @@ from src.models.transcript import SessionTranscript
 from src.models.snapshot import VideoSnapshot
 from src.models.report import PerformanceReport
 from src.models.user_profile import UserProfile
+from src.models.job_description import JobDescription
+from src.models.persona import InterviewerPersona
 from src.storage.filesystem import FilesystemStorage
 
 logger = logging.getLogger(__name__)
@@ -112,10 +114,52 @@ class DataExporter:
                 profile_data = {
                     "id": profile.id,
                     "name": profile.name,
-                    "target_role": profile.target_role,
-                    "experience_level": profile.experience_level,
+                    "target_role": profile.preferences.get("target_role"),
+                    "experience_level": profile.preferences.get("experience_level"),
+                    "preferences": profile.preferences,
+                    "resume_text": profile.resume_text,
+                    "resume_skills": profile.resume_skills,
                     "created_at": profile.created_at.isoformat() if profile.created_at else None,
                 }
+
+                # Export job descriptions
+                jobs_result = await self.db.execute(
+                    select(JobDescription).where(JobDescription.profile_id == profile_id)
+                )
+                jobs = jobs_result.scalars().all()
+                jobs_data = []
+                for job in jobs:
+                    jobs_data.append({
+                        "id": job.id,
+                        "raw_text": job.raw_text,
+                        "title": job.title,
+                        "company": job.company,
+                        "seniority_level": job.seniority_level,
+                        "extracted_requirements": job.extracted_requirements,
+                        "key_skills": job.key_skills,
+                        "question_themes": job.question_themes,
+                        "skill_match_cache": job.skill_match_cache,
+                        "created_at": job.created_at.isoformat() if job.created_at else None,
+                    })
+
+                # Export personas
+                personas_result = await self.db.execute(
+                    select(InterviewerPersona).where(InterviewerPersona.profile_id == profile_id)
+                )
+                personas = personas_result.scalars().all()
+                personas_data = []
+                for persona in personas:
+                    personas_data.append({
+                        "id": persona.id,
+                        "name": persona.name,
+                        "gender": persona.gender,
+                        "role": persona.role,
+                        "voice_model": persona.voice_model,
+                        "company": persona.company,
+                        "style_notes": persona.style_notes,
+                        "is_template": persona.is_template,
+                        "created_at": persona.created_at.isoformat() if persona.created_at else None,
+                    })
 
                 # Export sessions
                 sessions_data = []
@@ -144,6 +188,8 @@ class DataExporter:
                 manifest = {
                     "metadata": asdict(metadata),
                     "profile": profile_data,
+                    "jobs": jobs_data,
+                    "personas": personas_data,
                     "sessions": sessions_data,
                 }
 
@@ -208,11 +254,10 @@ class DataExporter:
             "id": session.id,
             "persona_id": session.persona_id,
             "job_description_id": session.job_description_id,
-            "phase": session.phase.value if session.phase else None,
-            "status": session.status.value if session.status else None,
+            "phase": session.phase,
+            "status": session.status,
             "question_count": session.question_count,
             "duration_minutes": session.duration_minutes,
-            "video_enabled": session.video_enabled,
             "started_at": session.started_at.isoformat() if session.started_at else None,
             "ended_at": session.ended_at.isoformat() if session.ended_at else None,
         }
@@ -239,9 +284,16 @@ class DataExporter:
         if report:
             session_data["report"] = {
                 "overall_score": report.overall_score,
+                "clarity_score": report.clarity_score,
+                "technical_accuracy_score": report.technical_accuracy_score,
+                "confidence_score": report.confidence_score,
+                "relevance_score": report.relevance_score,
                 "strengths": report.strengths,
-                "improvements": report.improvements,
+                "areas_for_improvement": report.areas_for_improvement,
                 "recommendations": report.recommendations,
+                "feedback_items": report.feedback_items,
+                "qa_details": report.qa_details,
+                "generated_at": report.generated_at.isoformat() if report.generated_at else None,
             }
 
         # Copy audio file
@@ -331,14 +383,74 @@ class DataExporter:
                 if not profile:
                     # Create new profile
                     from uuid import uuid4
+
+                    # Build preferences from exported data
+                    preferences = profile_data.get("preferences", {})
+                    if profile_data.get("target_role"):
+                        preferences["target_role"] = profile_data["target_role"]
+                    if profile_data.get("experience_level"):
+                        preferences["experience_level"] = profile_data["experience_level"]
+
+                    # Create profile directory
+                    profile_dir = self.storage.create_profile_directories(profile_name)
+
                     profile = UserProfile(
                         id=str(uuid4()),
                         name=profile_name,
-                        target_role=profile_data.get("target_role"),
-                        experience_level=profile_data.get("experience_level"),
+                        preferences=preferences,
+                        storage_path=str(profile_dir),
+                        resume_text=profile_data.get("resume_text"),
+                        resume_skills=profile_data.get("resume_skills"),
                     )
                     self.db.add(profile)
-                    await self.db.commit()
+                    await self.db.flush()
+
+                # Import personas (with ID mapping)
+                persona_id_map = {}  # old_id -> new_id
+                personas_data = manifest.get("personas", [])
+                for persona_data in personas_data:
+                    from uuid import uuid4
+                    old_id = persona_data.get("id")
+                    new_id = str(uuid4())
+                    persona_id_map[old_id] = new_id
+
+                    persona = InterviewerPersona(
+                        id=new_id,
+                        profile_id=profile.id,
+                        name=persona_data.get("name", "Imported Persona"),
+                        gender=persona_data.get("gender", "neutral"),
+                        role=persona_data.get("role", "Interviewer"),
+                        voice_model=persona_data.get("voice_model", "en_US-amy-medium"),
+                        company=persona_data.get("company"),
+                        style_notes=persona_data.get("style_notes"),
+                        is_template=persona_data.get("is_template", False),
+                    )
+                    self.db.add(persona)
+
+                # Import job descriptions (with ID mapping)
+                job_id_map = {}  # old_id -> new_id
+                jobs_data = manifest.get("jobs", [])
+                for job_data in jobs_data:
+                    from uuid import uuid4
+                    old_id = job_data.get("id")
+                    new_id = str(uuid4())
+                    job_id_map[old_id] = new_id
+
+                    job = JobDescription(
+                        id=new_id,
+                        profile_id=profile.id,
+                        raw_text=job_data.get("raw_text", ""),
+                        title=job_data.get("title"),
+                        company=job_data.get("company"),
+                        seniority_level=job_data.get("seniority_level"),
+                        extracted_requirements=job_data.get("extracted_requirements", {}),
+                        key_skills=job_data.get("key_skills", []),
+                        question_themes=job_data.get("question_themes", []),
+                        skill_match_cache=job_data.get("skill_match_cache"),
+                    )
+                    self.db.add(job)
+
+                await self.db.flush()
 
                 # Import sessions
                 sessions_data = manifest.get("sessions", [])
@@ -351,6 +463,8 @@ class DataExporter:
                             session_data,
                             profile.id,
                             sessions_dir / session_data["id"],
+                            persona_id_map=persona_id_map,
+                            job_id_map=job_id_map,
                         )
                         imported_count += 1
                     except Exception as e:
@@ -379,6 +493,8 @@ class DataExporter:
         session_data: dict,
         profile_id: str,
         session_dir: Path,
+        persona_id_map: dict = None,
+        job_id_map: dict = None,
     ) -> str:
         """Import a single session.
 
@@ -386,37 +502,48 @@ class DataExporter:
             session_data: Session data from manifest
             profile_id: Target profile ID
             session_dir: Directory containing session files
+            persona_id_map: Mapping of old persona IDs to new IDs
+            job_id_map: Mapping of old job IDs to new IDs
 
         Returns:
             New session ID
         """
         from uuid import uuid4
 
+        persona_id_map = persona_id_map or {}
+        job_id_map = job_id_map or {}
+
         # Create new session with new ID
         new_session_id = str(uuid4())
+
+        # Map old IDs to new IDs
+        old_persona_id = session_data.get("persona_id")
+        old_job_id = session_data.get("job_description_id")
+        new_persona_id = persona_id_map.get(old_persona_id, old_persona_id)
+        new_job_id = job_id_map.get(old_job_id) if old_job_id else None
+
+        # Create session folder path
+        session_folder = datetime.now().strftime("%Y-%m-%d_%H%M%S")
 
         session = InterviewSession(
             id=new_session_id,
             profile_id=profile_id,
-            persona_id=session_data.get("persona_id"),
-            job_description_id=session_data.get("job_description_id"),
+            persona_id=new_persona_id,
+            job_description_id=new_job_id,
+            session_folder=session_folder,
             question_count=session_data.get("question_count", 0),
             duration_minutes=session_data.get("duration_minutes", 30),
-            video_enabled=session_data.get("video_enabled", False),
+            phase=session_data.get("phase", "completed"),
+            status=session_data.get("status", "completed"),
         )
 
         # Parse dates
         if session_data.get("started_at"):
             session.started_at = datetime.fromisoformat(session_data["started_at"])
+        else:
+            session.started_at = datetime.now(timezone.utc)
         if session_data.get("ended_at"):
             session.ended_at = datetime.fromisoformat(session_data["ended_at"])
-
-        # Parse enums
-        from src.models.session import SessionPhase, SessionStatus
-        if session_data.get("phase"):
-            session.phase = SessionPhase(session_data["phase"])
-        if session_data.get("status"):
-            session.status = SessionStatus(session_data["status"])
 
         self.db.add(session)
 
@@ -435,6 +562,26 @@ class DataExporter:
                 entries=entries,
             )
             self.db.add(transcript)
+
+        # Import report from session_data
+        report_data = session_data.get("report")
+        if report_data:
+            report = PerformanceReport(
+                id=str(uuid4()),
+                session_id=new_session_id,
+                overall_score=report_data.get("overall_score", 0),
+                clarity_score=report_data.get("clarity_score", 0),
+                technical_accuracy_score=report_data.get("technical_accuracy_score", 0),
+                confidence_score=report_data.get("confidence_score", 0),
+                relevance_score=report_data.get("relevance_score", 0),
+                strengths=report_data.get("strengths", []),
+                areas_for_improvement=report_data.get("areas_for_improvement", []),
+                recommendations=report_data.get("recommendations", []),
+                feedback_items=report_data.get("feedback_items", []),
+                qa_details=report_data.get("qa_details", []),
+                generated_at=datetime.fromisoformat(report_data["generated_at"]) if report_data.get("generated_at") else datetime.now(timezone.utc),
+            )
+            self.db.add(report)
 
         # Copy audio file
         audio_path = session_dir / "audio.webm"
