@@ -112,6 +112,7 @@ class SessionService:
         duration_minutes: int = 30,
         job_description_id: Optional[str] = None,
         video_enabled: bool = False,
+        grading_scale: str = "normal",
     ) -> InterviewSession:
         """Create a new interview session."""
         session_id = str(uuid4())
@@ -126,6 +127,7 @@ class SessionService:
             job_description_id=job_description_id,
             duration_minutes=duration_minutes,
             video_enabled=video_enabled,
+            grading_scale=grading_scale,
             phase=SessionPhase.GREETING,
             status=SessionStatus.CREATED,
             started_at=datetime.now(timezone.utc),

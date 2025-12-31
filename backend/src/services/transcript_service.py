@@ -42,6 +42,7 @@ class TranscriptService:
         audio_offset_ms: Optional[int] = None,
         duration_ms: Optional[int] = None,
         confidence: Optional[float] = None,
+        phase: Optional[str] = None,
         is_final: bool = True,
     ) -> Optional[TranscriptEntry]:
         """Add a new entry to the session transcript."""
@@ -57,6 +58,7 @@ class TranscriptService:
             audio_offset_ms=audio_offset_ms,
             duration_ms=duration_ms,
             confidence=confidence,
+            phase=phase,
             is_final=is_final,
         )
 
@@ -144,29 +146,45 @@ class TranscriptService:
     async def get_qa_pairs(
         self,
         session_id: str,
-    ) -> list[tuple[str, str]]:
-        """Get question-answer pairs from the transcript."""
+    ) -> list[dict]:
+        """Get question-answer pairs from the transcript with metadata."""
         entries = await self.get_entries(session_id, final_only=True)
 
         pairs = []
-        current_question = None
+        current_q_entry = None
 
         for entry in entries:
             speaker = entry.speaker.lower() if entry.speaker else ""
-            # Match interviewer (case insensitive, also match variations)
+            # Match interviewer
             if speaker in ("interviewer", "assistant", "ai"):
-                # If we have a pending question without answer, store with empty answer
-                if current_question:
-                    pairs.append((current_question, ""))
-                current_question = entry.text
-            # Match candidate (case insensitive, also match variations)
-            elif speaker in ("candidate", "user", "human") and current_question:
-                pairs.append((current_question, entry.text))
-                current_question = None
+                if current_q_entry:
+                    pairs.append({
+                        "question": current_q_entry.text,
+                        "question_id": current_q_entry.id,
+                        "answer": "",
+                        "answer_id": None,
+                        "phase": current_q_entry.phase or "qa",
+                    })
+                current_q_entry = entry
+            # Match candidate
+            elif speaker in ("candidate", "user", "human") and current_q_entry:
+                pairs.append({
+                    "question": current_q_entry.text,
+                    "question_id": current_q_entry.id,
+                    "answer": entry.text,
+                    "answer_id": entry.id,
+                    "phase": entry.phase or current_q_entry.phase or "qa",
+                })
+                current_q_entry = None
 
-        # Handle any trailing question without answer
-        if current_question:
-            pairs.append((current_question, ""))
+        if current_q_entry:
+            pairs.append({
+                "question": current_q_entry.text,
+                "question_id": current_q_entry.id,
+                "answer": "",
+                "answer_id": None,
+                "phase": current_q_entry.phase or "qa",
+            })
 
         return pairs
 

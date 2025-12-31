@@ -4,7 +4,7 @@ import { Button, Card } from '@/components/ui';
 interface Session {
   id: string;
   persona_id: string;
-  job_description_id?: string;
+  job_description_id?: string | null;
   duration_minutes: number;
   actual_duration_seconds?: number;
   phase: string;
@@ -15,7 +15,7 @@ interface Session {
 
 interface SessionWithMeta extends Session {
   personaName?: string;
-  jobTitle?: string;
+  jobTitle?: string | null;
   score?: number;
 }
 

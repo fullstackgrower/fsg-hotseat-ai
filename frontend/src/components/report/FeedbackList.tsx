@@ -7,6 +7,8 @@ export interface FeedbackItem {
   feedback: string;
   suggestion: string;
   timestamp?: string;
+  phase?: string;
+  related_entry_ids?: string[];
 }
 
 export interface FeedbackListProps {

@@ -8,6 +8,8 @@ interface Observation {
   consistency?: number;
   gesture?: string;
   count?: number;
+  metric?: string;
+  value?: number;
   detail: string;
 }
 
@@ -20,9 +22,10 @@ interface NonverbalFeedback {
 
 interface BodyLanguageFeedbackProps {
   feedback: NonverbalFeedback;
+  gestureDetectionEnabled?: boolean;
 }
 
-export function BodyLanguageFeedback({ feedback }: BodyLanguageFeedbackProps) {
+export function BodyLanguageFeedback({ feedback, gestureDetectionEnabled = true }: BodyLanguageFeedbackProps) {
   // Defensive: ensure arrays exist
   const observations = feedback?.observations ?? [];
   const recommendations = feedback?.recommendations ?? [];
@@ -32,6 +35,7 @@ export function BodyLanguageFeedback({ feedback }: BodyLanguageFeedbackProps) {
   const postureObs = observations.filter((o) => o.type === 'posture');
   const eyeContactObs = observations.filter((o) => o.type === 'eye_contact');
   const gestureObs = observations.filter((o) => o.type === 'gesture');
+  const expressionObs = observations.filter((o) => o.type === 'expression');
 
   return (
     <Card className="p-6">
@@ -134,8 +138,47 @@ export function BodyLanguageFeedback({ feedback }: BodyLanguageFeedbackProps) {
           </div>
         )}
 
+        {/* Facial Expressions Section */}
+        {expressionObs.length > 0 && (
+          <div>
+            <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              Facial Expressions
+            </h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {expressionObs.map((obs, idx) => (
+                <div
+                  key={idx}
+                  className="p-3 bg-gray-50 dark:bg-gray-700/50 rounded-lg"
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-sm text-gray-600 dark:text-gray-400 capitalize">
+                      {obs.metric || 'Expression'}
+                    </span>
+                    {obs.value !== undefined && (
+                      <span className="text-lg font-bold text-gray-900 dark:text-white">
+                        {obs.value}%
+                      </span>
+                    )}
+                  </div>
+                  {obs.value !== undefined && (
+                    <div className="w-full h-2 bg-gray-200 dark:bg-gray-600 rounded-full overflow-hidden mb-2">
+                      <div
+                        className={`h-full rounded-full ${getScoreColor(obs.value)}`}
+                        style={{ width: `${obs.value}%` }}
+                      />
+                    </div>
+                  )}
+                  <p className="text-xs text-gray-500 dark:text-gray-400">
+                    {obs.detail}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Gestures Section */}
-        {gestureObs.length > 0 && (
+        {gestureObs.length > 0 ? (
           <div>
             <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
               Detected Gestures
@@ -151,7 +194,20 @@ export function BodyLanguageFeedback({ feedback }: BodyLanguageFeedbackProps) {
               ))}
             </div>
           </div>
-        )}
+        ) : !gestureDetectionEnabled ? (
+          <div>
+            <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              Gesture Detection
+            </h3>
+            <div className="p-3 bg-gray-50 dark:bg-gray-700/50 rounded-lg">
+              <p className="text-sm text-gray-500 dark:text-gray-400">
+                Gesture detection was disabled for this session. Most webcam setups only capture
+                the face and upper chest, making arm gesture analysis impractical. You can enable
+                this feature in Settings if your camera captures your full upper body.
+              </p>
+            </div>
+          </div>
+        ) : null}
 
         {/* Recommendations */}
         {recommendations.length > 0 && (

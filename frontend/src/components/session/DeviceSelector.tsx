@@ -263,6 +263,12 @@ export function DeviceSelector({
   const audioOutputs = devices.filter((d) => d.kind === 'audiooutput');
   const videoInputs = devices.filter((d) => d.kind === 'videoinput');
 
+  // Truncate long device labels for cleaner dropdown
+  const truncateLabel = (label: string, maxLength: number = 40) => {
+    if (label.length <= maxLength) return label;
+    return label.slice(0, maxLength - 3) + '...';
+  };
+
   if (isLoading) {
     return <DeviceSelectorSkeleton />;
   }
@@ -314,14 +320,14 @@ export function DeviceSelector({
           <select
             value={audioInputId || ''}
             onChange={(e) => onAudioInputChange?.(e.target.value)}
-            className="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+            className="flex-1 min-w-0 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-primary-500 focus:border-transparent"
           >
             {audioInputs.length === 0 ? (
               <option value="">No microphones found</option>
             ) : (
               audioInputs.map((device) => (
                 <option key={device.deviceId} value={device.deviceId}>
-                  {device.label}
+                  {truncateLabel(device.label)}
                 </option>
               ))
             )}
@@ -329,10 +335,10 @@ export function DeviceSelector({
           {audioInputId && (
             <button
               onClick={() => isMicTesting ? stopMicTest() : startMicTest(audioInputId)}
-              className={`px-3 py-2 border rounded-lg transition-colors ${
+              className={`px-3 py-2 text-sm font-medium border rounded-lg transition-colors flex-shrink-0 ${
                 isMicTesting
                   ? 'border-red-300 bg-red-50 text-red-700 hover:bg-red-100 dark:border-red-600 dark:bg-red-900/20 dark:text-red-400'
-                  : 'border-gray-300 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-600'
+                  : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600'
               }`}
             >
               {isMicTesting ? 'Stop' : 'Test'}
@@ -374,11 +380,11 @@ export function DeviceSelector({
             <select
               value={audioOutputId || ''}
               onChange={(e) => onAudioOutputChange?.(e.target.value)}
-              className="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+              className="flex-1 min-w-0 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-primary-500 focus:border-transparent"
             >
               {audioOutputs.map((device) => (
                 <option key={device.deviceId} value={device.deviceId}>
-                  {device.label}
+                  {truncateLabel(device.label)}
                 </option>
               ))}
             </select>
@@ -386,10 +392,10 @@ export function DeviceSelector({
               <button
                 onClick={() => isSpeakerTesting ? stopSpeakerTest() : startSpeakerTest(audioOutputId)}
                 disabled={isSpeakerTesting}
-                className={`px-3 py-2 border rounded-lg transition-colors ${
+                className={`px-3 py-2 text-sm font-medium border rounded-lg transition-colors flex-shrink-0 ${
                   isSpeakerTesting
                     ? 'border-primary-300 bg-primary-50 text-primary-700 dark:border-primary-600 dark:bg-primary-900/20 dark:text-primary-400'
-                    : 'border-gray-300 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-600'
+                    : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600'
                 }`}
               >
                 {isSpeakerTesting ? (
@@ -421,14 +427,14 @@ export function DeviceSelector({
           <select
             value={videoInputId || ''}
             onChange={(e) => onVideoInputChange?.(e.target.value)}
-            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+            className="w-full max-w-[calc(100%-60px)] px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-primary-500 focus:border-transparent"
           >
             {videoInputs.length === 0 ? (
               <option value="">No cameras found</option>
             ) : (
               videoInputs.map((device) => (
                 <option key={device.deviceId} value={device.deviceId}>
-                  {device.label}
+                  {truncateLabel(device.label)}
                 </option>
               ))
             )}

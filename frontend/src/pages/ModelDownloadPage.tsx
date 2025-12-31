@@ -190,17 +190,14 @@ export default function ModelDownloadPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-900 py-12 px-4">
-      <div className="max-w-2xl mx-auto">
-        <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-8">
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
-            AI Models Setup
-          </h1>
-          <p className="text-gray-600 dark:text-gray-400 mb-8">
-            Download the required AI models for offline interview practice.
-          </p>
-
-          {/* Overall Progress */}
+    <PageContainer
+      title="AI Models Setup"
+      subtitle="Download the required AI models for offline interview practice"
+      backTo="/"
+      backLabel="Back to Profiles"
+    >
+      <Card className="p-8">
+        {/* Overall Progress */}
           {isDownloading && (
             <div className="mb-6 p-4 bg-primary-50 dark:bg-primary-900/20 rounded-lg">
               <div className="flex justify-between text-sm text-primary-700 dark:text-primary-300 mb-2">
@@ -223,11 +220,20 @@ export default function ModelDownloadPage() {
             </div>
           )}
 
-          {/* Individual Models */}
-          <div className="space-y-4 mb-8">
-            {models.map((model) => (
-              <ModelCard key={model.model} model={model} />
-            ))}
+          {/* Required Models Section */}
+          <div className="mb-8">
+            <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+              Required Models
+            </h2>
+            <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
+              These models run locally on your device for privacy-first interview practice. No data leaves your machine.
+            </p>
+
+            <div className="space-y-4">
+              {models.map((model) => (
+                <ModelCard key={model.model} model={model} />
+              ))}
+            </div>
           </div>
 
           {/* LLM Model Selection */}
@@ -271,8 +277,11 @@ export default function ModelDownloadPage() {
                         <h3 className="font-medium text-gray-900 dark:text-white">
                           {model.name}
                         </h3>
-                        <p className="text-sm text-gray-500 dark:text-gray-400">
+                        <p className="text-xs text-gray-500 dark:text-gray-400">
                           {model.id} &bull; ~{model.size_gb} GB
+                        </p>
+                        <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
+                          {LLM_DESCRIPTIONS[model.id] || 'Language model for interview questions.'}
                         </p>
                       </div>
                     </div>
@@ -378,16 +387,33 @@ export default function ModelDownloadPage() {
               </Button>
             )}
           </div>
-        </div>
-      </div>
-    </div>
+        </Card>
+    </PageContainer>
   );
 }
 
+// Model descriptions for user clarity (keyed by model name from backend)
+const MODEL_DESCRIPTIONS: Record<string, string> = {
+  'Whisper Small': 'Speech-to-text model that transcribes your spoken responses in real-time.',
+  'Piper Amy (Female)': 'Female voice for the AI interviewer to speak questions naturally.',
+  'Piper Joe (Male)': 'Male voice for the AI interviewer to speak questions naturally.',
+  'MediaPipe': 'Analyzes body language, eye contact, and facial expressions via webcam.',
+  'Qwen2.5-3B Instruct': 'Alibaba\'s language model for generating interview questions and responses.',
+  'Gemma 3 4B': 'Google\'s language model. Recommended for better question quality and conversation.',
+};
+
+// LLM model descriptions
+const LLM_DESCRIPTIONS: Record<string, string> = {
+  'gemma3:4b': 'Google\'s Gemma 3 model. Recommended for better question quality and natural conversation.',
+  'qwen2.5:3b': 'Alibaba\'s Qwen model. Lightweight alternative with faster response times.',
+};
+
 function ModelCard({ model }: { model: ModelProgress }) {
+  const description = MODEL_DESCRIPTIONS[model.model] || 'Required for interview practice functionality.';
+
   return (
     <div className="p-4 bg-gray-50 dark:bg-gray-700 rounded-lg">
-      <div className="flex items-center justify-between mb-2">
+      <div className="flex items-center justify-between mb-1">
         <div className="flex items-center gap-2">
           <h3 className="font-medium text-gray-900 dark:text-white">
             {model.model}
@@ -398,6 +424,9 @@ function ModelCard({ model }: { model: ModelProgress }) {
         </div>
         <StatusBadge status={model.status} />
       </div>
+      <p className="text-sm text-gray-600 dark:text-gray-400 mb-2">
+        {description}
+      </p>
 
       {/* Progress bar for active downloads */}
       {(model.status === 'downloading' || model.status === 'verifying') && (

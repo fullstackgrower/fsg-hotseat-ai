@@ -4,12 +4,156 @@ import asyncio
 import io
 import logging
 import os
+import re
 import wave
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
 logger = logging.getLogger(__name__)
+
+
+def normalize_text_for_speech(text: str) -> str:
+    """Normalize text for more natural TTS output.
+
+    Handles common patterns that TTS engines read literally:
+    - Number ranges (3-5 → 3 to 5)
+    - Quotation marks (removed or converted to pauses)
+    - Abbreviations (e.g. → for example)
+    - Percentages, currencies, and special characters
+    - URLs and email addresses (simplified)
+    """
+    if not text:
+        return text
+
+    # Store original for logging
+    original = text
+
+    # 1. Handle number ranges with dash (3-5 → 3 to 5)
+    # Match patterns like "3-5", "10-15", "2-3" but not dates or negative numbers
+    text = re.sub(r'(\d+)\s*-\s*(\d+)', r'\1 to \2', text)
+
+    # 2. Handle quotation marks - remove them for natural speech
+    # "something" → something (with slight pause implied by comma)
+    text = re.sub(r'["""]([^"""]+)["""]', r'\1', text)
+    text = re.sub(r"[''']([^''']+)[''']", r'\1', text)
+
+    # 3. Handle common abbreviations
+    abbreviations = {
+        r'\be\.g\.\s*': 'for example, ',
+        r'\bi\.e\.\s*': 'that is, ',
+        r'\betc\.': 'etcetera',
+        r'\bvs\.?\b': 'versus',
+        r'\bw/\b': 'with',
+        r'\bw/o\b': 'without',
+        r'\b&\b': ' and ',
+        r'\baka\b': 'also known as',
+        r'\bASAP\b': 'as soon as possible',
+        r'\bFYI\b': 'for your information',
+        r'\bIMO\b': 'in my opinion',
+        r'\bTBD\b': 'to be determined',
+        r'\bN/A\b': 'not applicable',
+        r'\bRE:\s*': 'regarding ',
+        r'\bRE\b': 'regarding',
+    }
+    for pattern, replacement in abbreviations.items():
+        text = re.sub(pattern, replacement, text, flags=re.IGNORECASE)
+
+    # 4. Handle percentages (50% → 50 percent)
+    text = re.sub(r'(\d+(?:\.\d+)?)\s*%', r'\1 percent', text)
+
+    # 5. Handle currency symbols
+    text = re.sub(r'\$(\d+(?:,\d{3})*(?:\.\d{2})?)\s*(k|K|m|M|b|B)?', lambda m: _expand_currency(m), text)
+
+    # 6. Handle plus/minus signs in context
+    text = re.sub(r'(\d+)\s*\+', r'\1 plus', text)
+    text = re.sub(r'\+(\d+)', r'plus \1', text)
+
+    # 7. Handle slashes in phrases (and/or → and or)
+    text = re.sub(r'\band/or\b', 'and or', text, flags=re.IGNORECASE)
+    text = re.sub(r'(\w+)/(\w+)', r'\1 or \2', text)
+
+    # 8. Handle common symbols
+    text = text.replace('→', ' leads to ')
+    text = text.replace('->', ' leads to ')
+    text = text.replace('=>', ' results in ')
+    text = text.replace('<=', ' less than or equal to ')
+    text = text.replace('>=', ' greater than or equal to ')
+    text = text.replace('!=', ' not equal to ')
+    text = text.replace('==', ' equals ')
+    text = text.replace('@', ' at ')
+
+    # 9. Handle bullet points and list markers
+    text = re.sub(r'^[\s]*[-•*]\s*', '', text, flags=re.MULTILINE)
+    text = re.sub(r'^\s*\d+\.\s*', '', text, flags=re.MULTILINE)
+
+    # 10. Handle markdown formatting (bold/italic) - remove asterisks but keep text
+    # **bold** or __bold__ → bold
+    text = re.sub(r'\*\*([^*]+)\*\*', r'\1', text)
+    text = re.sub(r'__([^_]+)__', r'\1', text)
+    # *italic* or _italic_ → italic (but not underscores in words like my_variable)
+    text = re.sub(r'\*([^*]+)\*', r'\1', text)
+    text = re.sub(r'(?<!\w)_([^_]+)_(?!\w)', r'\1', text)
+
+    # 10. Handle ellipsis
+    text = text.replace('...', ', ')
+    text = text.replace('…', ', ')
+
+    # 11. Handle multiple spaces and clean up
+    text = re.sub(r'\s+', ' ', text)
+    text = text.strip()
+
+    # 12. Handle en-dash and em-dash (often used for ranges or pauses)
+    text = text.replace('–', ' to ')  # en-dash often indicates range
+    text = text.replace('—', ', ')    # em-dash often indicates pause
+
+    # 13. Handle common interview-specific terms
+    interview_terms = {
+        r'\bKPIs?\b': 'KPIs',  # Keep as spoken acronym
+        r'\bROI\b': 'R O I',
+        r'\bAPI\b': 'A P I',
+        r'\bUI\b': 'U I',
+        r'\bUX\b': 'U X',
+        r'\bB2B\b': 'B to B',
+        r'\bB2C\b': 'B to C',
+        r'\bSaaS\b': 'sass',
+        r'\bSQL\b': 'sequel',
+        r'\bNoSQL\b': 'no sequel',
+    }
+    for pattern, replacement in interview_terms.items():
+        text = re.sub(pattern, replacement, text)
+
+    if text != original:
+        logger.debug(f"Text normalized for TTS: '{original[:50]}...' → '{text[:50]}...'")
+
+    return text
+
+
+def _expand_currency(match: re.Match) -> str:
+    """Expand currency amounts to spoken form."""
+    amount = match.group(1).replace(',', '')
+    suffix = match.group(2) or ''
+
+    try:
+        num = float(amount)
+    except ValueError:
+        return match.group(0)
+
+    suffix_map = {
+        'k': ' thousand',
+        'K': ' thousand',
+        'm': ' million',
+        'M': ' million',
+        'b': ' billion',
+        'B': ' billion',
+    }
+
+    suffix_text = suffix_map.get(suffix, '')
+
+    # Format nicely
+    if num == int(num):
+        return f"{int(num)}{suffix_text} dollars"
+    return f"{num}{suffix_text} dollars"
 
 
 @dataclass
@@ -139,6 +283,9 @@ class TextToSpeech:
             logger.warning(f"TTS not available, returning silence for text: {text[:50]}...")
             return self._fallback_silence(text)
 
+        # Normalize text for more natural speech
+        normalized_text = normalize_text_for_speech(text)
+
         try:
             # Create WAV buffer
             wav_buffer = io.BytesIO()
@@ -159,7 +306,7 @@ class TextToSpeech:
                 )
 
                 # Synthesize returns an iterable of AudioChunk
-                audio_chunks = list(self._voice.synthesize(text, syn_config))
+                audio_chunks = list(self._voice.synthesize(normalized_text, syn_config))
 
                 if not audio_chunks:
                     return None

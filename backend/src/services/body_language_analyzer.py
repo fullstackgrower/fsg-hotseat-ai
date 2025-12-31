@@ -314,10 +314,22 @@ class BodyLanguageAnalyzer:
             landmarks = pose_result.pose_landmarks[0]
             left_wrist = landmarks[PoseLandmark.LEFT_WRIST]
             right_wrist = landmarks[PoseLandmark.RIGHT_WRIST]
+            left_elbow = landmarks[PoseLandmark.LEFT_ELBOW]
+            right_elbow = landmarks[PoseLandmark.RIGHT_ELBOW]
 
-            # Crossed arms: wrists are on opposite sides of body
-            if left_wrist.x > right_wrist.x + 0.1:
-                detected_gestures.append(GestureType.CROSSED_ARMS)
+            # Only detect crossed arms if wrists are visible with good confidence
+            # AND both wrists cross the body midline significantly
+            wrists_visible = (left_wrist.visibility > 0.6 and right_wrist.visibility > 0.6)
+            elbows_visible = (left_elbow.visibility > 0.5 and right_elbow.visibility > 0.5)
+
+            if wrists_visible and elbows_visible:
+                # Crossed arms: left wrist significantly past right wrist (crossed over body)
+                # AND elbows are close together (tucked in)
+                wrists_crossed = left_wrist.x > right_wrist.x + 0.15
+                elbows_close = abs(left_elbow.x - right_elbow.x) < 0.25
+
+                if wrists_crossed and elbows_close:
+                    detected_gestures.append(GestureType.CROSSED_ARMS)
 
             # Leaning detection from shoulder position
             left_shoulder = landmarks[PoseLandmark.LEFT_SHOULDER]

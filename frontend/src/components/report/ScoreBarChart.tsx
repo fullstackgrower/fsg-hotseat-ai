@@ -9,7 +9,8 @@ export interface ScoreBarChartProps {
 const METRIC_LABELS: Record<string, string> = {
   overall: 'Overall Score',
   clarity: 'Clarity',
-  technical_accuracy: 'Technical Accuracy',
+  technical_accuracy: 'Domain Expertise',
+  domain_expertise: 'Domain Expertise',
   confidence: 'Confidence',
   relevance: 'Relevance',
   communication: 'Communication',

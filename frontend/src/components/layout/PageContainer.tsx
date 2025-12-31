@@ -1,5 +1,6 @@
 import { type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
 
 export interface PageContainerProps {
   children: ReactNode;
@@ -9,7 +10,7 @@ export interface PageContainerProps {
   backLabel?: string;
   actions?: ReactNode;
   footerActions?: ReactNode;
-  maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl' | '6xl' | 'full';
+  maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl' | '5xl' | '6xl' | 'full';
   padding?: boolean;
 }
 
@@ -21,6 +22,7 @@ const maxWidthStyles = {
   '2xl': 'max-w-2xl',
   '3xl': 'max-w-3xl',
   '4xl': 'max-w-4xl',
+  '5xl': 'max-w-5xl',
   '6xl': 'max-w-6xl',
   full: 'max-w-full',
 };
@@ -33,7 +35,7 @@ export function PageContainer({
   backLabel = 'Back',
   actions,
   footerActions,
-  maxWidth = '4xl',
+  maxWidth = '5xl',
   padding = true,
 }: PageContainerProps) {
   const navigate = useNavigate();
@@ -75,19 +77,7 @@ export function PageContainer({
                 onClick={() => navigate(backTo)}
                 className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-lg transition-colors border border-gray-300 dark:border-gray-600"
               >
-                <svg
-                  className="w-4 h-4"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M10 19l-7-7m0 0l7-7m-7 7h18"
-                  />
-                </svg>
+                <ArrowLeft className="w-4 h-4" />
                 {backLabel}
               </button>
             ) : (

@@ -129,21 +129,20 @@ export function useSession(options: UseSessionOptions): UseSessionReturn {
       });
     },
     onQuestion: (question, questionNumber) => {
+      // Only update state here - transcript entry is added by onInterviewerSpeaking
+      // which has the correct phase (qa, intro, etc.)
       setCurrentQuestion(question);
       setQuestionCount(questionNumber);
       setInterviewerState('speaking');
-      addEntry({
-        timestamp_ms: Date.now(),
-        speaker: 'interviewer',
-        text: question,
-        isFinal: true,
-        entryType: 'question',
-        questionNumber,
-        phase: 'qa',
-      });
     },
-    onInterviewerSpeaking: (text, phaseStr) => {
+    onInterviewerSpeaking: (text, phaseStr, metadata) => {
       setInterviewerState('speaking');
+
+      // Update current question for follow-ups or other substantive interviewer speech
+      if (metadata?.is_follow_up || phaseStr === 'interviewer_intro' || phaseStr === 'candidate_question_response' || phaseStr === 'follow_up' || phaseStr === 'clarification') {
+        setCurrentQuestion(text);
+      }
+
       let entryType = 'response';
       if (phaseStr === 'greeting') {
         setPhase('greeting');
@@ -151,6 +150,14 @@ export function useSession(options: UseSessionOptions): UseSessionReturn {
       } else if (phaseStr === 'interviewer_intro') {
         setPhase('introduction');
         entryType = 'intro';
+      } else if (phaseStr === 'intro') {
+        // Intro question ("tell me about yourself")
+        setPhase('introduction');
+        entryType = 'intro';
+      } else if (phaseStr === 'qa') {
+        // Main interview questions
+        setPhase('qa');
+        entryType = 'question';
       } else if (phaseStr === 'closing') {
         setPhase('closing');
         entryType = 'closing';
@@ -185,7 +192,14 @@ export function useSession(options: UseSessionOptions): UseSessionReturn {
       async function processAudioQueue() {
         if (audioQueueRef.current.length === 0) {
           isPlayingAudioRef.current = false;
-          setInterviewerState('listening');
+          // Only transition to listening if the backend is also in a listening state
+          // Check the state stored in a ref or local variable to avoid stale closures
+          setInterviewerState(prev => {
+            // If we were speaking/thinking, we might want to go to listening
+            // but we should respect the backend's intent
+            if (prev === 'speaking') return 'listening';
+            return prev;
+          });
           return;
         }
 
@@ -193,38 +207,33 @@ export function useSession(options: UseSessionOptions): UseSessionReturn {
         const buffer = audioQueueRef.current.shift()!;
 
         try {
-          // Initialize AudioContext if needed (should already be initialized from session start)
           if (!audioContextRef.current) {
-            console.log('[Audio] Creating AudioContext...');
             audioContextRef.current = new AudioContext();
           }
 
-          // Resume if suspended (happens due to autoplay policies)
           if (audioContextRef.current.state === 'suspended') {
-            console.log('[Audio] Resuming suspended AudioContext...');
             await audioContextRef.current.resume();
           }
 
-          console.log('[Audio] Decoding audio data...');
           const decodedAudio = await audioContextRef.current.decodeAudioData(buffer.slice(0));
 
-          console.log('[Audio] Playing audio, duration:', decodedAudio.duration, 'seconds');
           const source = audioContextRef.current.createBufferSource();
           source.buffer = decodedAudio;
           source.connect(audioContextRef.current.destination);
 
+          // Ensure state is 'speaking' while audio is actually playing
+          setInterviewerState('speaking');
+
           source.onended = () => {
-            console.log('[Audio] Playback ended, processing next in queue...');
             // Add small delay between audio segments to prevent clipping
             setTimeout(() => {
               processAudioQueue();
-            }, 150); // 150ms gap between audio segments
+            }, 200);
           };
 
           source.start();
         } catch (e) {
           console.error('[Audio] AudioContext playback failed:', e);
-          // Try next item in queue
           processAudioQueue();
         }
       }
@@ -232,11 +241,12 @@ export function useSession(options: UseSessionOptions): UseSessionReturn {
     onStateChange: (state) => {
       switch (state) {
         case 'interview_started':
-          setPhase('greeting');
           break;
         case 'listening_started':
-          setInterviewerState('listening');
-          setPhase('qa');
+          // Only set to listening if not currently playing audio
+          if (!isPlayingAudioRef.current) {
+            setInterviewerState('listening');
+          }
           break;
         case 'paused':
           setIsPaused(true);
@@ -246,13 +256,18 @@ export function useSession(options: UseSessionOptions): UseSessionReturn {
           break;
         case 'interview_ended':
           setPhase('ended');
+          setInterviewerState('idle');
+          setIsTranscribing(false);
+          // Stop elapsed timer
+          if (elapsedIntervalRef.current) {
+            clearInterval(elapsedIntervalRef.current);
+            elapsedIntervalRef.current = null;
+          }
           break;
         case 'question_skipped':
-          // Question was skipped, interviewer will ask next question
           setInterviewerState('speaking');
           break;
         case 'processing_started':
-          // Processing user response
           setInterviewerState('thinking');
           break;
       }
@@ -269,6 +284,10 @@ export function useSession(options: UseSessionOptions): UseSessionReturn {
       } else if (newPhase === 'candidate_questions') {
         setPhase('candidate_questions');
         setInCandidateQuestionsPhase(true);
+        // Ensure we are in listening mode for candidate questions
+        if (!isPlayingAudioRef.current) {
+          setInterviewerState('listening');
+        }
       } else if (newPhase === 'closing') {
         setPhase('closing');
         setInCandidateQuestionsPhase(false);
@@ -277,6 +296,17 @@ export function useSession(options: UseSessionOptions): UseSessionReturn {
     onPhaseTransition: (fromPhase, toPhase) => {
       console.log('[Session] Phase transition:', fromPhase, '->', toPhase);
       setIsPhaseTransitioning(true);
+      // Also update the phase immediately to ensure UI reflects the transition
+      if (toPhase === 'introduction') {
+        setPhase('introduction');
+      } else if (toPhase === 'qa') {
+        setPhase('qa');
+      } else if (toPhase === 'candidate_questions') {
+        setPhase('candidate_questions');
+      } else if (toPhase === 'closing') {
+        setPhase('closing');
+        setInCandidateQuestionsPhase(false);
+      }
     },
     onCandidateQuestionsStarted: () => {
       console.log('[Session] Candidate questions phase started');

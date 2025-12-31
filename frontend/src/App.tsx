@@ -5,6 +5,7 @@ import { Header } from './components/layout';
 // Lazy load pages for code splitting
 const ProfileSelectionPage = lazy(() => import('./pages/ProfileSelectionPage'));
 const ProfileCreationPage = lazy(() => import('./pages/ProfileCreationPage'));
+const ProfileEditPage = lazy(() => import('./pages/ProfileEditPage'));
 const SessionConfigPage = lazy(() => import('./pages/SessionConfigPage'));
 const InterviewSessionPage = lazy(() => import('./pages/InterviewSessionPage'));
 const ReportPage = lazy(() => import('./pages/ReportPage'));
@@ -13,6 +14,8 @@ const ModelDownloadPage = lazy(() => import('./pages/ModelDownloadPage'));
 const StorageSettingsPage = lazy(() => import('./pages/StorageSettingsPage'));
 const TestingPage = lazy(() => import('./pages/TestingPage'));
 const JobsPage = lazy(() => import('./pages/JobsPage'));
+const AboutPage = lazy(() => import('./pages/AboutPage'));
+const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 
 // Loading fallback
 function LoadingSpinner() {
@@ -48,6 +51,7 @@ function App() {
           {/* Profile routes */}
           <Route path="/" element={<ProfileSelectionPage />} />
           <Route path="/profiles/new" element={<ProfileCreationPage />} />
+          <Route path="/profiles/:profileId/edit" element={<ProfileEditPage />} />
 
           {/* Session routes */}
           <Route path="/profiles/:profileId/session/config" element={<SessionConfigPage />} />
@@ -64,6 +68,10 @@ function App() {
           <Route path="/setup/models" element={<ModelDownloadPage />} />
           <Route path="/settings/storage" element={<StorageSettingsPage />} />
           <Route path="/settings/testing" element={<TestingPage />} />
+          <Route path="/settings/preferences" element={<SettingsPage />} />
+
+          {/* About page */}
+          <Route path="/about" element={<AboutPage />} />
 
           {/* Fallback */}
           <Route path="*" element={<Navigate to="/" replace />} />

@@ -93,11 +93,24 @@ class InterviewSession(Base, UUIDMixin, TimestampMixin):
         nullable=True,
     )
 
+    # Grading scale: relaxed, normal, critical
+    grading_scale: Mapped[Optional[str]] = mapped_column(
+        String(20),
+        nullable=True,
+        default="normal",
+    )
+
     # Interview mode: quick_start, targeted, or random
     interview_mode: Mapped[Optional[str]] = mapped_column(
         String(20),
         nullable=True,
         default="quick_start",
+    )
+
+    # Custom question type weights (JSON string)
+    question_type_weights: Mapped[Optional[str]] = mapped_column(
+        String(500),
+        nullable=True,
     )
 
     # Session state

@@ -9,10 +9,12 @@ import {
   ScoreBarChart,
   PhaseBreakdown,
   STARAnalysis,
+  TranscriptModal,
 } from '@/components/report';
 import { Button, Card } from '@/components/ui';
 import { PageContainer } from '@/components/layout';
-import type { PerformanceReport, InterviewSession, InterviewerPersona, JobDescription, QADetail } from '../../shared/types/api';
+import { useSettingsStore } from '@/services/store';
+import type { PerformanceReport, InterviewSession, InterviewerPersona, JobDescription, QADetail, FeedbackItem } from '../../shared/types/api';
 
 interface SessionDetails {
   session: InterviewSession | null;
@@ -31,6 +33,7 @@ interface GenerationProgress {
 export default function ReportPage() {
   const navigate = useNavigate();
   const { profileId, sessionId } = useParams<{ profileId: string; sessionId: string }>();
+  const { gestureDetectionEnabled } = useSettingsStore();
   const [report, setReport] = useState<PerformanceReport | null>(null);
   const [details, setDetails] = useState<SessionDetails>({ session: null, persona: null, job: null });
   const [isLoading, setIsLoading] = useState(true);
@@ -41,6 +44,9 @@ export default function ReportPage() {
   const [expandedQA, setExpandedQA] = useState<Set<number>>(new Set());
   const [transcriptEntries, setTranscriptEntries] = useState<TranscriptEntry[]>([]);
   const [generationProgress, setGenerationProgress] = useState<GenerationProgress | null>(null);
+  const [isTranscriptModalOpen, setIsTranscriptModalOpen] = useState(false);
+  const [transcriptHighlights, setTranscriptHighlights] = useState<string[]>([]);
+  const [transcriptModalTitle, setTranscriptModalTitle] = useState('Interview Transcript');
   const pollIntervalRef = useRef<number | null>(null);
   const sseRef = useRef<EventSource | null>(null);
   const generationStartTimeRef = useRef<number | null>(null);
@@ -372,6 +378,12 @@ export default function ReportPage() {
     return 'bg-red-500';
   };
 
+  const openTranscriptForFeedback = (item: FeedbackItem) => {
+    setTranscriptHighlights(item.related_entry_ids || []);
+    setTranscriptModalTitle(`${item.category.charAt(0).toUpperCase() + item.category.slice(1)} Feedback Context`);
+    setIsTranscriptModalOpen(true);
+  };
+
   if (isLoading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-screen bg-gray-50 dark:bg-gray-900">
@@ -481,13 +493,12 @@ export default function ReportPage() {
                     const isActive = generationProgress.progress >= threshold - 5 && generationProgress.progress <= threshold + 5;
                     return (
                       <div key={step} className="flex items-center gap-3">
-                        <div className={`w-5 h-5 rounded-full flex items-center justify-center transition-all ${
-                          isComplete
-                            ? 'bg-green-500 text-white'
-                            : isActive
-                              ? 'bg-primary-500 text-white animate-pulse'
-                              : 'bg-gray-200 dark:bg-gray-700 text-gray-400'
-                        }`}>
+                        <div className={`w-5 h-5 rounded-full flex items-center justify-center transition-all ${isComplete
+                          ? 'bg-green-500 text-white'
+                          : isActive
+                            ? 'bg-primary-500 text-white animate-pulse'
+                            : 'bg-gray-200 dark:bg-gray-700 text-gray-400'
+                          }`}>
                           {isComplete ? (
                             <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
@@ -498,13 +509,12 @@ export default function ReportPage() {
                             <div className="w-2 h-2 bg-gray-400 dark:bg-gray-500 rounded-full" />
                           )}
                         </div>
-                        <span className={`text-sm ${
-                          isComplete
-                            ? 'text-gray-600 dark:text-gray-400'
-                            : isActive
-                              ? 'text-gray-900 dark:text-white font-medium'
-                              : 'text-gray-400 dark:text-gray-500'
-                        }`}>
+                        <span className={`text-sm ${isComplete
+                          ? 'text-gray-600 dark:text-gray-400'
+                          : isActive
+                            ? 'text-gray-900 dark:text-white font-medium'
+                            : 'text-gray-400 dark:text-gray-500'
+                          }`}>
                           {label}
                         </span>
                       </div>
@@ -564,8 +574,6 @@ export default function ReportPage() {
   return (
     <PageContainer
       title="Interview Report"
-      subtitle={sessionDateTime ? `${sessionDateTime.date} at ${sessionDateTime.time}` : undefined}
-      maxWidth="4xl"
       backTo={`/profiles/${profileId}/history`}
       backLabel="Back to History"
       actions={
@@ -613,317 +621,345 @@ export default function ReportPage() {
         </>
       }
     >
-        {/* 1. Executive Summary (NEW - v2) */}
-        {report && <ExecutiveSummary report={report} />}
+      {/* 1. Executive Summary (NEW - v2) */}
+      {report && <ExecutiveSummary report={report} />}
 
-        {/* 2. Session Details */}
-        <Card className="p-6 mb-6 mt-6">
-          <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
-            Session Details
-          </h2>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            {/* Interviewer */}
-            {details.persona && (
-              <div>
-                <p className="text-sm text-gray-500 dark:text-gray-400">Interviewer</p>
-                <p className="font-medium text-gray-900 dark:text-white">{details.persona.name}</p>
-                <p className="text-sm text-gray-600 dark:text-gray-400">{details.persona.role}</p>
-              </div>
-            )}
-
-            {/* Position */}
-            {details.job?.title && (
-              <div>
-                <p className="text-sm text-gray-500 dark:text-gray-400">Position</p>
-                <p className="font-medium text-gray-900 dark:text-white">{details.job.title}</p>
-              </div>
-            )}
-
-            {/* Company */}
-            {details.job?.company && (
-              <div>
-                <p className="text-sm text-gray-500 dark:text-gray-400">Company</p>
-                <p className="font-medium text-gray-900 dark:text-white">{details.job.company}</p>
-              </div>
-            )}
-
-            {/* Duration */}
+      {/* 2. Session Details */}
+      <Card className="p-6 mb-6 mt-6">
+        <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
+          Session Details
+        </h2>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          {/* Interviewer */}
+          {details.persona && (
             <div>
-              <p className="text-sm text-gray-500 dark:text-gray-400">Duration</p>
-              <p className="font-medium text-gray-900 dark:text-white">
-                {formatDuration(details.session?.actual_duration_seconds) ||
-                  `${details.session?.duration_minutes || 0}m (planned)`}
-              </p>
+              <p className="text-sm text-gray-500 dark:text-gray-400">Interviewer</p>
+              <p className="font-medium text-gray-900 dark:text-white">{details.persona.name}</p>
+              <p className="text-sm text-gray-600 dark:text-gray-400">{details.persona.role}</p>
             </div>
+          )}
 
-            {/* Date & Time - shown if no job details to fill the row */}
-            {!details.job && (
-              <>
-                <div>
-                  <p className="text-sm text-gray-500 dark:text-gray-400">Date</p>
-                  <p className="font-medium text-gray-900 dark:text-white">
-                    {sessionDateTime?.date || 'N/A'}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-500 dark:text-gray-400">Time</p>
-                  <p className="font-medium text-gray-900 dark:text-white">
-                    {sessionDateTime?.time || 'N/A'}
-                  </p>
-                </div>
-              </>
-            )}
+          {/* Position */}
+          {details.job?.title && (
+            <div>
+              <p className="text-sm text-gray-500 dark:text-gray-400">Position</p>
+              <p className="font-medium text-gray-900 dark:text-white">{details.job.title}</p>
+            </div>
+          )}
+
+          {/* Company */}
+          {details.job?.company && (
+            <div>
+              <p className="text-sm text-gray-500 dark:text-gray-400">Company</p>
+              <p className="font-medium text-gray-900 dark:text-white">{details.job.company}</p>
+            </div>
+          )}
+
+          {/* Duration */}
+          <div>
+            <p className="text-sm text-gray-500 dark:text-gray-400">Duration</p>
+            <p className="font-medium text-gray-900 dark:text-white">
+              {formatDuration(details.session?.actual_duration_seconds) ||
+                `${details.session?.duration_minutes || 0}m (planned)`}
+            </p>
           </div>
 
-          {/* Key Skills from Job (if available) */}
-          {details.job?.key_skills && details.job.key_skills.length > 0 && (
-            <div className="mt-4 pt-4 border-t border-gray-200 dark:border-gray-700">
-              <p className="text-sm text-gray-500 dark:text-gray-400 mb-2">Focus Areas</p>
-              <div className="flex flex-wrap gap-2">
-                {details.job.key_skills.slice(0, 8).map((skill) => (
-                  <span
-                    key={skill}
-                    className="px-2 py-1 text-xs bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-200 rounded-full"
-                  >
-                    {skill}
-                  </span>
-                ))}
-                {details.job.key_skills.length > 8 && (
-                  <span className="text-xs text-gray-500 dark:text-gray-400">
-                    +{details.job.key_skills.length - 8} more
-                  </span>
-                )}
+          {/* Date & Time - shown if no job details to fill the row */}
+          {!details.job && (
+            <>
+              <div>
+                <p className="text-sm text-gray-500 dark:text-gray-400">Date</p>
+                <p className="font-medium text-gray-900 dark:text-white">
+                  {sessionDateTime?.date || 'N/A'}
+                </p>
+              </div>
+              <div>
+                <p className="text-sm text-gray-500 dark:text-gray-400">Time</p>
+                <p className="font-medium text-gray-900 dark:text-white">
+                  {sessionDateTime?.time || 'N/A'}
+                </p>
+              </div>
+            </>
+          )}
+
+          {/* Grading Scale */}
+          {details.session?.grading_scale && (
+            <div>
+              <p className="text-sm text-gray-500 dark:text-gray-400">Grading Strictness</p>
+              <div className="flex items-center gap-1.5 font-medium text-gray-900 dark:text-white capitalize">
+                <span className={`w-2 h-2 rounded-full ${details.session.grading_scale === 'critical' ? 'bg-red-500' :
+                    details.session.grading_scale === 'relaxed' ? 'bg-green-500' :
+                      'bg-blue-500'
+                  }`} />
+                {details.session.grading_scale}
               </div>
             </div>
           )}
-        </Card>
-
-        {/* 3. Overall Score */}
-        <Card className="p-8 mb-6 text-center">
-          <div className={`text-7xl font-bold ${getScoreColor(report?.overall_score || 0)}`}>
-            {report?.overall_score}%
-          </div>
-          <p className="text-lg text-gray-600 dark:text-gray-400 mt-2">Overall Score</p>
-          <div className="w-full max-w-md mx-auto mt-4 h-3 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
-            <div
-              className={`h-full rounded-full transition-all duration-500 ${getScoreBgColor(report?.overall_score || 0)}`}
-              style={{ width: `${report?.overall_score || 0}%` }}
-            />
-          </div>
-        </Card>
-
-        {/* 4. Benchmark Comparison (NEW - v2) */}
-        {report?.industry_benchmarks && (
-          <div className="mb-6">
-            <ScoreBarChart benchmarks={report.industry_benchmarks} />
-          </div>
-        )}
-
-        {/* 5. Skills Radar + Subscores Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-          {/* Skills Radar (NEW - v2) */}
-          {report && (
-            <RadarChart
-              scores={{
-                clarity: report.clarity_score,
-                technical_accuracy: report.technical_accuracy_score,
-                confidence: report.confidence_score,
-                relevance: report.relevance_score,
-                communication: report.communication_score ?? report.clarity_score,
-                problem_solving: report.problem_solving_score ?? report.technical_accuracy_score,
-              }}
-              benchmarks={report.industry_benchmarks}
-            />
-          )}
-
-          {/* Subscores Grid */}
-          <Card className="p-4">
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
-              Score Breakdown
-            </h3>
-            <div className="grid grid-cols-2 gap-3">
-              {[
-                { label: 'Clarity', score: report?.clarity_score, icon: '💬' },
-                { label: 'Technical', score: report?.technical_accuracy_score, icon: '⚙️' },
-                { label: 'Confidence', score: report?.confidence_score, icon: '💪' },
-                { label: 'Relevance', score: report?.relevance_score, icon: '🎯' },
-                ...(report?.communication_score ? [{ label: 'Communication', score: report.communication_score, icon: '🗣️' }] : []),
-                ...(report?.problem_solving_score ? [{ label: 'Problem Solving', score: report.problem_solving_score, icon: '🧩' }] : []),
-                ...(report?.leadership_score ? [{ label: 'Leadership', score: report.leadership_score, icon: '👑' }] : []),
-              ].map(({ label, score, icon }) => (
-                <div key={label} className="p-3 bg-gray-50 dark:bg-gray-800 rounded-lg">
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className="text-lg">{icon}</span>
-                    <span className="text-sm text-gray-600 dark:text-gray-400">{label}</span>
-                  </div>
-                  <div className={`text-xl font-bold ${getScoreColor(score || 0)}`}>
-                    {score ?? 'N/A'}%
-                  </div>
-                </div>
-              ))}
-            </div>
-          </Card>
         </div>
 
-        {/* 6. Phase Breakdown (NEW - v2) */}
-        {report?.phase_scores && Object.keys(report.phase_scores).length > 0 && (
-          <div className="mb-6">
-            <PhaseBreakdown phaseScores={report.phase_scores} />
-          </div>
-        )}
-
-        {/* 7. STAR Method Analysis (NEW - v2) */}
-        {report?.star_analysis && report.star_analysis.questions && report.star_analysis.questions.length > 0 && (
-          <div className="mb-6">
-            <STARAnalysis analysis={report.star_analysis} />
-          </div>
-        )}
-
-        {/* Q&A Review */}
-        {report?.qa_details && report.qa_details.length > 0 && (
-          <Card className="p-6 mb-6">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
-                Question & Answer Review
-              </h2>
-              <span className="text-sm text-gray-500 dark:text-gray-400">
-                {report.qa_details.filter(q => !q.skipped).length} of {report.qa_details.length} answered
-              </span>
-            </div>
-            <div className="space-y-3">
-              {report.qa_details.map((qa) => (
-                <div
-                  key={qa.question_number}
-                  className={`border rounded-lg overflow-hidden transition-all ${
-                    qa.skipped
-                      ? 'border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800/50'
-                      : 'border-gray-200 dark:border-gray-700'
-                  }`}
+        {/* Key Skills from Job (if available) */}
+        {details.job?.key_skills && details.job.key_skills.length > 0 && (
+          <div className="mt-4 pt-4 border-t border-gray-200 dark:border-gray-700">
+            <p className="text-sm text-gray-500 dark:text-gray-400 mb-2">Focus Areas</p>
+            <div className="flex flex-wrap gap-2">
+              {details.job.key_skills.slice(0, 8).map((skill) => (
+                <span
+                  key={skill}
+                  className="px-2 py-1 text-xs bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-200 rounded-full"
                 >
-                  {/* Question Header - Always Visible */}
-                  <button
-                    onClick={() => toggleQA(qa.question_number)}
-                    className="w-full p-4 flex items-start gap-3 text-left hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
-                  >
-                    <span className={`flex-shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-sm font-medium ${
-                      qa.skipped
-                        ? 'bg-gray-200 dark:bg-gray-700 text-gray-500 dark:text-gray-400'
-                        : qa.scores && qa.scores.overall >= 70
-                          ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400'
-                          : qa.scores && qa.scores.overall >= 50
-                            ? 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-400'
-                            : 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400'
-                    }`}>
-                      {qa.question_number}
-                    </span>
-                    <div className="flex-1 min-w-0">
-                      <p className="font-medium text-gray-900 dark:text-white line-clamp-2">
-                        {qa.question}
-                      </p>
-                      {qa.skipped && (
-                        <span className="inline-flex items-center mt-1 text-xs text-gray-500 dark:text-gray-400">
-                          <svg className="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                          </svg>
-                          No response captured
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {qa.scores && (
-                        <span className={`text-sm font-bold ${getScoreColor(qa.scores.overall)}`}>
-                          {qa.scores.overall}%
-                        </span>
-                      )}
-                      <svg
-                        className={`w-5 h-5 text-gray-400 transition-transform ${
-                          expandedQA.has(qa.question_number) ? 'rotate-180' : ''
-                        }`}
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                      </svg>
-                    </div>
-                  </button>
+                  {skill}
+                </span>
+              ))}
+              {details.job.key_skills.length > 8 && (
+                <span className="text-xs text-gray-500 dark:text-gray-400">
+                  +{details.job.key_skills.length - 8} more
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+      </Card>
 
-                  {/* Expanded Details */}
-                  {expandedQA.has(qa.question_number) && !qa.skipped && (
-                    <div className="px-4 pb-4 space-y-4 border-t border-gray-200 dark:border-gray-700">
-                      {/* Answer */}
-                      <div className="pt-4">
+      {/* 3. Overall Score */}
+      <Card className="p-8 mb-6 text-center">
+        <div className={`text-7xl font-bold ${getScoreColor(report?.overall_score || 0)}`}>
+          {report?.overall_score}%
+        </div>
+        <p className="text-lg text-gray-600 dark:text-gray-400 mt-2">Overall Score</p>
+        <div className="w-full max-w-md mx-auto mt-4 h-3 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
+          <div
+            className={`h-full rounded-full transition-all duration-500 ${getScoreBgColor(report?.overall_score || 0)}`}
+            style={{ width: `${report?.overall_score || 0}%` }}
+          />
+        </div>
+      </Card>
+
+      {/* 4. Benchmark Comparison (NEW - v2) */}
+      {report?.industry_benchmarks && (
+        <div className="mb-6">
+          <ScoreBarChart benchmarks={report.industry_benchmarks} />
+        </div>
+      )}
+
+      {/* 5. Skills Radar + Subscores Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+        {/* Skills Radar (NEW - v2) */}
+        {report && (
+          <RadarChart
+            scores={{
+              clarity: report.clarity_score,
+              technical_accuracy: report.technical_accuracy_score,
+              confidence: report.confidence_score,
+              relevance: report.relevance_score,
+              communication: report.communication_score ?? report.clarity_score,
+              problem_solving: report.problem_solving_score ?? report.technical_accuracy_score,
+            }}
+            benchmarks={report.industry_benchmarks}
+          />
+        )}
+
+        {/* Subscores Grid */}
+        <Card className="p-4">
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
+            Score Breakdown
+          </h3>
+          <div className="grid grid-cols-2 gap-3">
+            {[
+              { label: 'Clarity', score: report?.clarity_score, icon: '💬' },
+              { label: 'Expertise', score: report?.technical_accuracy_score ?? report?.domain_expertise_score, icon: '⚙️' },
+              { label: 'Confidence', score: report?.confidence_score, icon: '💪' },
+              { label: 'Relevance', score: report?.relevance_score, icon: '🎯' },
+              ...(report?.communication_score ? [{ label: 'Communication', score: report.communication_score, icon: '🗣️' }] : []),
+              ...(report?.problem_solving_score ? [{ label: 'Problem Solving', score: report.problem_solving_score, icon: '🧩' }] : []),
+              ...(report?.leadership_score ? [{ label: 'Leadership', score: report.leadership_score, icon: '👑' }] : []),
+            ].map(({ label, score, icon }) => (
+              <div key={label} className="p-3 bg-gray-50 dark:bg-gray-800 rounded-lg">
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="text-lg">{icon}</span>
+                  <span className="text-sm text-gray-600 dark:text-gray-400">{label}</span>
+                </div>
+                <div className={`text-xl font-bold ${getScoreColor(score || 0)}`}>
+                  {score ?? 'N/A'}%
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      </div>
+
+      {/* 6. Phase Breakdown (NEW - v2) */}
+      {report?.phase_scores && Object.keys(report.phase_scores).length > 0 && (
+        <div className="mb-6">
+          <PhaseBreakdown phaseScores={report.phase_scores} />
+        </div>
+      )}
+
+      {/* 7. STAR Method Analysis (NEW - v2) */}
+      {report?.star_analysis && report.star_analysis.questions && report.star_analysis.questions.length > 0 && (
+        <div className="mb-6">
+          <STARAnalysis analysis={report.star_analysis} />
+        </div>
+      )}
+
+      {/* Q&A Review */}
+      {report?.qa_details && report.qa_details.length > 0 && (
+        <Card className="p-6 mb-6">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+              Question & Answer Review
+            </h2>
+            <span className="text-sm text-gray-500 dark:text-gray-400">
+              {report.qa_details.filter(q => !q.skipped).length} of {report.qa_details.length} answered
+            </span>
+          </div>
+          <div className="space-y-3">
+            {report.qa_details.map((qa) => (
+              <div
+                key={qa.question_number}
+                className={`border rounded-lg overflow-hidden transition-all ${qa.skipped
+                  ? 'border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800/50'
+                  : 'border-gray-200 dark:border-gray-700'
+                  }`}
+              >
+                {/* Question Header - Always Visible */}
+                <button
+                  onClick={() => toggleQA(qa.question_number)}
+                  className="w-full p-4 flex items-start gap-3 text-left hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
+                >
+                  <span className={`flex-shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-sm font-medium ${qa.skipped
+                    ? 'bg-gray-200 dark:bg-gray-700 text-gray-500 dark:text-gray-400'
+                    : qa.scores && qa.scores.overall >= 70
+                      ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400'
+                      : qa.scores && qa.scores.overall >= 50
+                        ? 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-400'
+                        : 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400'
+                    }`}>
+                    {qa.question_number}
+                  </span>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium text-gray-900 dark:text-white line-clamp-2">
+                      {qa.question}
+                    </p>
+                    {qa.skipped && (
+                      <span className="inline-flex items-center mt-1 text-xs text-gray-500 dark:text-gray-400">
+                        <svg className="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                        No response captured
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {qa.scores && (
+                      <span className={`text-sm font-bold ${getScoreColor(qa.scores.overall)}`}>
+                        {qa.scores.overall}%
+                      </span>
+                    )}
+                    <svg
+                      className={`w-5 h-5 text-gray-400 transition-transform ${expandedQA.has(qa.question_number) ? 'rotate-180' : ''
+                        }`}
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                    </svg>
+                  </div>
+                </button>
+
+                {/* Expanded Details */}
+                {expandedQA.has(qa.question_number) && !qa.skipped && (
+                  <div className="px-4 pb-4 space-y-4 border-t border-gray-200 dark:border-gray-700">
+                    {/* Answer */}
+                    <div className="pt-4">
+                      <p className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase mb-2">
+                        Your Answer
+                      </p>
+                      <p className="text-gray-700 dark:text-gray-300 bg-gray-50 dark:bg-gray-800 p-3 rounded-lg text-sm">
+                        {qa.answer || <span className="italic text-gray-400">No answer recorded</span>}
+                      </p>
+                    </div>
+
+                    {/* Per-Question Scores */}
+                    {qa.scores && (
+                      <div>
                         <p className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase mb-2">
-                          Your Answer
+                          Scores
                         </p>
-                        <p className="text-gray-700 dark:text-gray-300 bg-gray-50 dark:bg-gray-800 p-3 rounded-lg text-sm">
-                          {qa.answer || <span className="italic text-gray-400">No answer recorded</span>}
+                        <div className="grid grid-cols-4 gap-2">
+                          {[
+                            { label: 'Clarity', score: qa.scores.clarity },
+                            { label: 'Expertise', score: qa.scores.technical_accuracy ?? qa.scores.domain_expertise },
+                            { label: 'Confidence', score: qa.scores.confidence },
+                            { label: 'Relevance', score: qa.scores.relevance },
+                          ].map(({ label, score }) => (
+                            <div key={label} className="text-center p-2 bg-gray-50 dark:bg-gray-800 rounded">
+                              <div className={`text-sm font-bold ${getScoreColor(score)}`}>
+                                {score}%
+                              </div>
+                              <p className="text-xs text-gray-500 dark:text-gray-400">{label}</p>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Feedback */}
+                    {qa.feedback && (
+                      <div>
+                        <p className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase mb-2">
+                          Feedback
+                        </p>
+                        <p className="text-sm text-gray-700 dark:text-gray-300">
+                          {qa.feedback}
                         </p>
                       </div>
+                    )}
 
-                      {/* Per-Question Scores */}
-                      {qa.scores && (
-                        <div>
-                          <p className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase mb-2">
-                            Scores
-                          </p>
-                          <div className="grid grid-cols-4 gap-2">
-                            {[
-                              { label: 'Clarity', score: qa.scores.clarity },
-                              { label: 'Technical', score: qa.scores.technical_accuracy },
-                              { label: 'Confidence', score: qa.scores.confidence },
-                              { label: 'Relevance', score: qa.scores.relevance },
-                            ].map(({ label, score }) => (
-                              <div key={label} className="text-center p-2 bg-gray-50 dark:bg-gray-800 rounded">
-                                <div className={`text-sm font-bold ${getScoreColor(score)}`}>
-                                  {score}%
-                                </div>
-                                <p className="text-xs text-gray-500 dark:text-gray-400">{label}</p>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
+                    {/* Suggestion */}
+                    {qa.suggestion && (
+                      <div className="flex items-start gap-2 p-3 bg-primary-50 dark:bg-primary-900/20 rounded-lg">
+                        <svg className="w-4 h-4 text-primary-500 mt-0.5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                          <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
+                        </svg>
+                        <span className="text-sm text-primary-700 dark:text-primary-300">
+                          {qa.suggestion}
+                        </span>
+                      </div>
+                    )}
 
-                      {/* Feedback */}
-                      {qa.feedback && (
-                        <div>
-                          <p className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase mb-2">
-                            Feedback
-                          </p>
-                          <p className="text-sm text-gray-700 dark:text-gray-300">
-                            {qa.feedback}
-                          </p>
-                        </div>
-                      )}
-
-                      {/* Suggestion */}
-                      {qa.suggestion && (
-                        <div className="flex items-start gap-2 p-3 bg-primary-50 dark:bg-primary-900/20 rounded-lg">
-                          <svg className="w-4 h-4 text-primary-500 mt-0.5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                            <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
+                    {qa.question_id && (
+                      <div className="flex justify-end pt-2">
+                        <button
+                          onClick={() => {
+                            setTranscriptHighlights([qa.question_id!, qa.answer_id!].filter(Boolean) as string[]);
+                            setTranscriptModalTitle(`Question ${qa.question_number} Context`);
+                            setIsTranscriptModalOpen(true);
+                          }}
+                          className="text-xs font-medium text-primary-600 dark:text-primary-400 hover:text-primary-700 dark:hover:text-primary-300 flex items-center gap-1 transition-colors"
+                        >
+                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
                           </svg>
-                          <span className="text-sm text-primary-700 dark:text-primary-300">
-                            {qa.suggestion}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          </Card>
-        )}
+                          View Conversation Context
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
 
-        {/* Strengths and Areas for Improvement */}
-        {((report?.strengths && report.strengths.length > 0) ||
-          (report?.areas_for_improvement && report.areas_for_improvement.length > 0)) && (
-          <div className={`grid gap-6 mb-6 ${
-            (report?.strengths?.length > 0 && report?.areas_for_improvement?.length > 0)
-              ? 'grid-cols-1 md:grid-cols-2'
-              : 'grid-cols-1'
-          }`}>
+      {/* Strengths and Areas for Improvement */}
+      {((report?.strengths && report.strengths.length > 0) ||
+        (report?.areas_for_improvement && report.areas_for_improvement.length > 0)) && (
+          <div className={`grid gap-6 mb-6 ${((report?.strengths?.length ?? 0) > 0 && (report?.areas_for_improvement?.length ?? 0) > 0)
+            ? 'grid-cols-1 md:grid-cols-2'
+            : 'grid-cols-1'
+            }`}>
             {/* Strengths */}
             {report?.strengths && report.strengths.length > 0 && (
               <Card className="p-6">
@@ -966,137 +1002,178 @@ export default function ReportPage() {
           </div>
         )}
 
-        {/* Detailed Feedback */}
-        {report?.feedback_items && report.feedback_items.length > 0 && (
-          <Card className="p-6 mb-6">
-            <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
-              Detailed Feedback
-            </h2>
-            <div className="space-y-4">
-              {report.feedback_items.map((item, idx) => (
+      {/* Detailed Feedback */}
+      {report?.feedback_items && report.feedback_items.length > 0 && (
+        <Card className="p-6 mb-6">
+          <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
+            Detailed Feedback
+          </h2>
+          <div className="space-y-4">
+            {report.feedback_items.map((item, idx) => {
+              const isGeneral = item.category.toLowerCase() === 'general';
+              const displayCategory = isGeneral && item.phase
+                ? `${item.phase.charAt(0).toUpperCase() + item.phase.slice(1)} Phase`
+                : item.category;
+
+              return (
                 <div
                   key={idx}
-                  className="p-4 bg-gray-50 dark:bg-gray-700/50 rounded-lg"
+                  className="p-4 bg-gray-50 dark:bg-gray-700/50 rounded-lg border border-transparent hover:border-primary-200 dark:hover:border-primary-900/50 transition-all"
                 >
                   <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm font-medium text-gray-500 dark:text-gray-400 uppercase">
-                      {item.category}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-semibold text-primary-600 dark:text-primary-400 uppercase tracking-wider">
+                        {displayCategory}
+                      </span>
+                      {!isGeneral && item.phase && (
+                        <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-400 rounded uppercase">
+                          {item.phase}
+                        </span>
+                      )}
+                    </div>
                     <span className={`text-sm font-bold ${getScoreColor(item.score)}`}>
                       {item.score}%
                     </span>
                   </div>
-                  <p className="text-gray-800 dark:text-gray-200 mb-2">
+                  <p className="text-gray-800 dark:text-gray-200 mb-2 leading-relaxed">
                     {item.feedback}
                   </p>
                   {item.suggestion && (
-                    <div className="flex items-start gap-2 mt-3 p-2 bg-primary-50 dark:bg-primary-900/20 rounded">
+                    <div className="flex items-start gap-2 mt-3 p-2.5 bg-primary-50 dark:bg-primary-900/20 rounded border border-primary-100 dark:border-primary-900/30">
                       <svg className="w-4 h-4 text-primary-500 mt-0.5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
                         <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
                       </svg>
-                      <span className="text-sm text-primary-700 dark:text-primary-300">
+                      <span className="text-sm text-primary-700 dark:text-primary-300 italic">
+                        <span className="font-semibold not-italic mr-1">Coach Suggestion:</span>
                         {item.suggestion}
                       </span>
                     </div>
                   )}
+
+                  {item.related_entry_ids && item.related_entry_ids.length > 0 && (
+                    <div className="mt-4 flex justify-end">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => openTranscriptForFeedback(item)}
+                        className="text-xs py-1.5 px-3 h-auto"
+                      >
+                        <svg className="w-3.5 h-3.5 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+                        </svg>
+                        View Conversation Context
+                      </Button>
+                    </div>
+                  )}
                 </div>
-              ))}
-            </div>
-          </Card>
-        )}
+              );
+            })}
+          </div>
+        </Card>
+      )}
 
-        {/* Recommendations */}
-        {report?.recommendations && report.recommendations.length > 0 && (
-          <Card className="p-6 mb-6">
-            <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
-              Recommendations
-            </h2>
-            <ul className="space-y-3">
-              {report.recommendations.map((rec, idx) => (
-                <li key={idx} className="flex items-start gap-3">
-                  <span className="flex-shrink-0 w-6 h-6 rounded-full bg-primary-100 dark:bg-primary-900/30 text-primary-600 dark:text-primary-400 flex items-center justify-center text-sm font-medium">
-                    {idx + 1}
-                  </span>
-                  <span className="text-gray-700 dark:text-gray-300">{rec}</span>
-                </li>
-              ))}
-            </ul>
-          </Card>
-        )}
-
-        {/* Session Summary */}
-        {report?.transcript_summary && (
-          <Card className="p-6 mb-6">
-            <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
-              Session Summary
-            </h2>
-            <p className="text-gray-700 dark:text-gray-300 whitespace-pre-wrap">
-              {report.transcript_summary}
-            </p>
-          </Card>
-        )}
-
-        {/* Section Divider - Body Language */}
-        {report?.nonverbal_feedback && (
-          <>
-            <div className="relative my-8">
-              <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t border-gray-200 dark:border-gray-700" />
-              </div>
-              <div className="relative flex justify-center">
-                <span className="bg-gray-50 dark:bg-gray-900 px-4 text-sm font-medium text-gray-500 dark:text-gray-400">
-                  Nonverbal Communication
+      {/* Recommendations */}
+      {report?.recommendations && report.recommendations.length > 0 && (
+        <Card className="p-6 mb-6">
+          <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
+            Recommendations
+          </h2>
+          <ul className="space-y-3">
+            {report.recommendations.map((rec, idx) => (
+              <li key={idx} className="flex items-start gap-3">
+                <span className="flex-shrink-0 w-6 h-6 rounded-full bg-primary-100 dark:bg-primary-900/30 text-primary-600 dark:text-primary-400 flex items-center justify-center text-sm font-medium">
+                  {idx + 1}
                 </span>
-              </div>
-            </div>
+                <span className="text-gray-700 dark:text-gray-300">{rec}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
 
-            {/* Body Language Analysis */}
-            <div className="mb-6">
-              <BodyLanguageFeedback feedback={report.nonverbal_feedback} />
-            </div>
-          </>
-        )}
+      {/* Session Summary */}
+      {report?.transcript_summary && (
+        <Card className="p-6 mb-6">
+          <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
+            Session Summary
+          </h2>
+          <p className="text-gray-700 dark:text-gray-300 whitespace-pre-wrap">
+            {report.transcript_summary}
+          </p>
+        </Card>
+      )}
 
-        {/* Full Interview Transcript */}
-        {transcriptEntries.length > 0 && (
-          <Card className="p-6">
-            <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
-              Interview Transcript
-            </h2>
-            <div className="space-y-4 max-h-96 overflow-y-auto">
-              {transcriptEntries.map((entry, index) => (
-                <div
-                  key={entry.id || index}
-                  className={`p-4 rounded-lg ${
-                    entry.speaker === 'interviewer'
-                      ? 'bg-blue-50 dark:bg-blue-900/20 border-l-4 border-blue-500'
-                      : 'bg-green-50 dark:bg-green-900/20 border-l-4 border-green-500'
+      {/* Section Divider - Body Language */}
+      {report?.nonverbal_feedback && (
+        <>
+          <div className="relative my-8">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-gray-200 dark:border-gray-700" />
+            </div>
+            <div className="relative flex justify-center">
+              <span className="bg-gray-50 dark:bg-gray-900 px-4 text-sm font-medium text-gray-500 dark:text-gray-400">
+                Nonverbal Communication
+              </span>
+            </div>
+          </div>
+
+          {/* Body Language Analysis */}
+          <div className="mb-6">
+            <BodyLanguageFeedback
+              feedback={report.nonverbal_feedback}
+              gestureDetectionEnabled={gestureDetectionEnabled}
+            />
+          </div>
+        </>
+      )}
+
+      {/* Full Interview Transcript */}
+      {transcriptEntries.length > 0 && (
+        <Card className="p-6">
+          <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
+            Interview Transcript
+          </h2>
+          <div className="space-y-4 max-h-96 overflow-y-auto">
+            {transcriptEntries.map((entry, index) => (
+              <div
+                key={entry.id || index}
+                className={`p-4 rounded-lg ${entry.speaker === 'interviewer'
+                  ? 'bg-blue-50 dark:bg-blue-900/20 border-l-4 border-blue-500'
+                  : 'bg-green-50 dark:bg-green-900/20 border-l-4 border-green-500'
                   }`}
-                >
-                  <div className="flex items-center gap-2 mb-2">
-                    <span className={`text-sm font-medium ${
-                      entry.speaker === 'interviewer'
-                        ? 'text-blue-700 dark:text-blue-400'
-                        : 'text-green-700 dark:text-green-400'
+              >
+                <div className="flex items-center gap-2 mb-2">
+                  <span className={`text-sm font-medium ${entry.speaker === 'interviewer'
+                    ? 'text-blue-700 dark:text-blue-400'
+                    : 'text-green-700 dark:text-green-400'
                     }`}>
-                      {entry.speaker === 'interviewer' ? (details.persona?.name || 'Interviewer') : 'You'}
-                    </span>
-                    <span className="text-xs text-gray-500 dark:text-gray-400">
-                      {new Date(entry.timestamp).toLocaleTimeString()}
-                    </span>
-                  </div>
-                  <p className={`${
-                    entry.speaker === 'interviewer'
-                      ? 'text-gray-700 dark:text-gray-200 italic'
-                      : 'text-gray-800 dark:text-gray-300'
-                  }`}>
-                    {entry.text}
-                  </p>
+                    {entry.speaker === 'interviewer' ? (details.persona?.name || 'Interviewer') : 'You'}
+                  </span>
+                  <span className="text-xs text-gray-500 dark:text-gray-400">
+                    {new Date(entry.timestamp).toLocaleTimeString()}
+                  </span>
                 </div>
-              ))}
-            </div>
-          </Card>
-        )}
+                <p className={`${entry.speaker === 'interviewer'
+                  ? 'text-gray-700 dark:text-gray-200 italic'
+                  : 'text-gray-800 dark:text-gray-300'
+                  }`}>
+                  {entry.text}
+                </p>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      {/* Transcript Modal */}
+      <TranscriptModal
+        isOpen={isTranscriptModalOpen}
+        onClose={() => setIsTranscriptModalOpen(false)}
+        entries={transcriptEntries}
+        persona={details.persona}
+        highlightEntryIds={transcriptHighlights}
+        title={transcriptModalTitle}
+      />
     </PageContainer>
   );
 }

@@ -1,6 +1,6 @@
 """PerformanceReport model for session analysis results."""
 
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass, asdict, field
 from datetime import datetime
 from typing import TYPE_CHECKING, Optional
 
@@ -22,6 +22,8 @@ class FeedbackItem:
     feedback: str
     suggestion: str = ""
     timestamp: Optional[str] = None
+    phase: Optional[str] = None
+    related_entry_ids: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         """Convert to dictionary for JSON storage."""
@@ -36,6 +38,8 @@ class FeedbackItem:
             feedback=data.get("feedback", ""),
             suggestion=data.get("suggestion", ""),
             timestamp=data.get("timestamp"),
+            phase=data.get("phase"),
+            related_entry_ids=data.get("related_entry_ids", []),
         )
 
 

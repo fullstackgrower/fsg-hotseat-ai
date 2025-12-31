@@ -1,13 +1,16 @@
 import { useEffect, useState, useCallback, lazy, Suspense } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { MessageSquareText, TrendingUp, Plus, Briefcase } from 'lucide-react';
 import { sessions, reports, personas, jobs } from '@/services/api';
 import {
-  SessionHistoryList,
+  SessionFeedbackTable,
   SessionFilter,
   DeleteSessionDialog,
   ClearAllSessionsDialog,
+  BehavioralSummary,
+  JobSearchAnalytics,
 } from '@/components/history';
-import { Button, Card } from '@/components/ui';
+import { Button, Card, Tabs } from '@/components/ui';
 import { PageContainer } from '@/components/layout';
 import { useInfiniteScroll, InfiniteScrollSentinel } from '@/hooks/useInfiniteScroll';
 
@@ -22,25 +25,31 @@ const ProgressChartSkeleton = lazy(() =>
 interface Session {
   id: string;
   persona_id: string;
-  job_description_id?: string;
+  job_description_id?: string | null;
   duration_minutes: number;
   actual_duration_seconds?: number;
   phase: string;
   status: string;
   started_at: string;
   ended_at?: string;
+  target_role?: string | null;
+  interview_mode?: string | null;
 }
 
 interface SessionWithMeta extends Session {
   personaName?: string;
-  jobTitle?: string;
+  personaRole?: string;
+  personaCompany?: string | null;
+  jobTitle?: string | null;
+  jobCompany?: string | null;
   score?: number;
 }
 
+// Use the same type that ProgressChart and BehavioralSummary expect
 interface ProgressData {
   total_sessions: number;
   completed_sessions: number;
-  average_score?: number;
+  average_score?: number | null;
   score_trend: { date: string; score: number; sessions_count?: number }[];
   category_averages: Record<string, number>;
   category_progress: {
@@ -53,8 +62,8 @@ interface ProgressData {
   improvement_areas: string[];
   strengths: string[];
   streak_days: number;
-  best_score?: number;
-  worst_score?: number;
+  best_score?: number | null;
+  worst_score?: number | null;
 }
 
 // Fallback skeleton for lazy-loaded ProgressChart
@@ -87,11 +96,11 @@ function ProgressChartSkeletonFallback() {
 
 // Lookup data types
 interface PersonaLookup {
-  [id: string]: string;
+  [id: string]: { name: string; role: string; company?: string | null };
 }
 
 interface JobLookup {
-  [id: string]: { title?: string; company?: string };
+  [id: string]: { title?: string | null; company?: string | null };
 }
 
 export default function HistoryPage() {
@@ -118,7 +127,10 @@ export default function HistoryPage() {
   const [showClearAllDialog, setShowClearAllDialog] = useState(false);
 
   // Tab state
-  const [activeTab, setActiveTab] = useState<'sessions' | 'progress'>('sessions');
+  const [activeTab, setActiveTab] = useState<'feedback' | 'interviews' | 'jobsearch'>('feedback');
+
+  // Job descriptions for Job Search tab
+  const [jobList, setJobList] = useState<{ id: string; title?: string | null; company?: string | null; created_at: string }[]>([]);
 
   // Load lookup data (personas and jobs) once
   const loadLookupData = useCallback(async () => {
@@ -132,7 +144,7 @@ export default function HistoryPage() {
 
       const personaMap: PersonaLookup = {};
       personaList.forEach((p) => {
-        personaMap[p.id] = p.name;
+        personaMap[p.id] = { name: p.name, role: p.role, company: p.company };
       });
       setPersonaLookup(personaMap);
 
@@ -162,17 +174,30 @@ export default function HistoryPage() {
       const jLookup = jobMap || jobLookup;
 
       // Enrich sessions with metadata from lookup data
-      const enrichedSessions: SessionWithMeta[] = data.items.map((session: Session) => {
+      const enrichedSessions = data.items.map((session) => {
         const job = session.job_description_id ? jLookup[session.job_description_id] : undefined;
-        const jobTitle = job ? (job.company ? `${job.title} @ ${job.company}` : job.title) : undefined;
+        const persona = pLookup[session.persona_id];
 
         return {
-          ...session,
-          personaName: pLookup[session.persona_id],
-          jobTitle,
-          score: undefined, // Score comes from report, loaded separately if needed
+          id: session.id,
+          persona_id: session.persona_id,
+          job_description_id: session.job_description_id,
+          duration_minutes: session.duration_minutes,
+          actual_duration_seconds: session.actual_duration_seconds,
+          phase: session.phase,
+          status: session.status,
+          started_at: session.started_at,
+          ended_at: session.ended_at,
+          target_role: session.target_role,
+          interview_mode: session.interview_mode,
+          personaName: persona?.name,
+          personaRole: persona?.role,
+          personaCompany: persona?.company,
+          jobTitle: job?.title,
+          jobCompany: job?.company,
+          score: undefined as number | undefined, // Score comes from report, loaded separately if needed
         };
-      });
+      }) as SessionWithMeta[];
 
       if (pageNum === 1) {
         setSessionList(enrichedSessions);
@@ -210,22 +235,30 @@ export default function HistoryPage() {
 
       // Load lookup data first
       try {
-        const [personaList, jobList] = await Promise.all([
+        const [personaList, jobListData] = await Promise.all([
           personas.list(profileId),
           jobs.list(profileId),
         ]);
 
         const personaMap: PersonaLookup = {};
         personaList.forEach((p) => {
-          personaMap[p.id] = p.name;
+          personaMap[p.id] = { name: p.name, role: p.role, company: p.company };
         });
         setPersonaLookup(personaMap);
 
         const jobMap: JobLookup = {};
-        jobList.forEach((j) => {
+        jobListData.forEach((j) => {
           jobMap[j.id] = { title: j.title, company: j.company };
         });
         setJobLookup(jobMap);
+
+        // Set job list for Job Search analytics
+        setJobList(jobListData.map(j => ({
+          id: j.id,
+          title: j.title,
+          company: j.company,
+          created_at: j.created_at || new Date().toISOString(),
+        })));
 
         // Now load sessions with the lookup data
         await loadSessions(1, statusFilter, personaMap, jobMap);
@@ -261,7 +294,7 @@ export default function HistoryPage() {
     hasMore,
     isLoading: isLoadingSessions,
     onLoadMore: handleLoadMore,
-    enabled: activeTab === 'sessions',
+    enabled: activeTab === 'feedback',
   });
 
   const handleSessionClick = (session: SessionWithMeta) => {
@@ -296,43 +329,30 @@ export default function HistoryPage() {
 
   return (
     <PageContainer
-      title="Your Interview Journey"
-      subtitle="Track your progress and review past sessions"
-      maxWidth="6xl"
+      title="Performance & Analytics"
+      subtitle="Review feedback, track interview progress, and monitor your job search"
       backTo={`/profiles/${profileId}/session/config`}
       backLabel="Back to Setup"
       footerActions={
-        <Button onClick={() => navigate(`/profiles/${profileId}/session/config`)}>
+        <Button onClick={() => navigate(`/profiles/${profileId}/session/config`)} leftIcon={<Plus className="w-4 h-4" />}>
           New Session
         </Button>
       }
     >
         {/* Tabs */}
-        <div className="flex gap-4 mb-6 border-b border-gray-200 dark:border-gray-700">
-          <button
-            onClick={() => setActiveTab('sessions')}
-            className={`pb-3 px-1 font-medium transition-colors ${
-              activeTab === 'sessions'
-                ? 'text-primary-600 border-b-2 border-primary-600'
-                : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300'
-            }`}
-          >
-            Sessions
-          </button>
-          <button
-            onClick={() => setActiveTab('progress')}
-            className={`pb-3 px-1 font-medium transition-colors ${
-              activeTab === 'progress'
-                ? 'text-primary-600 border-b-2 border-primary-600'
-                : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300'
-            }`}
-          >
-            Progress
-          </button>
-        </div>
+        <Tabs
+          tabs={[
+            { id: 'feedback', label: 'Session Feedback', icon: MessageSquareText },
+            { id: 'interviews', label: 'Interviews', icon: TrendingUp },
+            { id: 'jobsearch', label: 'Job Search', icon: Briefcase },
+          ]}
+          activeTab={activeTab}
+          onTabChange={(id) => setActiveTab(id as 'feedback' | 'interviews' | 'jobsearch')}
+          className="mb-6"
+        />
 
         {/* Content */}
-        {activeTab === 'sessions' ? (
+        {activeTab === 'feedback' && (
           <div>
             <div className="flex items-center justify-between mb-4">
               <SessionFilter
@@ -350,11 +370,9 @@ export default function HistoryPage() {
                 </Button>
               )}
             </div>
-            <SessionHistoryList
+            <SessionFeedbackTable
               sessions={sessionList}
               isLoading={isLoadingSessions && page === 1}
-              hasMore={hasMore}
-              onLoadMore={handleLoadMore}
               onSessionClick={handleSessionClick}
               onSessionDelete={setSessionToDelete}
             />
@@ -372,12 +390,29 @@ export default function HistoryPage() {
               }
             />
           </div>
-        ) : (
+        )}
+
+        {activeTab === 'interviews' && (
           <Suspense fallback={<ProgressChartSkeletonFallback />}>
             {isLoadingProgress ? (
               <ProgressChartSkeletonFallback />
             ) : progressData ? (
-              <ProgressChart data={progressData} />
+              <div className="space-y-8">
+                {/* Interview Performance Analytics */}
+                <ProgressChart data={progressData as any} />
+
+                {/* Behavioral Areas Summary */}
+                <div className="mt-8">
+                  <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
+                    Behavioral Analysis
+                  </h3>
+                  <BehavioralSummary data={{
+                    category_progress: progressData.category_progress,
+                    improvement_areas: progressData.improvement_areas,
+                    strengths: progressData.strengths,
+                  }} />
+                </div>
+              </div>
             ) : (
               <Card className="p-8 text-center">
                 <svg
@@ -394,11 +429,24 @@ export default function HistoryPage() {
                   />
                 </svg>
                 <p className="mt-4 text-gray-500 dark:text-gray-400">
-                  Complete a few interview sessions to see your progress analytics.
+                  Complete a few interview sessions to see your interview analytics.
                 </p>
               </Card>
             )}
           </Suspense>
+        )}
+
+        {activeTab === 'jobsearch' && (
+          <JobSearchAnalytics
+            jobs={jobList}
+            sessions={sessionList.map(s => ({
+              id: s.id,
+              job_description_id: s.job_description_id,
+              status: s.status,
+              started_at: s.started_at,
+              score: s.score,
+            }))}
+          />
         )}
 
       {/* Delete confirmation dialog */}

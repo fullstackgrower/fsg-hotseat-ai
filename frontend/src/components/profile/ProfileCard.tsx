@@ -1,21 +1,50 @@
+import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { MoreVertical, Edit2, Download, Trash2 } from 'lucide-react';
 import { Card } from '@/components/ui';
 import type { UserProfile } from '../../../shared/types/api';
 
 export interface ProfileCardProps {
   profile: UserProfile;
   onSelect?: (profile: UserProfile) => void;
+  onEdit?: (profile: UserProfile) => void;
+  onExport?: (profile: UserProfile) => void;
+  onDelete?: (profile: UserProfile) => void;
   isSelected?: boolean;
 }
 
-export function ProfileCard({ profile, onSelect, isSelected }: ProfileCardProps) {
+export function ProfileCard({ profile, onSelect, onEdit, onExport, onDelete, isSelected }: ProfileCardProps) {
   const navigate = useNavigate();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  // Close menu when clicking outside
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   const handleClick = () => {
     if (onSelect) {
       onSelect(profile);
     }
     navigate(`/profiles/${profile.id}/session/config`);
+  };
+
+  const handleMenuClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setMenuOpen(!menuOpen);
+  };
+
+  const handleAction = (action: () => void) => (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setMenuOpen(false);
+    action();
   };
 
   return (
@@ -26,6 +55,7 @@ export function ProfileCard({ profile, onSelect, isSelected }: ProfileCardProps)
         cursor-pointer transition-all duration-200
         hover:shadow-lg hover:-translate-y-1
         ${isSelected ? 'ring-2 ring-primary-500' : ''}
+        ${menuOpen ? 'relative z-10' : ''}
       `}
       onClick={handleClick}
     >
@@ -52,6 +82,53 @@ export function ProfileCard({ profile, onSelect, isSelected }: ProfileCardProps)
           <div className="mt-1 flex items-center gap-2">
             <ExperienceBadge level={profile.experience_level} />
           </div>
+        </div>
+
+        {/* Menu Button */}
+        <div className={`relative flex-shrink-0 ${menuOpen ? 'z-50' : ''}`} ref={menuRef}>
+          <button
+            onClick={handleMenuClick}
+            className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+            aria-label="Profile options"
+          >
+            <MoreVertical className="w-5 h-5 text-gray-400" />
+          </button>
+
+          {/* Dropdown Menu */}
+          {menuOpen && (
+            <div className="absolute right-0 top-full mt-1 w-48 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 py-1 z-50">
+              {onEdit && (
+                <button
+                  onClick={handleAction(() => onEdit(profile))}
+                  className="w-full flex items-center gap-3 px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700"
+                >
+                  <Edit2 className="w-4 h-4" />
+                  Edit Profile
+                </button>
+              )}
+              {onExport && (
+                <button
+                  onClick={handleAction(() => onExport(profile))}
+                  className="w-full flex items-center gap-3 px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700"
+                >
+                  <Download className="w-4 h-4" />
+                  Export Profile
+                </button>
+              )}
+              {onDelete && (
+                <>
+                  <div className="border-t border-gray-200 dark:border-gray-700 my-1" />
+                  <button
+                    onClick={handleAction(() => onDelete(profile))}
+                    className="w-full flex items-center gap-3 px-4 py-2 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    Delete Profile
+                  </button>
+                </>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Arrow */}

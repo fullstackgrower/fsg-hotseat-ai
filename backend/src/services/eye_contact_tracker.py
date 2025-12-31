@@ -31,7 +31,14 @@ class EyeContactFrame:
     is_looking_at_camera: bool
     gaze_direction: tuple[float, float]  # (horizontal, vertical) deviation
     confidence: float
+    confidence: float
     eyes_detected: bool
+    # Facial expression data
+    smile_score: float = 0.0        # 0.0 - 1.0 (joy)
+    nervous_score: float = 0.0      # 0.0 - 1.0 (lip biting, etc)
+    engagement_score: float = 0.0   # 0.0 - 1.0 (brow raise, etc)
+    blendshapes: Optional[dict] = None
+
 
 
 @dataclass
@@ -45,6 +52,11 @@ class EyeContactSummary:
     consistency_score: float  # How stable the gaze was
     looking_away_instances: int
     recommendations: list[str]
+    # Facial expression metrics
+    smile_percentage: float = 0.0
+    nervous_habits_score: float = 0.0  # 0-10 scale
+    engagement_score: float = 0.0      # 0-10 scale
+
 
 
 # Face mesh landmark indices (same as legacy API)
@@ -78,15 +90,17 @@ def _get_models_dir() -> Path:
 class EyeContactTracker:
     """Tracks eye contact using MediaPipe Face Landmarker."""
 
-    def __init__(self, camera_threshold: float = 0.15):
+    def __init__(self, camera_threshold: float = 0.35, min_confidence: float = 0.4):
         """Initialize eye contact tracker.
 
         Args:
-            camera_threshold: Maximum deviation from center to count as eye contact
+            camera_threshold: Maximum deviation from center to count as eye contact.
+            min_confidence: Minimum confidence for face detection/tracking.
         """
         self._face_landmarker = None
         self._initialized = False
         self.camera_threshold = camera_threshold
+        self.min_confidence = min_confidence
 
         if MEDIAPIPE_AVAILABLE:
             self._initialize()
@@ -105,24 +119,36 @@ class EyeContactTracker:
                 base_options=BaseOptions(model_asset_path=str(face_model)),
                 running_mode=vision.RunningMode.IMAGE,
                 num_faces=1,
-                min_face_detection_confidence=0.5,
-                min_face_presence_confidence=0.5,
-                min_tracking_confidence=0.5,
-                output_face_blendshapes=False,
+                min_face_detection_confidence=self.min_confidence,
+                min_face_presence_confidence=self.min_confidence,
+                min_tracking_confidence=self.min_confidence,
+                output_face_blendshapes=True,
                 output_facial_transformation_matrixes=False,
             )
             self._face_landmarker = vision.FaceLandmarker.create_from_options(options)
             self._initialized = True
-            logger.info("Eye contact tracker initialized with Tasks API")
+            logger.info(f"Eye contact tracker initialized (threshold={self.camera_threshold}, conf={self.min_confidence})")
         except Exception as e:
             logger.error(f"Failed to initialize eye contact tracker: {e}")
             self._initialized = False
+
+    def update_settings(self, camera_threshold: float, min_confidence: float) -> None:
+        """Update tracker settings and re-initialize if needed."""
+        self.camera_threshold = camera_threshold
+        
+        # Only re-initialize if confidence changed
+        if abs(self.min_confidence - min_confidence) > 0.01:
+            self.min_confidence = min_confidence
+            if self._face_landmarker:
+                self._face_landmarker.close()
+            if MEDIAPIPE_AVAILABLE:
+                self._initialize()
 
     @property
     def is_available(self) -> bool:
         """Check if eye contact tracking is available."""
         return MEDIAPIPE_AVAILABLE and self._initialized
-
+    
     async def analyze_frame(
         self, image_path: str, frame_number: int = 0, timestamp: float = 0.0
     ) -> EyeContactFrame:
@@ -137,16 +163,20 @@ class EyeContactTracker:
             EyeContactFrame with gaze analysis
         """
         if not self.is_available:
+            logger.warning(f"Eye contact tracker not available for frame {frame_number}")
             return self._create_fallback_frame(frame_number, timestamp)
 
         try:
             # Load image using MediaPipe Image
+            logger.debug(f"Analyzing frame {frame_number}: {image_path}")
             mp_image = mp.Image.create_from_file(image_path)
             image_shape = (mp_image.height, mp_image.width)
+            logger.debug(f"Frame {frame_number} size: {image_shape}")
 
             result = self._face_landmarker.detect(mp_image)
 
             if not result.face_landmarks:
+                logger.debug(f"Frame {frame_number}: No face landmarks detected")
                 return EyeContactFrame(
                     frame_number=frame_number,
                     timestamp=timestamp,
@@ -154,15 +184,23 @@ class EyeContactTracker:
                     gaze_direction=(0.0, 0.0),
                     confidence=0.0,
                     eyes_detected=False,
+                    smile_score=0.0,
+                    nervous_score=0.0,
+                    engagement_score=0.0,
+                    blendshapes={},
                 )
 
             landmarks = result.face_landmarks[0]  # First face
+            blendshapes = result.face_blendshapes[0] if result.face_blendshapes else None
 
             # Calculate gaze direction
             gaze = self._calculate_gaze(landmarks, image_shape)
 
             # Determine if looking at camera
             is_looking = self._is_looking_at_camera(gaze)
+
+            # Analyze facial expressions
+            smile, nervous, engagement = self._analyze_expressions(blendshapes)
 
             # Calculate confidence based on landmark visibility
             confidence = self._calculate_confidence(landmarks)
@@ -174,6 +212,10 @@ class EyeContactTracker:
                 gaze_direction=gaze,
                 confidence=confidence,
                 eyes_detected=True,
+                smile_score=smile,
+                nervous_score=nervous,
+                engagement_score=engagement,
+                blendshapes=self._extract_key_blendshapes(blendshapes),
             )
 
         except Exception as e:
@@ -276,6 +318,62 @@ class EyeContactTracker:
 
         return 0.5
 
+    def _analyze_expressions(self, blendshapes) -> tuple[float, float, float]:
+        """Analyze facial expressions from blendshapes.
+
+        Returns:
+            Tuple of (smile_score, nervous_score, engagement_score)
+        """
+        if not blendshapes:
+            return 0.0, 0.0, 0.0
+
+        scores = {category.category_name: category.score for category in blendshapes}
+
+        # 1. Smile Detection (Joy)
+        # Combine mouthSmileLeft and mouthSmileRight
+        smile_score = (scores.get('mouthSmileLeft', 0) + scores.get('mouthSmileRight', 0)) / 2
+
+        # 2. Nervousness (Lip biting, compression, twitching)
+        # Combine mouthPress, mouthPucker, mouthRoll
+        nervous_score = (
+            scores.get('mouthPressLeft', 0) +
+            scores.get('mouthPressRight', 0) +
+            scores.get('mouthPucker', 0) +
+            scores.get('mouthRollUpper', 0) * 0.5 +
+            scores.get('mouthRollLower', 0) * 0.5
+        ) / 3
+        # Cap at 1.0
+        nervous_score = min(1.0, nervous_score)
+
+        # 3. Engagement (Brow raise)
+        # Combine browOuterUp and browInnerUp
+        engagement_score = (
+            scores.get('browOuterUpLeft', 0) +
+            scores.get('browOuterUpRight', 0) +
+            scores.get('browInnerUp', 0)
+        ) / 3
+        engagement_score = min(1.0, engagement_score)
+
+        return smile_score, nervous_score, engagement_score
+
+    def _extract_key_blendshapes(self, blendshapes) -> dict:
+        """Extract key blendshapes for debug/storage."""
+        if not blendshapes:
+            return {}
+        
+        target_shapes = [
+            'mouthSmileLeft', 'mouthSmileRight',
+            'mouthPressLeft', 'mouthPressRight',
+            'browOuterUpLeft', 'browOuterUpRight',
+            'eyeBlinkLeft', 'eyeBlinkRight'
+        ]
+        
+        return {
+            category.category_name: category.score
+            for category in blendshapes
+            if category.category_name in target_shapes
+        }
+
     def _create_fallback_frame(
         self, frame_number: int, timestamp: float
     ) -> EyeContactFrame:
@@ -287,6 +385,10 @@ class EyeContactTracker:
             gaze_direction=(0.0, 0.0),
             confidence=0.0,
             eyes_detected=False,
+            smile_score=0.0,
+            nervous_score=0.0,
+            engagement_score=0.0,
+            blendshapes={},
         )
 
     async def analyze_session(
@@ -300,7 +402,10 @@ class EyeContactTracker:
         Returns:
             EyeContactSummary with aggregated analysis
         """
+        logger.info(f"Analyzing eye contact for {len(snapshot_paths)} snapshots")
+
         if not snapshot_paths:
+            logger.warning("No snapshot paths provided for eye contact analysis")
             return self._create_empty_summary()
 
         frames: list[EyeContactFrame] = []
@@ -308,6 +413,11 @@ class EyeContactTracker:
         for idx, path in enumerate(snapshot_paths):
             frame = await self.analyze_frame(path, idx, idx * 5.0)
             frames.append(frame)
+
+        # Log summary before returning
+        detected = sum(1 for f in frames if f.eyes_detected)
+        looking = sum(1 for f in frames if f.is_looking_at_camera)
+        logger.info(f"Eye contact analysis complete: {detected}/{len(frames)} frames with eyes detected, {looking} looking at camera")
 
         return self._summarize_frames(frames)
 
@@ -335,6 +445,19 @@ class EyeContactTracker:
         contact_frames = sum(1 for f in detected_frames if f.is_looking_at_camera)
         contact_pct = (contact_frames / len(detected_frames)) * 100
 
+        # Calculate expression metrics
+        # Threshold for "smiling"
+        smile_frames = sum(1 for f in detected_frames if f.smile_score > 0.4)
+        smile_pct = (smile_frames / len(detected_frames)) * 100
+
+        # Nervous habits score (average intensity * 10)
+        avg_nervous = sum(f.nervous_score for f in detected_frames) / len(detected_frames)
+        nervous_score = min(10.0, avg_nervous * 100 / 3)  # Normalize roughly to 0-10
+
+        # Engagement score
+        avg_engagement = sum(f.engagement_score for f in detected_frames) / len(detected_frames)
+        engagement_score = min(10.0, avg_engagement * 100 / 2)
+
         # Calculate average deviation
         deviations = [
             (f.gaze_direction[0] ** 2 + f.gaze_direction[1] ** 2) ** 0.5
@@ -361,7 +484,8 @@ class EyeContactTracker:
 
         # Generate recommendations
         recommendations = self._generate_recommendations(
-            contact_pct, avg_deviation, looking_away_instances, len(detected_frames)
+            contact_pct, avg_deviation, looking_away_instances, len(detected_frames),
+            smile_pct, nervous_score
         )
 
         return EyeContactSummary(
@@ -372,6 +496,9 @@ class EyeContactTracker:
             consistency_score=consistency,
             looking_away_instances=looking_away_instances,
             recommendations=recommendations,
+            smile_percentage=smile_pct,
+            nervous_habits_score=nervous_score,
+            engagement_score=engagement_score,
         )
 
     def _generate_recommendations(
@@ -380,6 +507,8 @@ class EyeContactTracker:
         avg_deviation: float,
         looking_away_instances: int,
         total_detected: int,
+        smile_pct: float,
+        nervous_score: float,
     ) -> list[str]:
         """Generate eye contact recommendations."""
         recommendations = []
@@ -412,6 +541,18 @@ class EyeContactTracker:
                 "is at eye level and practice looking at the lens."
             )
 
+        if smile_pct < 15:
+            recommendations.append(
+                "Try to smile more often to appear warmer and more approachable. "
+                "A genuine smile helps build rapport."
+            )
+        
+        if nervous_score > 4:
+            recommendations.append(
+                "We detected some potential nervous habits (like lip compressing). "
+                "Take deep breaths and focus on relaxing your facial muscles."
+            )
+
         return recommendations
 
     def _create_empty_summary(self) -> EyeContactSummary:
@@ -427,6 +568,9 @@ class EyeContactTracker:
                 "Eye contact tracking was not available for this session. "
                 "Enable video capture for eye contact feedback."
             ],
+            smile_percentage=0.0,
+            nervous_habits_score=0.0,
+            engagement_score=0.0,
         )
 
     def close(self) -> None:

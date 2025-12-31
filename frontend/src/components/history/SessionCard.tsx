@@ -138,11 +138,7 @@ export function SessionCard({
         </div>
 
         {/* Details */}
-        <div className="grid grid-cols-3 gap-4 mb-4">
-          <div>
-            <p className="text-xs text-gray-500 dark:text-gray-400 uppercase">Date</p>
-            <p className="text-sm font-medium text-gray-900 dark:text-white">{formattedDate}</p>
-          </div>
+        <div className="grid grid-cols-2 gap-4 mb-4">
           <div>
             <p className="text-xs text-gray-500 dark:text-gray-400 uppercase">Time</p>
             <p className="text-sm font-medium text-gray-900 dark:text-white">{formattedTime}</p>
@@ -206,8 +202,8 @@ export function SessionCardSkeleton() {
           </div>
           <div className="h-6 bg-gray-200 dark:bg-gray-700 rounded-full w-16" />
         </div>
-        <div className="grid grid-cols-3 gap-4 mb-4">
-          {[1, 2, 3].map((i) => (
+        <div className="grid grid-cols-2 gap-4 mb-4">
+          {[1, 2].map((i) => (
             <div key={i}>
               <div className="h-3 bg-gray-200 dark:bg-gray-700 rounded w-12 mb-1" />
               <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded w-16" />

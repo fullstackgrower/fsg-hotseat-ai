@@ -78,10 +78,7 @@ export function JobSelector({
   }
 
   return (
-    <div className="space-y-4">
-      <h3 className="text-lg font-medium text-gray-900 dark:text-white">
-        Job Description
-      </h3>
+    <div className="space-y-2">
       <div className="flex items-center gap-3">
         <div className="flex-1">
           <select

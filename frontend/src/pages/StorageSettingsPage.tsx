@@ -64,7 +64,6 @@ export default function StorageSettingsPage() {
   return (
     <PageContainer
       title="Storage Settings"
-      maxWidth="2xl"
       backTo="/"
       backLabel="Back to Profiles"
       footerActions={

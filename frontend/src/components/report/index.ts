@@ -29,3 +29,4 @@ export { ScoreBarChart, type ScoreBarChartProps } from './ScoreBarChart';
 export { PhaseBreakdown, type PhaseBreakdownProps } from './PhaseBreakdown';
 export { ExecutiveSummary, type ExecutiveSummaryProps } from './ExecutiveSummary';
 export { STARAnalysis, type STARAnalysisProps } from './STARAnalysis';
+export { TranscriptModal } from './TranscriptModal';

@@ -18,6 +18,7 @@ from src.services.audio_recorder import AudioRecorder, SilenceDetector
 from src.services.report_generator import ReportGenerator
 from src.api.websocket import manager
 from src.api.routes.sessions import _prepared_sessions
+from src.api.routes.reports import _report_generation_in_progress
 from src.models.session import SessionStatus, SessionPhase, InterviewSession
 
 router = APIRouter(prefix="/ws", tags=["websocket"])
@@ -38,6 +39,7 @@ class SessionWebSocketHandler:
         self.websocket = websocket
         self.session_id = session_id
         self.db = db
+        self.db_lock = asyncio.Lock()
 
         # Services
         self.session_service = SessionService(db)
@@ -97,7 +99,8 @@ class SessionWebSocketHandler:
 
         # Start session if not already active
         if session.status == SessionStatus.CREATED.value:
-            await self.session_service.start(self.session_id)
+            async with self.db_lock:
+                await self.session_service.start(self.session_id)
 
         self._is_active = True
 
@@ -283,7 +286,8 @@ class SessionWebSocketHandler:
 
     async def _pause_session(self) -> None:
         """Pause the interview session."""
-        session = await self.session_service.pause(self.session_id)
+        async with self.db_lock:
+            session = await self.session_service.pause(self.session_id)
         if session:
             if self.engine:
                 await self.engine.pause()
@@ -291,7 +295,8 @@ class SessionWebSocketHandler:
 
     async def _resume_session(self) -> None:
         """Resume the interview session."""
-        session = await self.session_service.resume(self.session_id)
+        async with self.db_lock:
+            session = await self.session_service.resume(self.session_id)
         if session:
             if self.engine:
                 await self.engine.resume()
@@ -302,47 +307,65 @@ class SessionWebSocketHandler:
         if self.engine:
             await self.engine.end_early()
 
-        session = await self.session_service.complete(self.session_id)
+        async with self.db_lock:
+            session = await self.session_service.complete(self.session_id)
         if session:
             await self._send({"type": "stopped", "session_id": self.session_id})
 
-            # Generate report in background
-            session_id = self.session_id
-
-            async def generate_report():
-                try:
-                    async with get_session() as bg_db:
-                        # Check if report already exists (race condition prevention)
-                        from src.models.report import PerformanceReport
-                        existing_result = await bg_db.execute(
-                            select(PerformanceReport).where(PerformanceReport.session_id == session_id)
-                        )
-                        if existing_result.scalar_one_or_none():
-                            print(f"[WS] Report already exists for session {session_id}, skipping")
-                            return
-
-                        # Re-fetch session in new db context
-                        session_result = await bg_db.execute(
-                            select(InterviewSession).where(InterviewSession.id == session_id)
-                        )
-                        bg_session = session_result.scalar_one_or_none()
-                        if bg_session:
-                            generator = ReportGenerator(bg_db)
-                            await generator.generate(bg_session)
-                            print(f"[WS] Report generated for session {session_id}")
-                except Exception as e:
-                    print(f"[WS] Error generating report for session {session_id}: {e}")
-                    import traceback
-                    traceback.print_exc()
-
-            asyncio.create_task(generate_report())
+            # Generate report in background using shared method
+            asyncio.create_task(self._generate_report_background(self.session_id))
 
         self._is_active = False
+
+    async def _generate_report_background(self, session_id: str) -> None:
+        """Generate report in background after interview ends.
+
+        Uses shared deduplication set with reports.py to prevent duplicate generation
+        if user navigates to Reports page while generation is in progress.
+        """
+        # Check if generation is already in progress (prevent duplicates)
+        if session_id in _report_generation_in_progress:
+            print(f"[WS] Report generation already in progress for session {session_id}, skipping")
+            return
+
+        # Mark as in progress
+        _report_generation_in_progress.add(session_id)
+        print(f"[WS] Starting background report generation for session {session_id}")
+
+        try:
+            async with get_session() as bg_db:
+                # Check if report already exists (race condition prevention)
+                from src.models.report import PerformanceReport
+                existing_result = await bg_db.execute(
+                    select(PerformanceReport).where(PerformanceReport.session_id == session_id)
+                )
+                if existing_result.scalar_one_or_none():
+                    print(f"[WS] Report already exists for session {session_id}, skipping")
+                    return
+
+                # Re-fetch session in new db context
+                session_result = await bg_db.execute(
+                    select(InterviewSession).where(InterviewSession.id == session_id)
+                )
+                bg_session = session_result.scalar_one_or_none()
+                if bg_session:
+                    generator = ReportGenerator(bg_db)
+                    await generator.generate(bg_session)
+                    print(f"[WS] Background report generated for session {session_id}")
+        except Exception as e:
+            print(f"[WS] Error generating background report for session {session_id}: {e}")
+            import traceback
+            traceback.print_exc()
+        finally:
+            # Always remove from in-progress set when done
+            _report_generation_in_progress.discard(session_id)
+            print(f"[WS] Removed session {session_id} from report generation in-progress set")
 
     async def _skip_question(self) -> None:
         """Skip the current question."""
         if self.engine:
-            await self.engine.skip_question()
+            async with self.db_lock:
+                await self.engine.skip_question()
 
     def _handle_engine_event(self, event: InterviewEvent) -> None:
         """Handle events from the interview engine."""
@@ -369,49 +392,66 @@ class SessionWebSocketHandler:
         }
 
         # Handle special event types
-        if event.type == "transcription_complete":
-            # Also add to transcript
-            await self.transcript_service.add_entry(
-                session_id=self.session_id,
-                speaker="candidate",
-                text=event.data.get("text", ""),
-                confidence=event.data.get("confidence"),
-            )
+        try:
+            if event.type == "transcription_complete":
+                # Also add to transcript
+                async with self.db_lock:
+                    await self.transcript_service.add_entry(
+                        session_id=self.session_id,
+                        speaker="candidate",
+                        text=event.data.get("text", ""),
+                        confidence=event.data.get("confidence"),
+                        phase=event.data.get("phase"),
+                    )
 
-        elif event.type == "question_asked":
-            # Add question to transcript
-            await self.transcript_service.add_entry(
-                session_id=self.session_id,
-                speaker="interviewer",
-                text=event.data.get("question", ""),
-            )
-            # Update session question count
-            await self.session_service.increment_question_count(self.session_id)
+            elif event.type == "question_asked":
+                # Add question to transcript
+                async with self.db_lock:
+                    await self.transcript_service.add_entry(
+                        session_id=self.session_id,
+                        speaker="interviewer",
+                        text=event.data.get("question", ""),
+                        phase=event.data.get("phase", "qa"),
+                    )
+                    # Update session question count
+                    await self.session_service.increment_question_count(self.session_id)
 
-        elif event.type == "interviewer_speaking":
-            phase = event.data.get("phase")
-            if phase == "greeting":
-                await self.session_service.update_phase(self.session_id, SessionPhase.GREETING)
-            elif phase == "closing":
-                await self.session_service.update_phase(self.session_id, SessionPhase.CLOSING)
+            elif event.type == "interviewer_speaking":
+                phase = event.data.get("phase")
+                async with self.db_lock:
+                    if phase == "greeting":
+                        await self.session_service.update_phase(self.session_id, SessionPhase.GREETING)
+                    elif phase == "closing":
+                        await self.session_service.update_phase(self.session_id, SessionPhase.CLOSING)
 
-            # Add to transcript
-            await self.transcript_service.add_entry(
-                session_id=self.session_id,
-                speaker="interviewer",
-                text=event.data.get("text", ""),
-            )
+                    # Add to transcript
+                    await self.transcript_service.add_entry(
+                        session_id=self.session_id,
+                        speaker="interviewer",
+                        text=event.data.get("text", ""),
+                        phase=phase,
+                    )
 
-        elif event.type == "interview_ended":
-            # Complete session
-            await self.session_service.complete(self.session_id)
-            # Send the interview_ended message but don't close yet
-            # Give frontend time to receive the closing audio and message
-            await self._send(message)
-            # Wait a bit for the message to be delivered before closing
-            await asyncio.sleep(2.0)
-            self._is_active = False
-            return  # Skip the default send below since we already sent
+            elif event.type == "interview_ended":
+                # Complete session
+                async with self.db_lock:
+                    await self.session_service.complete(self.session_id)
+                # Send the interview_ended message but don't close yet
+                # Give frontend time to receive the closing audio and message
+                await self._send(message)
+
+                # Start background report generation immediately
+                session_id = self.session_id
+                asyncio.create_task(self._generate_report_background(session_id))
+
+                # Wait a bit for the message to be delivered before closing
+                await asyncio.sleep(2.0)
+                self._is_active = False
+                return  # Skip the default send below since we already sent
+
+        except Exception as e:
+            print(f"[WS] Error updating transcript or session in background: {e}")
+            # We don't raise here, we want to try to send the message to the client anyway
 
         # Handle audio data separately (binary)
         if event.type == "audio_generated" and audio_data is not None:
@@ -445,7 +485,8 @@ class SessionWebSocketHandler:
         # Pause session (don't abandon - allow reconnection)
         session = await self.session_service.get(self.session_id)
         if session and session.status == SessionStatus.ACTIVE.value:
-            await self.session_service.pause(self.session_id)
+            async with self.db_lock:
+                await self.session_service.pause(self.session_id)
 
     async def cleanup(self) -> None:
         """Clean up all resources. Must be called in finally block."""
