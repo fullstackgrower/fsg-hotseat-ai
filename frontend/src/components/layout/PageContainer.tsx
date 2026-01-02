@@ -10,7 +10,7 @@ export interface PageContainerProps {
   backLabel?: string;
   actions?: ReactNode;
   footerActions?: ReactNode;
-  maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl' | '5xl' | '6xl' | 'full';
+  maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl' | '5xl' | '6xl' | '7xl' | 'full';
   padding?: boolean;
 }
 
@@ -24,6 +24,7 @@ const maxWidthStyles = {
   '4xl': 'max-w-4xl',
   '5xl': 'max-w-5xl',
   '6xl': 'max-w-6xl',
+  '7xl': 'max-w-7xl',
   full: 'max-w-full',
 };
 
@@ -35,7 +36,7 @@ export function PageContainer({
   backLabel = 'Back',
   actions,
   footerActions,
-  maxWidth = '5xl',
+  maxWidth = '7xl',
   padding = true,
 }: PageContainerProps) {
   const navigate = useNavigate();
@@ -46,7 +47,7 @@ export function PageContainer({
         className={`
           mx-auto
           ${maxWidthStyles[maxWidth]}
-          ${padding ? 'py-8 px-4' : ''}
+          ${padding ? 'py-8 px-4 sm:px-6 lg:px-8' : ''}
         `}
       >
         {/* Header */}
