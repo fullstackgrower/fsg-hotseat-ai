@@ -1,0 +1,185 @@
+# HotSeat AI
+
+**Your Private AI Interview Coach**
+
+Practice job interviews with realistic AI interviewers, get instant feedback, optimize your resume, and track your progress - all running 100% locally on your machine.
+
+<p align="center">
+  <img src="docs/screenshots/hero-dashboard.png" alt="HotSeat AI Dashboard" width="800">
+</p>
+
+## Why HotSeat AI?
+
+- **Complete Privacy**: All AI processing happens locally. Your interview recordings, transcripts, and personal data never leave your computer.
+- **Realistic Practice**: Natural voice conversations with AI interviewers from various industries and roles.
+- **Comprehensive Feedback**: Get scored on clarity, confidence, technical accuracy, STAR method usage, and more.
+- **Resume Tools**: ATS optimization, job-specific tailoring, keyword analysis, and professional critique.
+- **Track Progress**: Monitor improvement over time with detailed analytics and behavioral insights.
+
+## Features
+
+<table>
+<tr>
+<td width="50%">
+
+### Interview Practice
+- Voice-based conversations with speech recognition
+- 20+ AI interviewer personas across industries
+- Quick Start, Targeted, and Random modes
+- Real-time body language analysis via webcam
+
+</td>
+<td width="50%">
+
+### Performance Analytics
+- Detailed scoring (clarity, confidence, technical)
+- STAR method and behavioral competency analysis
+- Phase-by-phase breakdown with Q&A review
+- Progress tracking with trend charts
+
+</td>
+</tr>
+<tr>
+<td width="50%">
+
+### Resume Optimization
+- ATS compatibility scoring and fixes
+- Job-specific resume tailoring
+- Keyword gap analysis
+- Professional critique with suggestions
+
+</td>
+<td width="50%">
+
+### Job Search Tools
+- Paste job descriptions for targeted practice
+- Skill match analysis and gap identification
+- Job search analytics (weekly/monthly/yearly)
+- Export sessions and reports as PDF
+
+</td>
+</tr>
+</table>
+
+## Screenshots
+
+<details>
+<summary><b>Click to view screenshots</b></summary>
+
+### Interview Session
+<p align="center">
+  <img src="docs/screenshots/session-active.png" alt="Active Interview Session" width="700">
+</p>
+
+### Performance Report
+<p align="center">
+  <img src="docs/screenshots/report-overview.png" alt="Performance Report" width="700">
+</p>
+
+### Resume Optimization
+<p align="center">
+  <img src="docs/screenshots/resume-optimization.png" alt="Resume ATS Optimization" width="700">
+</p>
+
+### Progress Analytics
+<p align="center">
+  <img src="docs/screenshots/progress-analytics.png" alt="Progress Analytics" width="700">
+</p>
+
+</details>
+
+## Quick Start
+
+### System Requirements
+
+| Component | Minimum | Recommended |
+|-----------|---------|-------------|
+| RAM | 8 GB | 16+ GB |
+| Storage | 10 GB free | 20 GB free |
+| OS | macOS 11+, Windows 10+, Ubuntu 20.04+ | Latest versions |
+| Hardware | - | Apple Silicon / NVIDIA GPU |
+
+### Installation
+
+**Option 1: Download Release** (Recommended)
+
+1. Download the latest release for your platform from [Releases](../../releases)
+2. Install:
+   - **macOS**: Open `.dmg`, drag to Applications
+   - **Windows**: Run `.msi` installer
+   - **Linux**: Install `.deb` or run `.AppImage`
+3. Launch and follow the setup wizard
+
+**Option 2: Run from Source**
+
+```bash
+# Clone repository
+git clone https://github.com/yourusername/hotseat-ai.git
+cd hotseat-ai
+
+# Backend setup
+cd backend
+python3.11 -m venv venv
+source venv/bin/activate  # Windows: venv\Scripts\activate
+pip install -r requirements.txt
+
+# Frontend setup (in new terminal)
+cd frontend
+npm install
+
+# Run development server
+npm run dev
+```
+
+See [QUICK-START.md](docs/QUICK-START.md) for detailed instructions.
+
+## Documentation
+
+| Document | Description |
+|----------|-------------|
+| [QUICK-START.md](docs/QUICK-START.md) | Detailed setup and first session guide |
+| [INSTALL.md](docs/INSTALL.md) | Complete installation instructions |
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | System architecture and components |
+| [LLM.md](docs/LLM.md) | AI/LLM integration and interview flow |
+| [SECURITY.md](docs/SECURITY.md) | Privacy, security, and data handling |
+
+## Technology Stack
+
+| Layer | Technologies |
+|-------|--------------|
+| **AI Models** | Gemma 2 (9B), Qwen 2.5 (7B) via Ollama |
+| **Speech** | whisper.cpp (STT), Kokoro TTS |
+| **Vision** | MediaPipe (body language, eye contact) |
+| **Frontend** | React 18, TypeScript, Vite, Tailwind CSS |
+| **Backend** | FastAPI, SQLite, WebSockets |
+| **Desktop** | Tauri (Rust) |
+
+## Privacy First
+
+HotSeat AI is designed with privacy as a core principle:
+
+- **100% Local Processing**: All AI inference runs on your machine
+- **No Cloud Dependencies**: Works completely offline after initial model download
+- **No Telemetry**: We don't collect any usage data
+- **Your Data, Your Control**: Export or delete your data anytime
+
+## Contributing
+
+Contributions are welcome! Please see our [Contributing Guide](CONTRIBUTING.md) for details.
+
+## License
+
+MIT License - See [LICENSE](LICENSE) for details.
+
+## Support
+
+- [Issue Tracker](../../issues) - Bug reports and feature requests
+- [Discussions](../../discussions) - Questions and community help
+- [Documentation](docs/) - Detailed guides and references
+
+---
+
+<p align="center">
+  <b>Built for job seekers who value their privacy.</b><br>
+  <sub>v1.1.0</sub>
+</p>

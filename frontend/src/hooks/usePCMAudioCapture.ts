@@ -47,7 +47,7 @@ export function usePCMAudioCapture(
     onAudioData,
     onError,
     onDeviceDisconnected,
-    onDeviceReconnected,
+    onDeviceReconnected: _onDeviceReconnected,
   } = options;
 
   const [isCapturing, setIsCapturing] = useState(false);

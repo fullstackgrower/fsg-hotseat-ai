@@ -11,10 +11,13 @@ edition = "2021"
 tauri-build = { version = "1.5", features = [] }
 
 [dependencies]
-tauri = { version = "1.5", features = ["api-all", "shell-sidecar", "shell-execute", "dialog-all", "fs-all", "path-all", "notification-all", "http-all", "window-all"] }
+tauri = { version = "1.5", features = [ "fs-read-dir", "fs-create-dir", "shell-open", "fs-read-file", "window-unmaximize", "window-unminimize", "window-maximize", "fs-remove-dir", "window-set-position", "fs-write-file", "window-set-title", "window-close", "window-start-dragging", "window-show", "window-set-size", "window-minimize", "fs-remove-file", "window-hide", "shell-sidecar", "shell-execute", "dialog-all", "path-all", "notification-all", "http-all"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 tokio = { version = "1", features = ["full"] }
+reqwest = { version = "0.11", features = ["json"] }
+dirs = "5.0"
+chrono = "0.4"
 
 [features]
 default = ["custom-protocol"]

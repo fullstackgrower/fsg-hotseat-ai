@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react';
-import { Button, Card } from '@/components/ui';
+import { Button } from '@/components/ui';
 
 interface JobDescriptionInputProps {
   onSubmit: (text: string) => Promise<void>;

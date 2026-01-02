@@ -2,7 +2,7 @@
  * Responsive design hooks and utilities (T156)
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 
 // Breakpoints matching Tailwind CSS defaults
 export const breakpoints = {

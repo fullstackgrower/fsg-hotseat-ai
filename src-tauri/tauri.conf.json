@@ -1,8 +1,8 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/schema.json",
   "build": {
-    "beforeBuildCommand": "npm run build",
-    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "",
+    "beforeDevCommand": "cd ../frontend && npm run dev",
     "devPath": "http://localhost:5173",
     "distDir": "../frontend/dist"
   },
@@ -23,6 +23,11 @@
             "name": "hotseat-backend",
             "sidecar": true,
             "args": true
+          },
+          {
+            "name": "ollama",
+            "sidecar": true,
+            "args": true
           }
         ]
       },
@@ -34,7 +39,7 @@
         "createDir": true,
         "removeFile": true,
         "removeDir": true,
-        "scope": ["$APP/*", "$HOME/.hotseat/*", "$DOCUMENT/Hotseat/*"]
+        "scope": ["$APP/*", "$HOME/.hotseat-ai/*", "$HOME/.hotseat/*", "$DOCUMENT/Hotseat/*"]
       },
       "path": {
         "all": true
@@ -47,7 +52,7 @@
       "http": {
         "all": true,
         "request": true,
-        "scope": ["http://localhost:*/*", "https://*.huggingface.co/*"]
+        "scope": ["http://localhost/**", "http://127.0.0.1/**", "https://*.huggingface.co/**"]
       },
       "window": {
         "all": false,
@@ -74,7 +79,7 @@
       "deb": {
         "depends": []
       },
-      "externalBin": ["binaries/hotseat-backend"],
+      "externalBin": ["binaries/hotseat-backend", "binaries/ollama"],
       "icon": [
         "icons/32x32.png",
         "icons/128x128.png",
@@ -92,7 +97,7 @@
         "signingIdentity": null,
         "minimumSystemVersion": "10.15"
       },
-      "resources": ["resources/*"],
+      "resources": [],
       "shortDescription": "AI Interview Practice Simulator",
       "targets": "all",
       "windows": {
@@ -103,7 +108,7 @@
       }
     },
     "security": {
-      "csp": "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; script-src 'self'; style-src 'self' 'unsafe-inline'"
+      "csp": "default-src 'self'; connect-src 'self' http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*; img-src 'self' data: blob:; media-src 'self' blob:; script-src 'self'; style-src 'self' 'unsafe-inline'"
     },
     "updater": {
       "active": false

@@ -2,6 +2,8 @@
  * WebSocket client for real-time interview sessions
  */
 
+import { logger } from './logger';
+
 type MessageHandler = (payload: unknown) => void;
 
 interface WebSocketMessage {
@@ -9,6 +11,9 @@ interface WebSocketMessage {
   timestamp: number;
   payload: unknown;
 }
+
+// In Tauri (production), use absolute URL since there's no proxy
+const isTauri = typeof window !== 'undefined' && '__TAURI__' in window;
 
 export class WebSocketClient {
   private ws: WebSocket | null = null;
@@ -19,10 +24,14 @@ export class WebSocketClient {
   private sessionId: string | null = null;
 
   constructor(private baseUrl: string = '') {
-    // Default to current host
+    // Default to backend URL - use absolute URL in Tauri, relative in dev
     if (!baseUrl) {
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      this.baseUrl = `${protocol}//${window.location.host}`;
+      if (isTauri) {
+        this.baseUrl = 'ws://127.0.0.1:8000';
+      } else {
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        this.baseUrl = `${protocol}//${window.location.host}`;
+      }
     }
   }
 
@@ -36,15 +45,22 @@ export class WebSocketClient {
 
         this.ws.onopen = () => {
           this.reconnectAttempts = 0;
+          logger.logWebSocket('connected', { sessionId, url });
           resolve();
         };
 
         this.ws.onerror = (error) => {
-          console.error('WebSocket error:', error);
+          logger.error('WebSocket error', { sessionId, error: String(error) });
           reject(error);
         };
 
         this.ws.onclose = (event) => {
+          logger.logWebSocket('disconnected', {
+            sessionId,
+            code: event.code,
+            reason: event.reason,
+            wasClean: event.wasClean
+          });
           if (!event.wasClean && this.reconnectAttempts < this.maxReconnectAttempts) {
             this.attemptReconnect();
           }
@@ -56,7 +72,7 @@ export class WebSocketClient {
             const message: WebSocketMessage = JSON.parse(event.data);
             this.emit(message.type, message.payload);
           } catch (e) {
-            console.error('Failed to parse WebSocket message:', e);
+            logger.error('Failed to parse WebSocket message', { error: String(e) });
           }
         };
       } catch (error) {
@@ -79,6 +95,13 @@ export class WebSocketClient {
     this.reconnectAttempts++;
     const delay = this.reconnectDelay * Math.pow(2, this.reconnectAttempts - 1);
 
+    logger.logWebSocket('reconnecting', {
+      sessionId: this.sessionId,
+      attempt: this.reconnectAttempts,
+      maxAttempts: this.maxReconnectAttempts,
+      delayMs: delay
+    });
+
     setTimeout(() => {
       if (this.sessionId) {
         this.connect(this.sessionId).catch(() => {
@@ -90,7 +113,7 @@ export class WebSocketClient {
 
   send(type: string, payload: unknown): void {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
-      console.error('WebSocket not connected');
+      logger.warn('WebSocket send failed - not connected', { type });
       return;
     }
 
@@ -126,7 +149,7 @@ export class WebSocketClient {
         try {
           handler(payload);
         } catch (e) {
-          console.error(`Error in handler for ${type}:`, e);
+          logger.error(`Error in WebSocket handler for ${type}`, { error: String(e) });
         }
       });
     }

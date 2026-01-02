@@ -85,6 +85,17 @@ else
     echo "Step 1: Skipping backend build"
 fi
 
+# Step 1.5: Download Ollama Binary
+if [ "$BUILD_BACKEND" = true ]; then
+    echo ""
+    echo "Step 1.5: Downloading Ollama..."
+    echo "-------------------------------"
+    bash "$SCRIPT_DIR/download-ollama.sh" --current
+else
+    echo ""
+    echo "Step 1.5: Skipping Ollama download (backend skipped)"
+fi
+
 # Step 2: Build Frontend
 if [ "$BUILD_FRONTEND" = true ]; then
     echo ""
@@ -117,15 +128,50 @@ if [ "$BUILD_TAURI" = true ]; then
         cargo install tauri-cli
     fi
 
-    # Build Tauri app
+    # Build Tauri app (run from src-tauri directory where tauri.conf.json lives)
     if [ "$RELEASE" = true ]; then
         echo "Building in release mode..."
-        cd "$PROJECT_ROOT/frontend"
-        npm run tauri build
+        cd "$PROJECT_ROOT/src-tauri"
+        cargo tauri build
     else
         echo "Building in debug mode..."
-        cd "$PROJECT_ROOT/frontend"
-        npm run tauri build -- --debug
+        cd "$PROJECT_ROOT/src-tauri"
+        cargo tauri build --debug
+    fi
+
+    # macOS: Inject privacy permission descriptions into Info.plist
+    if [ "$PLATFORM" = "macos" ]; then
+        echo ""
+        echo "Step 3.5: Adding macOS privacy permissions..."
+        echo "---------------------------------------------"
+
+        if [ "$RELEASE" = true ]; then
+            APP_BUNDLE="$PROJECT_ROOT/src-tauri/target/release/bundle/macos/Hotseat AI.app"
+        else
+            APP_BUNDLE="$PROJECT_ROOT/src-tauri/target/debug/bundle/macos/Hotseat AI.app"
+        fi
+
+        if [ -d "$APP_BUNDLE" ]; then
+            INFO_PLIST="$APP_BUNDLE/Contents/Info.plist"
+
+            # Add camera permission description
+            /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Hotseat AI needs camera access to analyze your body language and eye contact during interview practice.'" "$INFO_PLIST" 2>/dev/null || \
+            /usr/libexec/PlistBuddy -c "Set :NSCameraUsageDescription 'Hotseat AI needs camera access to analyze your body language and eye contact during interview practice.'" "$INFO_PLIST"
+
+            # Add microphone permission description
+            /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'Hotseat AI needs microphone access to transcribe your responses and provide feedback during interview practice.'" "$INFO_PLIST" 2>/dev/null || \
+            /usr/libexec/PlistBuddy -c "Set :NSMicrophoneUsageDescription 'Hotseat AI needs microphone access to transcribe your responses and provide feedback during interview practice.'" "$INFO_PLIST"
+
+            echo "Privacy permissions added to Info.plist"
+
+            # Copy to /Applications
+            echo "Installing to /Applications..."
+            rm -rf "/Applications/Hotseat AI.app"
+            cp -R "$APP_BUNDLE" /Applications/
+            echo "Installed: /Applications/Hotseat AI.app"
+        else
+            echo "Warning: App bundle not found at $APP_BUNDLE"
+        fi
     fi
 
     # Show output location
@@ -134,8 +180,8 @@ if [ "$BUILD_TAURI" = true ]; then
 
     case "$PLATFORM" in
         macos)
-            echo "Output: src-tauri/target/release/bundle/dmg/"
-            ls -la "$PROJECT_ROOT/src-tauri/target/release/bundle/dmg/" 2>/dev/null || echo "(DMG not found - check target/release/bundle/)"
+            echo "Output: src-tauri/target/release/bundle/macos/"
+            ls -la "$PROJECT_ROOT/src-tauri/target/release/bundle/macos/" 2>/dev/null || echo "(App not found - check target/release/bundle/)"
             ;;
         linux)
             echo "Output: src-tauri/target/release/bundle/deb/ and appimage/"

@@ -90,7 +90,7 @@ const behavioralCategories = [
 ];
 
 export function BehavioralSummary({ data }: BehavioralSummaryProps) {
-  const { category_progress, improvement_areas, strengths } = data;
+  const { category_progress, improvement_areas, strengths: _strengths } = data;
 
   // Identify behavioral areas needing improvement based on scores
   const behavioralInsights = useMemo(() => {

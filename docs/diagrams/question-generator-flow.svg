@@ -1,0 +1,140 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 850 700">
+  <defs>
+    <linearGradient id="qgBlue" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" style="stop-color:#3B82F6;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#1D4ED8;stop-opacity:1" />
+    </linearGradient>
+    <linearGradient id="qgGreen" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" style="stop-color:#10B981;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#047857;stop-opacity:1" />
+    </linearGradient>
+    <linearGradient id="qgPurple" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" style="stop-color:#8B5CF6;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#6D28D9;stop-opacity:1" />
+    </linearGradient>
+    <linearGradient id="qgOrange" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" style="stop-color:#F59E0B;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#D97706;stop-opacity:1" />
+    </linearGradient>
+  </defs>
+
+  <!-- Background -->
+  <rect width="850" height="700" fill="#F8FAFC"/>
+
+  <!-- Title -->
+  <text x="425" y="30" text-anchor="middle" font-family="system-ui, sans-serif" font-size="20" font-weight="bold" fill="#1E293B">Question Generator Flow</text>
+
+  <!-- Input Section -->
+  <rect x="50" y="50" width="750" height="100" rx="10" fill="#EFF6FF" stroke="#3B82F6" stroke-width="2"/>
+  <text x="80" y="75" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#1D4ED8">INPUTS</text>
+
+  <rect x="70" y="90" width="130" height="45" rx="6" fill="url(#qgBlue)"/>
+  <text x="135" y="110" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" font-weight="600" fill="white">Target Role</text>
+  <text x="135" y="125" text-anchor="middle" font-family="system-ui, sans-serif" font-size="8" fill="#DBEAFE">e.g., Software Engineer</text>
+
+  <rect x="220" y="90" width="130" height="45" rx="6" fill="url(#qgBlue)"/>
+  <text x="285" y="110" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" font-weight="600" fill="white">Job Description</text>
+  <text x="285" y="125" text-anchor="middle" font-family="system-ui, sans-serif" font-size="8" fill="#DBEAFE">Optional - parsed JD</text>
+
+  <rect x="370" y="90" width="130" height="45" rx="6" fill="url(#qgBlue)"/>
+  <text x="435" y="110" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" font-weight="600" fill="white">Resume Data</text>
+  <text x="435" y="125" text-anchor="middle" font-family="system-ui, sans-serif" font-size="8" fill="#DBEAFE">Optional - skills, exp</text>
+
+  <rect x="520" y="90" width="130" height="45" rx="6" fill="url(#qgBlue)"/>
+  <text x="585" y="110" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" font-weight="600" fill="white">Persona</text>
+  <text x="585" y="125" text-anchor="middle" font-family="system-ui, sans-serif" font-size="8" fill="#DBEAFE">Interviewer style</text>
+
+  <rect x="670" y="90" width="110" height="45" rx="6" fill="url(#qgBlue)"/>
+  <text x="725" y="110" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" font-weight="600" fill="white">Config</text>
+  <text x="725" y="125" text-anchor="middle" font-family="system-ui, sans-serif" font-size="8" fill="#DBEAFE">Weights, difficulty</text>
+
+  <!-- Arrow down -->
+  <path d="M425 150 L425 175" stroke="#64748B" stroke-width="2"/>
+  <polygon points="425,185 420,175 430,175" fill="#64748B"/>
+
+  <!-- Analysis Phase -->
+  <rect x="150" y="195" width="550" height="90" rx="10" fill="#F0FDF4" stroke="#10B981" stroke-width="2" stroke-dasharray="5,5"/>
+  <text x="180" y="220" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#047857">ANALYSIS PHASE</text>
+  <text x="355" y="220" font-family="system-ui, sans-serif" font-size="10" font-style="italic" fill="#6B7280">(when Job Description provided)</text>
+
+  <rect x="170" y="235" width="150" height="40" rx="6" fill="url(#qgGreen)"/>
+  <text x="245" y="260" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" font-weight="500" fill="white">JD Analyzer</text>
+
+  <rect x="350" y="235" width="150" height="40" rx="6" fill="url(#qgGreen)"/>
+  <text x="425" y="260" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" font-weight="500" fill="white">Skill Match Analysis</text>
+
+  <rect x="530" y="235" width="150" height="40" rx="6" fill="url(#qgGreen)"/>
+  <text x="605" y="260" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" font-weight="500" fill="white">Gap Identification</text>
+
+  <!-- Arrow down -->
+  <path d="M425 285 L425 310" stroke="#64748B" stroke-width="2"/>
+  <polygon points="425,320 420,310 430,310" fill="#64748B"/>
+
+  <!-- Question Type Distribution -->
+  <rect x="100" y="330" width="650" height="150" rx="10" fill="#FDF4FF" stroke="#8B5CF6" stroke-width="2"/>
+  <text x="130" y="355" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#6D28D9">QUESTION TYPE DISTRIBUTION</text>
+
+  <!-- Question type boxes -->
+  <rect x="120" y="370" width="90" height="50" rx="6" fill="url(#qgPurple)"/>
+  <text x="165" y="392" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" font-weight="500" fill="white">Behavioral</text>
+  <text x="165" y="408" text-anchor="middle" font-family="system-ui, sans-serif" font-size="8" fill="#EDE9FE">25%</text>
+
+  <rect x="220" y="370" width="90" height="50" rx="6" fill="url(#qgPurple)"/>
+  <text x="265" y="392" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" font-weight="500" fill="white">Technical</text>
+  <text x="265" y="408" text-anchor="middle" font-family="system-ui, sans-serif" font-size="8" fill="#EDE9FE">20%</text>
+
+  <rect x="320" y="370" width="90" height="50" rx="6" fill="url(#qgPurple)"/>
+  <text x="365" y="392" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" font-weight="500" fill="white">Situational</text>
+  <text x="365" y="408" text-anchor="middle" font-family="system-ui, sans-serif" font-size="8" fill="#EDE9FE">15%</text>
+
+  <rect x="420" y="370" width="90" height="50" rx="6" fill="url(#qgPurple)"/>
+  <text x="465" y="392" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" font-weight="500" fill="white">Experience</text>
+  <text x="465" y="408" text-anchor="middle" font-family="system-ui, sans-serif" font-size="8" fill="#EDE9FE">15%</text>
+
+  <rect x="520" y="370" width="90" height="50" rx="6" fill="url(#qgPurple)"/>
+  <text x="565" y="392" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" font-weight="500" fill="white">Cultural Fit</text>
+  <text x="565" y="408" text-anchor="middle" font-family="system-ui, sans-serif" font-size="8" fill="#EDE9FE">10%</text>
+
+  <rect x="620" y="370" width="110" height="50" rx="6" fill="url(#qgPurple)"/>
+  <text x="675" y="392" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" font-weight="500" fill="white">Problem Solving</text>
+  <text x="675" y="408" text-anchor="middle" font-family="system-ui, sans-serif" font-size="8" fill="#EDE9FE">15%</text>
+
+  <!-- Skill-based questions (conditional) -->
+  <rect x="120" y="430" width="200" height="40" rx="6" fill="#F3E8FF" stroke="#8B5CF6" stroke-width="1" stroke-dasharray="3,3"/>
+  <text x="220" y="455" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" fill="#6D28D9">+ Depth Verification (matched skills)</text>
+
+  <rect x="340" y="430" width="180" height="40" rx="6" fill="#F3E8FF" stroke="#8B5CF6" stroke-width="1" stroke-dasharray="3,3"/>
+  <text x="430" y="455" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" fill="#6D28D9">+ Gap Assessment (skill gaps)</text>
+
+  <rect x="540" y="430" width="190" height="40" rx="6" fill="#F3E8FF" stroke="#8B5CF6" stroke-width="1" stroke-dasharray="3,3"/>
+  <text x="635" y="455" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" fill="#6D28D9">+ Resume Deep Dive (experiences)</text>
+
+  <!-- Arrow down -->
+  <path d="M425 480 L425 505" stroke="#64748B" stroke-width="2"/>
+  <polygon points="425,515 420,505 430,505" fill="#64748B"/>
+
+  <!-- LLM Generation -->
+  <rect x="200" y="525" width="450" height="80" rx="10" fill="#FFF7ED" stroke="#F59E0B" stroke-width="2"/>
+  <text x="230" y="550" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#B45309">LLM QUESTION GENERATION</text>
+
+  <rect x="220" y="565" width="180" height="30" rx="6" fill="url(#qgOrange)"/>
+  <text x="310" y="585" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" font-weight="500" fill="white">Gemma 2 / Qwen 2.5</text>
+
+  <rect x="420" y="565" width="210" height="30" rx="6" fill="#FEF3C7" stroke="#F59E0B" stroke-width="1"/>
+  <text x="525" y="585" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" fill="#92400E">Structured JSON Output</text>
+
+  <!-- Arrow down -->
+  <path d="M425 605 L425 625" stroke="#64748B" stroke-width="2"/>
+  <polygon points="425,635 420,625 430,625" fill="#64748B"/>
+
+  <!-- Output -->
+  <rect x="100" y="645" width="650" height="45" rx="10" fill="#DCFCE7" stroke="#22C55E" stroke-width="2"/>
+  <text x="130" y="665" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#166534">OUTPUT: InterviewQuestion</text>
+
+  <text x="130" y="683" font-family="system-ui, sans-serif" font-size="9" fill="#15803D">• question</text>
+  <text x="210" y="683" font-family="system-ui, sans-serif" font-size="9" fill="#15803D">• question_type</text>
+  <text x="320" y="683" font-family="system-ui, sans-serif" font-size="9" fill="#15803D">• difficulty</text>
+  <text x="410" y="683" font-family="system-ui, sans-serif" font-size="9" fill="#15803D">• topic</text>
+  <text x="480" y="683" font-family="system-ui, sans-serif" font-size="9" fill="#15803D">• follow_ups[]</text>
+  <text x="580" y="683" font-family="system-ui, sans-serif" font-size="9" fill="#15803D">• eval_criteria[]</text>
+</svg>

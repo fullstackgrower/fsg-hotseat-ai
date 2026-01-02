@@ -63,7 +63,8 @@ export function StorageLocationPicker({
     // For web, we just use a text input
     if (typeof window !== 'undefined' && (window as any).__TAURI__) {
       try {
-        const { open } = await import('@tauri-apps/api/dialog');
+        // @ts-expect-error - dialog module is provided by Tauri plugin at runtime
+        const { open } = await import('@tauri-apps/plugin-dialog');
         const selected = await open({
           directory: true,
           multiple: false,

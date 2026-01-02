@@ -60,17 +60,10 @@ function PersonaCard({
   onHover,
   onLeave,
 }: PersonaCardProps) {
-  const difficultyColors = {
-    easy: 'text-green-500',
-    medium: 'text-yellow-500',
-    hard: 'text-red-500',
-  };
-
-  const styleIcons = {
-    friendly: '😊',
-    balanced: '⚖️',
-    challenging: '🔥',
-    technical: '💻',
+  const genderIcons = {
+    male: '👨‍💼',
+    female: '👩‍💼',
+    neutral: '🧑‍💼',
   };
 
   return (
@@ -89,7 +82,7 @@ function PersonaCard({
       <div className="flex items-start gap-3">
         {/* Icon */}
         <span className="text-2xl">
-          {styleIcons[persona.style as keyof typeof styleIcons] || '👤'}
+          {genderIcons[persona.gender as keyof typeof genderIcons] || '👤'}
         </span>
 
         {/* Content */}
@@ -113,39 +106,14 @@ function PersonaCard({
             )}
           </div>
 
-          {persona.description && (
-            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400 line-clamp-2">
-              {persona.description}
+          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+            {persona.role}
+          </p>
+
+          {persona.company && (
+            <p className="mt-1 text-xs text-gray-400 dark:text-gray-500">
+              {persona.company}
             </p>
-          )}
-
-          <div className="mt-2 flex items-center gap-2">
-            <span className="text-xs font-medium text-gray-500 dark:text-gray-400">
-              {persona.style}
-            </span>
-            <span className="text-gray-300 dark:text-gray-600">•</span>
-            <span
-              className={`text-xs font-medium ${
-                difficultyColors[persona.difficulty as keyof typeof difficultyColors] ||
-                'text-gray-500'
-              }`}
-            >
-              {persona.difficulty}
-            </span>
-          </div>
-
-          {/* Traits */}
-          {persona.traits && persona.traits.length > 0 && (
-            <div className="mt-2 flex flex-wrap gap-1">
-              {persona.traits.slice(0, 3).map((trait, i) => (
-                <span
-                  key={i}
-                  className="px-2 py-0.5 text-xs bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 rounded-full"
-                >
-                  {trait}
-                </span>
-              ))}
-            </div>
           )}
         </div>
       </div>

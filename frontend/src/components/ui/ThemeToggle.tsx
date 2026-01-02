@@ -59,7 +59,7 @@ export function ThemeToggleCompact({ className = '' }: { className?: string }) {
     applyTheme(mode);
   };
 
-  const currentIcon = theme === 'light' ? Sun : theme === 'dark' ? Moon : Monitor;
+  const _currentIcon = theme === 'light' ? Sun : theme === 'dark' ? Moon : Monitor;
 
   return (
     <div className={`space-y-1 ${className}`}>

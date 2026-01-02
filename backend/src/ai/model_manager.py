@@ -5,7 +5,8 @@ import hashlib
 import logging
 import os
 import shutil
-from dataclasses import dataclass
+import time
+from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
 from typing import Callable, Optional
@@ -13,6 +14,11 @@ from typing import Callable, Optional
 import httpx
 
 logger = logging.getLogger(__name__)
+
+# Constants for download optimization
+CHUNK_SIZE = 1024 * 1024  # 1MB chunks
+MAX_CONCURRENT_DOWNLOADS = 3  # Parallel download limit
+PROGRESS_UPDATE_INTERVAL = 0.5  # Seconds between progress updates
 
 
 class ModelType(str, Enum):
@@ -101,14 +107,38 @@ class DownloadProgress:
     downloaded_bytes: int
     speed_bps: float = 0.0
     eta_seconds: float = 0.0
-    status: str = "pending"  # pending, downloading, completed, error, verifying
+    status: str = "pending"  # pending, downloading, completed, error, verifying, resuming
     error: Optional[str] = None
+    resumed_from_bytes: int = 0  # Track if this was a resumed download
+    start_time: float = field(default_factory=time.time)
+    last_update_time: float = field(default_factory=time.time)
+    speed_samples: list = field(default_factory=list)  # Rolling average for speed
 
     @property
     def percentage(self) -> float:
         if self.total_bytes == 0:
             return 0.0
         return (self.downloaded_bytes / self.total_bytes) * 100
+
+    @property
+    def is_resumed(self) -> bool:
+        return self.resumed_from_bytes > 0
+
+    def update_speed(self, new_downloaded: int) -> None:
+        """Update speed calculation with rolling average."""
+        now = time.time()
+        elapsed = now - self.last_update_time
+        if elapsed > 0:
+            instant_speed = (new_downloaded - self.downloaded_bytes) / elapsed
+            self.speed_samples.append(instant_speed)
+            # Keep last 10 samples for rolling average
+            if len(self.speed_samples) > 10:
+                self.speed_samples.pop(0)
+            self.speed_bps = sum(self.speed_samples) / len(self.speed_samples)
+            remaining = self.total_bytes - new_downloaded
+            self.eta_seconds = remaining / self.speed_bps if self.speed_bps > 0 else 0
+        self.downloaded_bytes = new_downloaded
+        self.last_update_time = now
 
 
 @dataclass
@@ -352,6 +382,35 @@ class ModelManager:
         """Check if all models are downloaded."""
         return all(self.is_downloaded(mt) for mt in ModelType)
 
+    async def check_all_required_models(self) -> dict:
+        """
+        Check status of all required models for the application.
+
+        Returns a dictionary with model availability and overall readiness.
+        """
+        # Check file-based models
+        whisper_ready = self.is_downloaded(ModelType.WHISPER)
+        tts_amy_ready = self.is_downloaded(ModelType.TTS_AMY)
+        tts_joe_ready = self.is_downloaded(ModelType.TTS_JOE)
+
+        # Check Ollama LLM (either Gemma or Qwen)
+        llm_ready = False
+        for llm_model in LLMModel:
+            if await self.check_ollama_model(llm_model.value):
+                llm_ready = True
+                break
+
+        results = {
+            "whisper": whisper_ready,
+            "tts_amy": tts_amy_ready,
+            "tts_joe": tts_joe_ready,
+            "llm": llm_ready,
+            "all_ready": whisper_ready and llm_ready,  # TTS is optional
+        }
+
+        logger.info(f"Model status check: {results}")
+        return results
+
     async def download(
         self,
         model_type: ModelType,
@@ -359,7 +418,7 @@ class ModelManager:
         force: bool = False,
     ) -> bool:
         """
-        Download a model.
+        Download a model with resumable download support.
 
         Args:
             model_type: Type of model to download
@@ -377,44 +436,88 @@ class ModelManager:
             self._update_progress(model_type, "completed", model.size_bytes, model.size_bytes)
             return True
 
-        # Mark as downloading
-        self._update_progress(model_type, "downloading", 0, model.size_bytes)
-
         # Create parent directories
         dest_path.parent.mkdir(parents=True, exist_ok=True)
 
-        # Download to temp file first
+        # Check for partial download (resumable)
         temp_path = dest_path.with_suffix(".tmp")
+        resume_from = 0
+        if temp_path.exists() and not force:
+            resume_from = temp_path.stat().st_size
+            logger.info(f"Resuming download for {model.name} from {resume_from} bytes")
+            self._update_progress(model_type, "resuming", resume_from, model.size_bytes)
+        else:
+            self._update_progress(model_type, "downloading", 0, model.size_bytes)
 
         try:
-            async with httpx.AsyncClient(timeout=None, follow_redirects=True) as client:
-                async with client.stream("GET", model.url) as response:
-                    response.raise_for_status()
+            headers = {}
+            if resume_from > 0:
+                headers["Range"] = f"bytes={resume_from}-"
 
-                    total = int(response.headers.get("content-length", model.size_bytes))
-                    downloaded = 0
-                    start_time = asyncio.get_event_loop().time()
+            async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, read=None), follow_redirects=True) as client:
+                async with client.stream("GET", model.url, headers=headers) as response:
+                    # Check if server supports range requests
+                    if resume_from > 0 and response.status_code == 206:
+                        # Partial content - resume supported
+                        logger.info(f"Server supports resume for {model.name}")
+                        downloaded = resume_from
+                        mode = "ab"  # Append mode
+                    elif response.status_code == 200:
+                        # Full download (server doesn't support range or fresh start)
+                        if resume_from > 0:
+                            logger.info(f"Server doesn't support resume for {model.name}, starting fresh")
+                        downloaded = 0
+                        resume_from = 0
+                        mode = "wb"  # Write mode (overwrite)
+                    else:
+                        response.raise_for_status()
+                        return False
 
-                    with open(temp_path, "wb") as f:
-                        async for chunk in response.aiter_bytes(chunk_size=1024 * 1024):
+                    # Get total size from content-range or content-length
+                    content_range = response.headers.get("content-range", "")
+                    if content_range and "/" in content_range:
+                        total = int(content_range.split("/")[-1])
+                    else:
+                        content_length = int(response.headers.get("content-length", model.size_bytes))
+                        total = content_length + resume_from
+
+                    # Initialize progress tracking
+                    progress = DownloadProgress(
+                        model_type=model_type,
+                        total_bytes=total,
+                        downloaded_bytes=downloaded,
+                        status="downloading",
+                        resumed_from_bytes=resume_from,
+                    )
+                    self._download_progress[model_type] = progress
+
+                    last_callback_time = time.time()
+
+                    with open(temp_path, mode) as f:
+                        async for chunk in response.aiter_bytes(chunk_size=CHUNK_SIZE):
                             f.write(chunk)
                             downloaded += len(chunk)
 
-                            elapsed = asyncio.get_event_loop().time() - start_time
-                            speed = downloaded / elapsed if elapsed > 0 else 0
-                            eta = (total - downloaded) / speed if speed > 0 else 0
+                            # Update progress with rolling average speed
+                            progress.update_speed(downloaded)
+                            progress.status = "downloading"
 
-                            # Update global progress
-                            self._update_progress(
-                                model_type, "downloading", downloaded, total, speed, eta
-                            )
+                            # Throttle callback updates for performance
+                            now = time.time()
+                            if progress_callback and (now - last_callback_time) >= PROGRESS_UPDATE_INTERVAL:
+                                progress_callback(progress)
+                                last_callback_time = now
 
-                            if progress_callback:
-                                progress_callback(self._download_progress[model_type])
+                    # Final progress update
+                    progress.downloaded_bytes = downloaded
+                    progress.status = "verifying" if model.sha256 else "completed"
 
             # Verify checksum if available
             if model.sha256:
-                self._update_progress(model_type, "verifying", total, total)
+                self._download_progress[model_type].status = "verifying"
+                if progress_callback:
+                    progress_callback(self._download_progress[model_type])
+
                 if not await self._verify_checksum(temp_path, model.sha256):
                     temp_path.unlink()
                     logger.error(f"Checksum verification failed for {model.name}")
@@ -433,14 +536,21 @@ class ModelManager:
 
             # Mark as completed
             self._update_progress(model_type, "completed", total, total)
-            logger.info(f"Successfully downloaded {model.name}")
+            logger.info(f"Successfully downloaded {model.name} ({total / 1024 / 1024:.1f} MB)")
             return True
 
+        except httpx.HTTPStatusError as e:
+            logger.error(f"HTTP error downloading {model.name}: {e}")
+            # Don't delete temp file on HTTP errors - allow resume
+            self._update_progress(model_type, "error", resume_from, model.size_bytes, error=f"HTTP {e.response.status_code}")
+            return False
         except Exception as e:
             logger.error(f"Failed to download {model.name}: {e}")
-            if temp_path.exists():
-                temp_path.unlink()
-            self._update_progress(model_type, "error", 0, model.size_bytes, error=str(e))
+            # Keep temp file for potential resume on connection errors
+            if "connection" not in str(e).lower():
+                if temp_path.exists():
+                    temp_path.unlink()
+            self._update_progress(model_type, "error", resume_from, model.size_bytes, error=str(e))
             return False
 
     async def _download_file(self, url: str, dest: Path) -> bool:
@@ -476,7 +586,9 @@ class ModelManager:
         force: bool = False,
     ) -> dict[ModelType, bool]:
         """
-        Download all models.
+        Download all models with parallel download support.
+
+        Downloads whisper and TTS models in parallel for faster completion.
 
         Args:
             progress_callback: Optional callback for progress updates
@@ -494,9 +606,110 @@ class ModelManager:
                 self._update_progress(model_type, "pending", 0, MODELS[model_type].size_bytes)
 
         try:
-            for model_type in ModelType:
+            # Download file-based models in parallel (whisper, TTS)
+            # These don't depend on Ollama
+            file_models = [
+                ModelType.WHISPER,
+                ModelType.TTS_AMY,
+                ModelType.TTS_JOE,
+            ]
+
+            # Create tasks for parallel download
+            tasks = []
+            for model_type in file_models:
+                if not self.is_downloaded(model_type) or force:
+                    tasks.append(self._download_with_result(model_type, progress_callback, force))
+
+            # Run downloads in parallel
+            if tasks:
+                logger.info(f"Starting parallel download of {len(tasks)} models")
+                parallel_results = await asyncio.gather(*tasks, return_exceptions=True)
+
+                for i, model_type in enumerate([m for m in file_models if not self.is_downloaded(m) or force]):
+                    result = parallel_results[i]
+                    if isinstance(result, Exception):
+                        logger.error(f"Download failed for {model_type}: {result}")
+                        results[model_type] = False
+                    else:
+                        results[model_type] = result
+
+            # Mark already downloaded models
+            for model_type in file_models:
+                if model_type not in results:
+                    results[model_type] = self.is_downloaded(model_type)
+
+            # LLM models are handled separately via Ollama (not in this method)
+            results[ModelType.LLM] = self.is_downloaded(ModelType.LLM)
+            results[ModelType.LLM_GEMMA] = True  # Managed by Ollama
+
+        finally:
+            self._is_downloading = False
+
+        return results
+
+    async def _download_with_result(
+        self,
+        model_type: ModelType,
+        progress_callback: Optional[Callable[[DownloadProgress], None]],
+        force: bool,
+    ) -> bool:
+        """Wrapper for download that returns result for asyncio.gather."""
+        return await self.download(model_type, progress_callback, force)
+
+    async def download_all_parallel(
+        self,
+        progress_callback: Optional[Callable[[DownloadProgress], None]] = None,
+        force: bool = False,
+        max_concurrent: int = MAX_CONCURRENT_DOWNLOADS,
+    ) -> dict[ModelType, bool]:
+        """
+        Download all models with controlled parallelism.
+
+        Uses a semaphore to limit concurrent downloads.
+
+        Args:
+            progress_callback: Optional callback for progress updates
+            force: Force re-download even if exists
+            max_concurrent: Maximum number of concurrent downloads
+
+        Returns:
+            Dict mapping model type to success status
+        """
+        self._is_downloading = True
+        results = {}
+        semaphore = asyncio.Semaphore(max_concurrent)
+
+        async def download_with_semaphore(model_type: ModelType) -> tuple[ModelType, bool]:
+            async with semaphore:
                 success = await self.download(model_type, progress_callback, force)
-                results[model_type] = success
+                return model_type, success
+
+        # Initialize all models as pending
+        models_to_download = []
+        for model_type in ModelType:
+            if model_type in [ModelType.LLM, ModelType.LLM_GEMMA]:
+                continue  # Skip Ollama-managed models
+            if not self.is_downloaded(model_type) or force:
+                self._update_progress(model_type, "pending", 0, MODELS[model_type].size_bytes)
+                models_to_download.append(model_type)
+
+        try:
+            if models_to_download:
+                tasks = [download_with_semaphore(mt) for mt in models_to_download]
+                completed = await asyncio.gather(*tasks, return_exceptions=True)
+
+                for result in completed:
+                    if isinstance(result, Exception):
+                        logger.error(f"Download error: {result}")
+                    else:
+                        model_type, success = result
+                        results[model_type] = success
+
+            # Fill in already-downloaded models
+            for model_type in ModelType:
+                if model_type not in results:
+                    results[model_type] = self.is_downloaded(model_type) or model_type == ModelType.LLM_GEMMA
+
         finally:
             self._is_downloading = False
 

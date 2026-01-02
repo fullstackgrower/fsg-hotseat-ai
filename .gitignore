@@ -51,6 +51,9 @@ yarn-error.log*
 # Vite
 *.local
 
+# TypeScript build info
+*.tsbuildinfo
+
 # PWA / Service Worker
 sw.js
 workbox-*.js
@@ -197,6 +200,25 @@ temp/
 *.backup
 
 # =============================================================================
+# RUST / TAURI
+# =============================================================================
+
+# Rust build output (root level only, for non-Tauri Rust projects)
+/target/
+
+# Tauri target - ignore most but keep macOS app bundle for team testing
+/src-tauri/target/*
+!/src-tauri/target/release/
+/src-tauri/target/release/*
+!/src-tauri/target/release/bundle/
+/src-tauri/target/release/bundle/*
+!/src-tauri/target/release/bundle/macos/
+
+# Tauri sidecar binaries (built/downloaded locally)
+src-tauri/binaries/
+!src-tauri/binaries/.gitkeep
+
+# =============================================================================
 # PROJECT-SPECIFIC
 # =============================================================================
 
@@ -205,3 +227,6 @@ prompts.md
 
 # Claude settings
 .claude/settings.local.json
+
+# Local data storage
+hotseat_data/

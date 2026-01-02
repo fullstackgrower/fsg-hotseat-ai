@@ -6,7 +6,7 @@ import { Button, Card } from '@/components/ui';
 import type { StorageStatus } from '../../shared/types/api';
 
 export default function StorageSettingsPage() {
-  const navigate = useNavigate();
+  const _navigate = useNavigate();
   const [storage, setStorage] = useState<StorageStatus | null>(null);
   const [newPath, setNewPath] = useState('');
   const [isLoading, setIsLoading] = useState(true);
@@ -36,7 +36,7 @@ export default function StorageSettingsPage() {
       setMessage(null);
       const result = await system.updateStorage(newPath);
       if (result.success) {
-        setMessage({ type: 'success', text: result.message || 'Storage location updated' });
+        setMessage({ type: 'success', text: 'Storage location updated' });
       } else {
         setMessage({ type: 'error', text: result.error || 'Failed to update' });
       }

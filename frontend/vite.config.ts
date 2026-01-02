@@ -5,7 +5,7 @@ import path from 'path';
 // Backend URL - use 'backend' service name in Docker, 'localhost' for local dev
 const backendHost = process.env.VITE_BACKEND_HOST || 'localhost';
 const backendUrl = `http://${backendHost}:8000`;
-const wsBackendUrl = `ws://${backendHost}:8000`;
+const _wsBackendUrl = `ws://${backendHost}:8000`;
 
 // https://vitejs.dev/config/
 export default defineConfig({

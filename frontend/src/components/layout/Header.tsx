@@ -10,7 +10,6 @@ import {
   TestTube,
   SlidersHorizontal,
   Info,
-  User,
   LogOut
 } from 'lucide-react';
 import { useProfileStore } from '@/services/store';

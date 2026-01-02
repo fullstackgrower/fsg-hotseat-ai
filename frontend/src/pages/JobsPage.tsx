@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { useParams } from 'react-router-dom';
 import { jobs, resume, resumeVersions as resumeVersionsApi } from '@/services/api';
 import type { ResumeVersion } from '@/services/api';
@@ -441,7 +441,7 @@ interface JobDescriptionsTabProps {
   onDeleteClick: (job: JobDescription) => void;
 }
 
-function JobDescriptionsTab({
+function _JobDescriptionsTab({
   jobList,
   filteredJobs,
   selectedJob,
@@ -1743,7 +1743,7 @@ function JobCard({
   );
 }
 
-function ApplicationCard({
+function _ApplicationCard({
   application,
   isExpanded,
   onToggle,

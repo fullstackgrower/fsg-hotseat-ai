@@ -1,0 +1,1 @@
+src-tauri/target/release/bundle/macos/Hotseat[[:space:]]AI.app/Contents/MacOS/* filter=lfs diff=lfs merge=lfs -text

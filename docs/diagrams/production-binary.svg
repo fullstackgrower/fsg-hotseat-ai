@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 550">
+  <defs>
+    <linearGradient id="prodBlue" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" style="stop-color:#3B82F6;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#1D4ED8;stop-opacity:1" />
+    </linearGradient>
+    <linearGradient id="prodRust" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" style="stop-color:#F97316;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#C2410C;stop-opacity:1" />
+    </linearGradient>
+    <linearGradient id="prodPython" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" style="stop-color:#3776AB;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#1E3A5F;stop-opacity:1" />
+    </linearGradient>
+    <filter id="prodShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="2" dy="2" stdDeviation="3" flood-opacity="0.15"/>
+    </filter>
+  </defs>
+
+  <!-- Background -->
+  <rect width="900" height="550" fill="#F8FAFC"/>
+
+  <!-- Title -->
+  <text x="450" y="35" text-anchor="middle" font-family="system-ui, sans-serif" font-size="20" font-weight="bold" fill="#1E293B">Production Binary (Tauri Desktop App)</text>
+
+  <!-- OS Icons Row -->
+  <rect x="180" y="55" width="160" height="45" rx="8" fill="#E2E8F0" filter="url(#prodShadow)"/>
+  <text x="260" y="83" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#475569">macOS (.dmg)</text>
+
+  <rect x="370" y="55" width="160" height="45" rx="8" fill="#E2E8F0" filter="url(#prodShadow)"/>
+  <text x="450" y="83" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#475569">Windows (.msi)</text>
+
+  <rect x="560" y="55" width="160" height="45" rx="8" fill="#E2E8F0" filter="url(#prodShadow)"/>
+  <text x="640" y="83" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#475569">Linux (.deb/.AppImage)</text>
+
+  <!-- Arrow down -->
+  <path d="M450 100 L450 125" stroke="#64748B" stroke-width="2"/>
+
+  <!-- Tauri App Bundle -->
+  <rect x="100" y="130" width="700" height="180" rx="12" fill="#FFF7ED" stroke="#F97316" stroke-width="2"/>
+  <text x="130" y="160" font-family="system-ui, sans-serif" font-size="14" font-weight="bold" fill="#C2410C">TAURI APPLICATION BUNDLE</text>
+
+  <!-- Tauri Core -->
+  <rect x="120" y="180" width="200" height="110" rx="8" fill="url(#prodRust)" filter="url(#prodShadow)"/>
+  <text x="220" y="210" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="600" fill="white">Tauri Core (Rust)</text>
+  <text x="220" y="235" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" fill="#FED7AA">Native Window</text>
+  <text x="220" y="252" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" fill="#FED7AA">System Tray</text>
+  <text x="220" y="269" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" fill="#FED7AA">IPC Bridge</text>
+
+  <!-- WebView -->
+  <rect x="350" y="180" width="200" height="110" rx="8" fill="url(#prodBlue)" filter="url(#prodShadow)"/>
+  <text x="450" y="210" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="600" fill="white">WebView</text>
+  <text x="450" y="235" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" fill="#DBEAFE">React App (Bundled)</text>
+  <text x="450" y="252" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" fill="#DBEAFE">Static Assets</text>
+  <text x="450" y="269" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" fill="#DBEAFE">Tailwind CSS</text>
+
+  <!-- Sidecar Process -->
+  <rect x="580" y="180" width="200" height="110" rx="8" fill="url(#prodPython)" filter="url(#prodShadow)"/>
+  <text x="680" y="210" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="600" fill="white">Sidecar Process</text>
+  <text x="680" y="235" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" fill="#BFDBFE">Python Backend</text>
+  <text x="680" y="252" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" fill="#BFDBFE">(PyInstaller Bundle)</text>
+  <text x="680" y="269" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" fill="#BFDBFE">FastAPI + Dependencies</text>
+
+  <!-- Connections inside Tauri -->
+  <path d="M320 235 L350 235" stroke="#1E293B" stroke-width="2"/>
+  <path d="M550 235 L580 235" stroke="#1E293B" stroke-width="2"/>
+
+  <!-- Arrows down from bundle -->
+  <path d="M220 310 L220 350" stroke="#64748B" stroke-width="2"/>
+  <path d="M450 310 L450 350" stroke="#64748B" stroke-width="2"/>
+  <path d="M680 310 L680 350" stroke="#64748B" stroke-width="2"/>
+
+  <!-- System Resources -->
+  <rect x="100" y="360" width="700" height="170" rx="12" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1" stroke-dasharray="4"/>
+  <text x="130" y="385" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#475569">LOCAL SYSTEM RESOURCES</text>
+
+  <!-- Hardware Access -->
+  <rect x="120" y="400" width="150" height="110" rx="8" fill="#DBEAFE" stroke="#3B82F6" stroke-width="1"/>
+  <text x="195" y="425" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="500" fill="#1E40AF">Hardware</text>
+  <text x="195" y="448" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" fill="#3B82F6">Microphone</text>
+  <text x="195" y="465" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" fill="#3B82F6">Camera (optional)</text>
+  <text x="195" y="482" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" fill="#3B82F6">Speakers</text>
+  <text x="195" y="499" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" fill="#3B82F6">GPU (Metal/CUDA)</text>
+
+  <!-- File System -->
+  <rect x="300" y="400" width="150" height="110" rx="8" fill="#FEF3C7" stroke="#F59E0B" stroke-width="1"/>
+  <text x="375" y="425" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="500" fill="#92400E">File System</text>
+  <text x="375" y="448" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" fill="#B45309">~/hotseat-ai/</text>
+  <text x="375" y="465" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" fill="#B45309">SQLite Database</text>
+  <text x="375" y="482" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" fill="#B45309">Session Recordings</text>
+  <text x="375" y="499" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" fill="#B45309">AI Models</text>
+
+  <!-- Ollama Runtime -->
+  <rect x="480" y="400" width="150" height="110" rx="8" fill="#F3E8FF" stroke="#8B5CF6" stroke-width="1"/>
+  <text x="555" y="425" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="500" fill="#6B21A8">Ollama Runtime</text>
+  <text x="555" y="448" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" fill="#7C3AED">Gemma 2 (9B)</text>
+  <text x="555" y="465" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" fill="#7C3AED">Qwen 2.5 (7B)</text>
+  <text x="555" y="482" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" fill="#7C3AED">localhost:11434</text>
+
+  <!-- Native Libraries -->
+  <rect x="660" y="400" width="120" height="110" rx="8" fill="#DCFCE7" stroke="#22C55E" stroke-width="1"/>
+  <text x="720" y="425" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="500" fill="#166534">Native Libs</text>
+  <text x="720" y="448" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" fill="#16A34A">whisper.cpp</text>
+  <text x="720" y="465" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" fill="#16A34A">Kokoro TTS</text>
+  <text x="720" y="482" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" fill="#16A34A">MediaPipe</text>
+</svg>

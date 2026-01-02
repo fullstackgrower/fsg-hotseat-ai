@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { sessions } from '@/services/api';
 import { useSessionStore, useTranscriptStore } from '@/services/store';
 import { useSessionWebSocket } from './useWebSocket';
-import { usePCMAudioCapture, type AudioLevel } from './usePCMAudioCapture';
+import { usePCMAudioCapture } from './usePCMAudioCapture';
 import type { InterviewSession, InterviewerPersona } from '../../shared/types/api';
 
 export type SessionPhase = 'idle' | 'starting' | 'greeting' | 'introduction' | 'qa' | 'candidate_questions' | 'closing' | 'ended' | 'error';
