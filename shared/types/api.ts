@@ -48,6 +48,9 @@ export interface UserPreferences {
   // Profile settings
   target_role?: string;
   experience_level?: 'junior' | 'mid' | 'senior' | 'lead';
+  // Resume settings
+  resume_title_tag?: string;
+  resume_max_pages?: number;
 }
 
 export interface CreateProfileRequest {

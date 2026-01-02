@@ -195,6 +195,8 @@ export default function JobsPage() {
     try {
       const versions = await resumeVersionsApi.list(profileId);
       setApiVersions(versions);
+      // Also reload resume data in case default changed
+      await loadResumeFromProfile();
     } catch (err) {
       console.error('Failed to load resume versions:', err);
     }
@@ -1163,8 +1165,15 @@ function ResumesTab({
                 {resumeData.linkedin && (
                   <div>
                     <span className="text-sm text-gray-500 dark:text-gray-400">LinkedIn</span>
-                    <a href={resumeData.linkedin} target="_blank" rel="noopener noreferrer" className="font-medium text-blue-600 dark:text-blue-400 hover:underline">
-                      {resumeData.linkedin.replace(/https?:\/\/(www\.)?linkedin\.com\/in\//, '')}
+                    <a
+                      href={resumeData.linkedin.startsWith('http') ? resumeData.linkedin : `https://www.linkedin.com/in/${resumeData.linkedin}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="block font-medium text-blue-600 dark:text-blue-400 hover:underline break-all"
+                    >
+                      {resumeData.linkedin.startsWith('http')
+                        ? resumeData.linkedin
+                        : `https://www.linkedin.com/in/${resumeData.linkedin}`}
                     </a>
                   </div>
                 )}

@@ -8,7 +8,8 @@ import {
   Save,
   Info,
   Smile,
-  Zap
+  Zap,
+  FileText
 } from 'lucide-react';
 import { PageContainer } from '@/components/layout';
 import { Button } from '@/components/ui';
@@ -35,6 +36,10 @@ export default function SettingsPage() {
   const [maxCaptures, setMaxCaptures] = useState(settings.maxVideoCaptures);
   const [captureQuality, setCaptureQuality] = useState(settings.videoCaptureQuality);
 
+  // Resume settings
+  const [resumeTitleTag, setResumeTitleTag] = useState('');
+  const [resumeMaxPages, setResumeMaxPages] = useState(2);
+
   const [hasChanges, setHasChanges] = useState(false);
   const [saved, setSaved] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -47,6 +52,8 @@ export default function SettingsPage() {
       if (prefs.eye_contact_threshold) setEyeContactThreshold(prefs.eye_contact_threshold);
       if (prefs.face_detection_confidence) setFaceDetectionConfidence(prefs.face_detection_confidence);
       if (prefs.default_grading_scale) setGradingScale(prefs.default_grading_scale);
+      if (prefs.resume_title_tag) setResumeTitleTag(prefs.resume_title_tag);
+      if (prefs.resume_max_pages) setResumeMaxPages(prefs.resume_max_pages);
     }
   }, [currentProfile]);
 
@@ -84,6 +91,8 @@ export default function SettingsPage() {
           facial_expression_enabled: facialExpressionEnabled,
           gesture_detection_enabled: gestureDetectionEnabled,
           default_grading_scale: gradingScale,
+          resume_title_tag: resumeTitleTag || undefined,
+          resume_max_pages: resumeMaxPages,
         };
 
         const updated = await api.update(currentProfile.id, {
@@ -119,6 +128,8 @@ export default function SettingsPage() {
     setCaptureInterval(5000);
     setMaxCaptures(100);
     setCaptureQuality(0.7);
+    setResumeTitleTag('');
+    setResumeMaxPages(2);
     setHasChanges(false);
   };
 
@@ -203,7 +214,7 @@ export default function SettingsPage() {
                     handleChange();
                   }}
                   className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-                  placeholder="e.g., Cloud Security Leader"
+                  placeholder="e.g., Cloud Infrastructure Engineer"
                 />
                 <p className="mt-2 text-sm text-gray-500 dark:text-gray-400 flex items-start gap-2">
                   <Info className="w-4 h-4 mt-0.5 flex-shrink-0" />
@@ -231,6 +242,72 @@ export default function SettingsPage() {
                   <Info className="w-4 h-4 mt-0.5 flex-shrink-0" />
                   <span>
                     Job Description company takes priority if set.
+                  </span>
+                </p>
+              </div>
+            </div>
+          </section>
+
+          {/* Resume Settings */}
+          <section className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="p-2 bg-indigo-100 dark:bg-indigo-900/30 rounded-lg">
+                <FileText className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+              </div>
+              <div>
+                <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+                  Resume & PDF Settings
+                </h2>
+                <p className="text-sm text-gray-500 dark:text-gray-400">
+                  Settings for ATS-optimized resume generation
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-6">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  Professional Title Tag
+                </label>
+                <input
+                  type="text"
+                  value={resumeTitleTag}
+                  onChange={(e) => {
+                    setResumeTitleTag(e.target.value);
+                    handleChange();
+                  }}
+                  className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+                  placeholder="e.g., Cloud Infrastructure Engineer"
+                />
+                <p className="mt-2 text-sm text-gray-500 dark:text-gray-400 flex items-start gap-2">
+                  <Info className="w-4 h-4 mt-0.5 flex-shrink-0" />
+                  <span>
+                    Appears below your name in generated PDFs. Use for ATS keyword optimization.
+                  </span>
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  Maximum PDF Pages
+                </label>
+                <select
+                  value={resumeMaxPages}
+                  onChange={(e) => {
+                    setResumeMaxPages(parseInt(e.target.value));
+                    handleChange();
+                  }}
+                  className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+                >
+                  <option value={1}>1 page</option>
+                  <option value={2}>2 pages (recommended)</option>
+                  <option value={3}>3 pages</option>
+                  <option value={4}>4 pages</option>
+                </select>
+                <p className="mt-2 text-sm text-gray-500 dark:text-gray-400 flex items-start gap-2">
+                  <Info className="w-4 h-4 mt-0.5 flex-shrink-0" />
+                  <span>
+                    Standard resume length. 2 pages is recommended for experienced professionals.
                   </span>
                 </p>
               </div>

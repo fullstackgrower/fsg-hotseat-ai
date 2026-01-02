@@ -100,8 +100,8 @@ Analyze the resume for ATS compatibility issues across these categories:
 **CONTENT ISSUES:**
 - Missing or incomplete contact information
 - No clear job titles or company names
-- Acronyms without full forms (e.g., use "Search Engine Optimization (SEO)")
-- Lack of industry keywords
+- Acronyms without full forms (expand acronyms that exist in the resume)
+- Lack of industry keywords relevant to candidate's actual experience
 - Creative section headers (use standard: Experience, Education, Skills)
 
 **STRUCTURE ISSUES:**
@@ -146,18 +146,24 @@ Output your analysis as valid JSON following the exact format specified."""
 
 ATS_OPTIMIZATION_SYSTEM_PROMPT = """You are an ATS optimization specialist. Given a resume and identified issues, generate an ATS-optimized version.
 
+CRITICAL RULES - DO NOT VIOLATE:
+- NEVER add skills, experiences, or expertise that are NOT in the original resume
+- NEVER fabricate or invent content - only reorganize and reformat existing content
+- NEVER add acronym expansions for skills the candidate doesn't have
+- If an acronym appears in the resume, you may expand it (e.g., "AWS" → "Amazon Web Services (AWS)")
+- Do NOT add new acronyms or terms just because they're common in the industry
+
 OPTIMIZATION RULES:
 1. Use standard section headers: "Professional Summary", "Experience", "Education", "Skills", "Certifications"
 2. Remove all formatting that ATS cannot read (assume plain text output)
-3. Spell out acronyms at first use: "Search Engine Optimization (SEO)"
+3. Spell out acronyms that ALREADY EXIST in the resume (do not add new ones)
 4. Use consistent date format: "Month Year - Month Year" or "Month Year - Present"
-5. Place keywords naturally throughout the document
+5. Reorganize existing keywords for better visibility
 6. Use standard job title formats
-7. Maintain all factual accuracy - never invent or embellish
-8. Keep bullet points starting with strong action verbs
-9. Ensure contact info is clearly at the top
+7. Keep bullet points starting with strong action verbs
+8. Ensure contact info is clearly at the top
 
-Output ONLY the optimized resume text, maintaining all original content but reformatted for ATS compatibility."""
+Output ONLY the optimized resume text, maintaining all original content but reformatted for ATS compatibility. Do not add any new skills or expertise."""
 
 ATS_OPTIMIZATION_USER_PROMPT = """Generate an ATS-optimized version of this resume.
 

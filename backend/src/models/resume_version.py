@@ -59,6 +59,12 @@ class ResumeVersion(Base, UUIDMixin, TimestampMixin):
     # Resume content
     raw_text: Mapped[str] = mapped_column(Text, nullable=False)
 
+    # File storage path (relative to profile's resumes directory)
+    file_path: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+
+    # Original filename (if uploaded)
+    original_filename: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+
     # Parsed/cached resume data (same structure as current resume_data_cache)
     parsed_data: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
 
@@ -88,6 +94,8 @@ class ResumeVersion(Base, UUIDMixin, TimestampMixin):
             "is_default": self.is_default,
             "job_description_id": self.job_description_id,
             "raw_text": self.raw_text,
+            "file_path": self.file_path,
+            "original_filename": self.original_filename,
             "parsed_data": self.parsed_data,
             "extracted_skills": self.extracted_skills,
             "created_at": self.created_at.isoformat() if self.created_at else None,

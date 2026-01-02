@@ -199,25 +199,27 @@ export function ResumeVersionsList({
                   )}
                 </Button>
                 {!version.is_default && (
-                  <>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => handleSetDefault(version.id)}
-                      disabled={settingDefault === version.id}
-                    >
-                      {settingDefault === version.id ? 'Setting...' : 'Set Default'}
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => handleDelete(version.id)}
-                      disabled={deleting === version.id}
-                      className="text-red-600 hover:text-red-700 dark:text-red-400"
-                    >
-                      {deleting === version.id ? 'Deleting...' : 'Delete'}
-                    </Button>
-                  </>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => handleSetDefault(version.id)}
+                    disabled={settingDefault === version.id}
+                  >
+                    {settingDefault === version.id ? 'Setting...' : 'Set Default'}
+                  </Button>
+                )}
+                {/* Allow deleting any version if there are other versions, or non-default versions */}
+                {(versions.length > 1 || !version.is_default) && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => handleDelete(version.id)}
+                    disabled={deleting === version.id}
+                    className="text-red-600 hover:text-red-700 dark:text-red-400"
+                    title={version.is_default ? 'Deleting will make another version the default' : 'Delete this version'}
+                  >
+                    {deleting === version.id ? 'Deleting...' : 'Delete'}
+                  </Button>
                 )}
               </div>
             </div>

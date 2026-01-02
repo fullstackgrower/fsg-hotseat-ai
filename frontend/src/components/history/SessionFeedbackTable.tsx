@@ -188,15 +188,15 @@ export function SessionFeedbackTable({
             <thead className="bg-gray-50 dark:bg-gray-800">
               {/* Header group row */}
               <tr className="border-b border-gray-200 dark:border-gray-700">
-                <th className="w-8 px-3 py-2" rowSpan={2}></th>
-                <th className="px-4 py-2 text-left text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase tracking-wider" rowSpan={2}>Date</th>
-                <th className="px-4 py-2 text-center text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase tracking-wider border-b border-gray-200 dark:border-gray-700" colSpan={2}>Interview Target</th>
-                <th className="px-4 py-2 text-center text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase tracking-wider border-b border-gray-200 dark:border-gray-700" colSpan={2}>Interviewer</th>
-                <th className="px-4 py-2 text-left text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase tracking-wider" rowSpan={2}>Mode</th>
-                <th className="px-4 py-2 text-left text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase tracking-wider" rowSpan={2}>Duration</th>
-                <th className="px-4 py-2 text-left text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase tracking-wider" rowSpan={2}>Score</th>
-                <th className="px-4 py-2 text-left text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase tracking-wider" rowSpan={2}>Status</th>
-                <th className="w-10 px-3 py-2" rowSpan={2}></th>
+                <th className="w-8 px-3 py-2 align-top" rowSpan={2}></th>
+                <th className="px-4 py-2 text-left text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase tracking-wider align-top" rowSpan={2}>Date</th>
+                <th className="px-4 py-2 text-center text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase tracking-wider border-b border-gray-200 dark:border-gray-700 align-top" colSpan={2}>Interview Target</th>
+                <th className="px-4 py-2 text-left text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase tracking-wider align-top" rowSpan={2}>Duration</th>
+                <th className="px-4 py-2 text-center text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase tracking-wider border-b border-gray-200 dark:border-gray-700 align-top" colSpan={2}>Interviewer</th>
+                <th className="px-4 py-2 text-left text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase tracking-wider align-top" rowSpan={2}>Mode</th>
+                <th className="px-4 py-2 text-left text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase tracking-wider align-top" rowSpan={2}>Score</th>
+                <th className="px-4 py-2 text-left text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase tracking-wider align-top" rowSpan={2}>Status</th>
+                <th className="w-10 px-3 py-2 align-top" rowSpan={2}></th>
               </tr>
               {/* Sub-header row */}
               <tr className="border-b border-gray-200 dark:border-gray-700">
@@ -278,6 +278,11 @@ function SessionRow({ session, isExpanded, onToggle, onView, onDelete }: Session
           <span className="text-sm text-gray-600 dark:text-gray-400">{targetCompany}</span>
         </td>
 
+        {/* Duration */}
+        <td className="px-4 py-3">
+          <span className="text-sm text-gray-600 dark:text-gray-400">{formatDuration(session)}</span>
+        </td>
+
         {/* Interviewer Name */}
         <td className="px-4 py-3">
           <span className="text-sm text-gray-900 dark:text-white">{interviewerName}</span>
@@ -293,11 +298,6 @@ function SessionRow({ session, isExpanded, onToggle, onView, onDelete }: Session
           <span className={`px-2 py-1 text-xs font-medium rounded-full ${modeConfig.color}`}>
             {modeConfig.label}
           </span>
-        </td>
-
-        {/* Duration */}
-        <td className="px-4 py-3">
-          <span className="text-sm text-gray-600 dark:text-gray-400">{formatDuration(session)}</span>
         </td>
 
         {/* Score */}
@@ -458,7 +458,7 @@ function TableSkeleton() {
           <table className="w-full">
             <thead className="bg-gray-50 dark:bg-gray-800">
               <tr>
-                {['', 'Date', 'Role', 'Company', 'Interviewer', 'Dept', 'Mode', 'Duration', 'Score', 'Status', ''].map((h, i) => (
+                {['', 'Date', 'Role', 'Company', 'Duration', 'Interviewer', 'Dept', 'Mode', 'Score', 'Status', ''].map((h, i) => (
                   <th key={i} className="px-4 py-3">
                     {h && <div className="h-3 bg-gray-200 dark:bg-gray-700 rounded w-16" />}
                   </th>

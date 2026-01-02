@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ...models import JobDescription, ResumeSource, ResumeVersion, UserProfile, generate_uuid
 from ...storage.database import get_db
 from ...services import JDAnalyzer, ResumeParser
+from .resume_versions import save_resume_file
 
 router = APIRouter()
 
@@ -1005,6 +1006,20 @@ async def analyze_ats_compatibility(
             parser = ResumeParser()
             parsed_data = await parser.parse(optimized_text)
 
+            # Get profile name for file storage
+            profile_result = await db.execute(
+                select(UserProfile).where(UserProfile.id == profile_id)
+            )
+            profile = profile_result.scalar_one()
+
+            # Save the optimized text to disk
+            file_path = save_resume_file(
+                profile_name=profile.name,
+                source=ResumeSource.ATS_OPTIMIZED.value,
+                content=optimized_text.encode("utf-8"),
+                extension=".txt",
+            )
+
             # Create new version
             version = ResumeVersion(
                 id=generate_uuid(),
@@ -1013,6 +1028,7 @@ async def analyze_ats_compatibility(
                 source=ResumeSource.ATS_OPTIMIZED.value,
                 is_default=False,
                 raw_text=optimized_text,
+                file_path=file_path,
                 parsed_data=parsed_data.to_dict(),
                 extracted_skills=parsed_data.technical_skills,
             )
