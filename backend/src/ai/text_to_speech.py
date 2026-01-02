@@ -103,9 +103,14 @@ def normalize_text_for_speech(text: str) -> str:
     text = re.sub(r'\s+', ' ', text)
     text = text.strip()
 
-    # 12. Handle en-dash and em-dash (often used for ranges or pauses)
-    text = text.replace('–', ' to ')  # en-dash often indicates range
-    text = text.replace('—', ', ')    # em-dash often indicates pause
+    # 12. Handle dashes used as pauses (en-dash, em-dash, spaced hyphen)
+    # When used with spaces around them, they indicate a pause, not a range
+    text = re.sub(r'\s+–\s+', '. ', text)  # en-dash with spaces = pause
+    text = re.sub(r'\s+—\s+', '. ', text)  # em-dash with spaces = pause
+    text = re.sub(r'\s+-\s+', '. ', text)  # hyphen with spaces = pause
+    # Standalone dashes (no spaces) in numeric context = range
+    text = text.replace('—', '. ')  # em-dash = pause
+    text = text.replace('–', '. ')  # en-dash = pause (number ranges handled earlier)
 
     # 13. Handle common interview-specific terms
     interview_terms = {
@@ -122,6 +127,23 @@ def normalize_text_for_speech(text: str) -> str:
     }
     for pattern, replacement in interview_terms.items():
         text = re.sub(pattern, replacement, text)
+
+    # 14. Handle contractions that Piper TTS pronounces poorly
+    # Expand these to full forms for more natural speech
+    tts_contractions = {
+        r"\bI'm\b": "I am",
+        r"\bI've\b": "I have",
+        r"\bI'll\b": "I will",
+        r"\bI'd\b": "I would",
+        r"\bwe're\b": "we are",
+        r"\bwe've\b": "we have",
+        r"\bwe'll\b": "we will",
+        r"\bthey're\b": "they are",
+        r"\bthey've\b": "they have",
+        r"\bthey'll\b": "they will",
+    }
+    for pattern, replacement in tts_contractions.items():
+        text = re.sub(pattern, replacement, text, flags=re.IGNORECASE)
 
     if text != original:
         logger.debug(f"Text normalized for TTS: '{original[:50]}...' → '{text[:50]}...'")

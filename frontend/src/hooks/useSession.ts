@@ -133,10 +133,13 @@ export function useSession(options: UseSessionOptions): UseSessionReturn {
       // which has the correct phase (qa, intro, etc.)
       setCurrentQuestion(question);
       setQuestionCount(questionNumber);
-      setInterviewerState('speaking');
+      // Set to 'thinking' while TTS is being generated - will change to 'speaking' when audio plays
+      setInterviewerState('thinking');
     },
     onInterviewerSpeaking: (text, phaseStr, metadata) => {
-      setInterviewerState('speaking');
+      // Set to 'thinking' while TTS is being generated
+      // State will change to 'speaking' when audio actually starts playing (in onAudioGenerated)
+      setInterviewerState('thinking');
 
       // Update current question for follow-ups or other substantive interviewer speech
       if (metadata?.is_follow_up || phaseStr === 'interviewer_intro' || phaseStr === 'candidate_question_response' || phaseStr === 'follow_up' || phaseStr === 'clarification') {
@@ -192,12 +195,10 @@ export function useSession(options: UseSessionOptions): UseSessionReturn {
       async function processAudioQueue() {
         if (audioQueueRef.current.length === 0) {
           isPlayingAudioRef.current = false;
-          // Only transition to listening if the backend is also in a listening state
-          // Check the state stored in a ref or local variable to avoid stale closures
+          // Transition to listening when done speaking
           setInterviewerState(prev => {
-            // If we were speaking/thinking, we might want to go to listening
-            // but we should respect the backend's intent
-            if (prev === 'speaking') return 'listening';
+            // If we were speaking or thinking, transition to listening
+            if (prev === 'speaking' || prev === 'thinking') return 'listening';
             return prev;
           });
           return;
@@ -265,9 +266,14 @@ export function useSession(options: UseSessionOptions): UseSessionReturn {
           }
           break;
         case 'question_skipped':
-          setInterviewerState('speaking');
+          // After skip, engine will generate next question - show thinking state
+          setInterviewerState('thinking');
           break;
         case 'processing_started':
+          setInterviewerState('thinking');
+          break;
+        case 'generating_question':
+          // Show thinking state while LLM generates the question
           setInterviewerState('thinking');
           break;
       }

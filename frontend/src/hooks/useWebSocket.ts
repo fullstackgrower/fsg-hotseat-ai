@@ -341,6 +341,11 @@ export function useSessionWebSocket(options: UseSessionWebSocketOptions) {
           break;
         case 'processing_started':
           console.log('[WebSocket] Processing user speech');
+          onStateChange?.(message.type);
+          break;
+        case 'generating_question':
+          console.log('[WebSocket] Generating next question...');
+          onStateChange?.(message.type);
           break;
         case 'phase_changed':
           console.log('[WebSocket] Phase changed to:', message.phase);

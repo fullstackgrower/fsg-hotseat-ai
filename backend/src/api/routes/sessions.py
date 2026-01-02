@@ -782,10 +782,16 @@ After the candidate responds to your greeting, you should briefly introduce your
 Include: your name, your role/what you do{company_phrase}, and what to expect in the interview.
 Keep it brief and natural (2-3 sentences). Be warm but professional.
 
+TTS FORMATTING (for natural speech):
+- Use periods (.) for pauses instead of hyphens (-) or em-dashes (–)
+- NEVER wrap your response in quotation marks
+- Do NOT use hyphens to connect clauses
+- Use contractions naturally (you're, I'm, we'll, let's, that's) for conversational tone
+
 IMPORTANT: Output ONLY your self-introduction. No options, no alternatives, no meta-commentary.
 Just the exact words you would say to the candidate.
 
-Example: "Great to meet you! So, a little about me - I'm {persona.name}, and I work as a {persona.role} at {company_example}. Today we'll go through some questions about your experience and skills, and you'll also have a chance to ask me any questions at the end."
+Example: Great to meet you! I'm {persona.name}, and I work as a {persona.role} at {company_example}. Today we'll go through some questions about your experience and skills. You'll also have a chance to ask me any questions at the end.
 
 Your self-introduction:"""
 
@@ -804,10 +810,16 @@ Your self-introduction:"""
 Generate ONE warm, natural way to ask the candidate to introduce themselves.
 This comes right after you've greeted them. Keep it brief (1-2 sentences).
 
+TTS FORMATTING (for natural speech):
+- Use periods (.) for pauses instead of hyphens (-) or em-dashes (–)
+- NEVER wrap your response in quotation marks
+- Do NOT use hyphens to connect clauses
+- Use contractions naturally (you're, I'm, we'll, let's, that's) for conversational tone
+
 IMPORTANT: Output ONLY the question itself. No options, no explanations, no alternatives.
 Just one single question that you would actually say to the candidate.
 
-Example output: "So, tell me a little about yourself and what brings you here today."
+Example output: So, tell me a little about yourself and what brings you here today.
 
 Your question:"""
 
@@ -968,8 +980,14 @@ Your question:"""
             transition_prompt = f"""You are {persona.name}, a {persona.role}{company_phrase} conducting a job interview.
 All the interview questions are done. Now you need to transition to letting the candidate ask questions.
 Generate a natural, warm remark to signal this transition (2-3 sentences).
-Example: "That's all the questions I have for you today. Now, I'd love to give you a chance to ask me anything.
-Do you have any questions about the role, the team, or anything else?"
+
+TTS FORMATTING (for natural speech):
+- Use periods (.) for pauses instead of hyphens (-) or em-dashes (–)
+- NEVER wrap your response in quotation marks
+- Do NOT use hyphens to connect clauses
+- Use contractions naturally (you're, I'm, we'll, let's, that's) for conversational tone
+
+Example: That's all the questions I have for you today. Now, I'd love to give you a chance to ask me anything. Do you have any questions about the role, the team, or anything else?
 Be conversational and encouraging."""
 
             transition_response = await llm.generate(transition_prompt)

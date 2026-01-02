@@ -236,6 +236,10 @@ export default function InterviewSessionPage() {
                     <div className="text-center">
                         <h2 className="text-xl font-semibold text-gray-800 dark:text-white">{persona?.name || 'Interviewer'}</h2>
                         <p className="text-gray-500 dark:text-gray-400">{persona?.role || 'AI Interviewer'}</p>
+                        <p className="text-gray-400 dark:text-gray-500 text-sm">{persona?.company || defaultCompanyName || 'Interview Practice'}</p>
+                        {currentSession?.target_role && (
+                            <p className="text-blue-500 dark:text-blue-400 text-sm mt-1">{formatTargetRole(currentSession.target_role)}</p>
+                        )}
                     </div>
                 </div>
 
@@ -327,8 +331,13 @@ export default function InterviewSessionPage() {
                         </div>
                         <div className="h-8 w-px bg-slate-800" />
                         <div className="flex items-center gap-3">
-                            <span className={`w-2.5 h-2.5 rounded-full ${session.isConnected ? 'bg-green-500' : 'bg-red-500'} animate-pulse`} />
-                            <span className="text-xs font-semibold text-slate-400">{session.isConnected ? 'Live' : 'Offline'}</span>
+                            <span className={`w-2.5 h-2.5 rounded-full ${
+                                session.phase === 'ended' ? 'bg-slate-500' :
+                                session.isConnected ? 'bg-green-500 animate-pulse' : 'bg-red-500'
+                            }`} />
+                            <span className="text-xs font-semibold text-slate-400">
+                                {session.phase === 'ended' ? 'Ended' : session.isConnected ? 'Live' : 'Offline'}
+                            </span>
                         </div>
                     </div>
                 </div>
@@ -342,11 +351,20 @@ export default function InterviewSessionPage() {
 
                     {/* Interviewer Engine (Left - 3 cols) */}
                     <aside className="col-span-3 bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col">
-                        {/* Name and Role - Centered */}
+                        {/* Name, Role, and Company - Centered */}
                         <div className="text-center border-b border-slate-800 pb-4 mb-4">
                             <h3 className="font-bold text-xl">{persona?.name || 'Interviewer'}</h3>
                             <p className="text-sm text-slate-400 uppercase tracking-wider">{persona?.role || 'AI Interviewer'}</p>
+                            <p className="text-xs text-slate-500 mt-1">{persona?.company || defaultCompanyName || 'Interview Practice'}</p>
                         </div>
+
+                        {/* Interview Role Info */}
+                        {currentSession?.target_role && (
+                            <div className="bg-slate-800/50 rounded-xl p-3 mb-4 border border-slate-700/50">
+                                <div className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Interviewing For</div>
+                                <p className="text-sm text-slate-300">{formatTargetRole(currentSession.target_role)}</p>
+                            </div>
+                        )}
 
                         {/* STATUS Label */}
                         <div className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-3">Status</div>
@@ -633,6 +651,25 @@ function ControlButton({ onClick, active, label, disabled }: { onClick: () => vo
             {label}
         </button>
     );
+}
+
+// Format target role from snake_case to Title Case
+function formatTargetRole(role?: string | null): string {
+    if (!role) return '';
+
+    // Handle common acronyms that should stay uppercase
+    const acronyms = ['ux', 'ui', 'qa', 'hr', 'it', 'ceo', 'cto', 'cfo', 'vp', 'pm', 'ml', 'ai', 'api', 'sre', 'devops'];
+
+    return role
+        .split('_')
+        .map(word => {
+            const lower = word.toLowerCase();
+            if (acronyms.includes(lower)) {
+                return lower.toUpperCase();
+            }
+            return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+        })
+        .join(' ');
 }
 
 // Map phases to display groups for separators
