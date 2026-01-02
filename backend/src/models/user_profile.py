@@ -101,6 +101,16 @@ class UserProfile(Base, UUIDMixin, TimestampMixin):
         return self.preferences.get("auto_save_interval_seconds", 30)
 
     @property
+    def resume_title_tag(self) -> Optional[str]:
+        """Get professional title tag for resume (e.g., 'Cloud Security Leader')."""
+        return self.preferences.get("resume_title_tag")
+
+    @property
+    def resume_max_pages(self) -> int:
+        """Get maximum PDF pages for resume (default 2)."""
+        return self.preferences.get("resume_max_pages", 2)
+
+    @property
     def eye_contact_threshold(self) -> float:
         """Get eye contact detection threshold (default 0.35)."""
         return self.preferences.get("eye_contact_threshold", 0.35)

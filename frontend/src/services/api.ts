@@ -548,6 +548,8 @@ export interface ResumeVersion {
   is_default: boolean;
   job_description_id?: string | null;
   raw_text: string;
+  file_path?: string | null;
+  original_filename?: string | null;
   extracted_skills?: string[] | null;
   parsed_data?: ResumeUploadResponse | null;
   created_at: string;

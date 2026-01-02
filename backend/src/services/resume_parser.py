@@ -723,6 +723,7 @@ class ResumeParser:
         result.name = self._extract_name(resume_text)
         result.email = self._extract_email(resume_text)
         result.phone = self._extract_phone(resume_text)
+        result.location = self._extract_location(resume_text)
         result.linkedin = self._extract_linkedin(resume_text)
         result.github = self._extract_github(resume_text)
 
@@ -1027,13 +1028,31 @@ class ResumeParser:
 
         for line in lines[:5]:
             line = line.strip()
-            # Skip lines that look like headers or contact info
-            if '@' in line or 'http' in line.lower():
+            # Skip empty lines
+            if not line:
                 continue
-            if re.match(r'^[\d\-\(\)\+\s]+$', line):  # Phone number
+            # Skip lines that look like contact info
+            if '@' in line or 'http' in line.lower() or 'linkedin' in line.lower():
                 continue
-            if len(line) < 50 and re.match(r'^[A-Z][a-z]+(\s+[A-Z][a-z]+)+$', line):
-                return line
+            if re.match(r'^[\d\-\(\)\+\s]+$', line):  # Phone number only
+                continue
+            # Skip pipe-delimited contact lines (e.g., "City | Phone | Email")
+            if '|' in line and ('@' in line or re.search(r'\d{3}[-.\s]?\d{3}', line)):
+                continue
+
+            # Match name patterns:
+            # - "First Last" or "First Middle Last"
+            # - Can include common prefixes like "Dr." or suffixes like "Jr."
+            # - Allow for names like "Nedzad Joldic" or "Mary Jane Watson"
+            name_pattern = r'^(?:Dr\.?\s+)?([A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,3})(?:\s+(?:Jr\.?|Sr\.?|II|III|IV))?$'
+            match = re.match(name_pattern, line)
+            if match and len(line) < 50:
+                return match.group(0).strip()
+
+            # Also accept all-caps names: "NEDZAD JOLDIC"
+            if re.match(r'^[A-Z]+(\s+[A-Z]+){1,3}$', line) and len(line) < 50:
+                # Convert to title case
+                return line.title()
 
         return None
 
@@ -1065,6 +1084,56 @@ class ResumeParser:
         """Extract GitHub URL."""
         match = re.search(r'github\.com/[\w\-]+', text, re.IGNORECASE)
         return f"https://{match.group(0)}" if match else None
+
+    def _extract_location(self, text: str) -> Optional[str]:
+        """Extract location from resume contact info."""
+        lines = text.strip().split('\n')
+
+        # Look for location patterns in first 10 lines
+        for line in lines[:10]:
+            line = line.strip()
+            if not line:
+                continue
+
+            # Skip lines that are just name, email, phone, or URLs
+            if '@' in line and '|' not in line:
+                continue
+            if 'linkedin.com' in line.lower() and '|' not in line:
+                continue
+            if 'github.com' in line.lower() and '|' not in line:
+                continue
+
+            # Look for pipe-delimited contact line (e.g., "Greater NYC | 917-280-8573 | email@...")
+            if '|' in line:
+                parts = [p.strip() for p in line.split('|')]
+                for part in parts:
+                    # Skip parts that look like phone, email, or URL
+                    if '@' in part:
+                        continue
+                    if re.search(r'\d{3}[-.\s]?\d{3}[-.\s]?\d{4}', part):
+                        continue
+                    if 'linkedin.com' in part.lower() or 'github.com' in part.lower():
+                        continue
+                    if 'http' in part.lower() or 'www.' in part.lower():
+                        continue
+                    # This might be location - check for location patterns
+                    # Common patterns: "City, ST", "City, State", "Greater Area", etc.
+                    if re.search(r'[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*(?:,\s*[A-Z]{2})?', part):
+                        # Make sure it's not too long (likely not a location if very long)
+                        if len(part) < 50:
+                            return part
+
+            # Look for standalone location patterns
+            # Pattern: "City, ST" or "City, State"
+            location_match = re.search(r'^([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*,\s*[A-Z]{2})\s*$', line)
+            if location_match:
+                return location_match.group(1)
+
+            # Pattern: "Greater City Area" or similar
+            if line.lower().startswith('greater ') and len(line) < 30:
+                return line
+
+        return None
 
     def _extract_technical_skills(self, text: str) -> list[str]:
         """Extract technical skills mentioned in resume (legacy flat list)."""

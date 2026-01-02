@@ -25,6 +25,104 @@ from src.services.resume_parser import ResumeData
 logger = logging.getLogger(__name__)
 
 
+def fix_pdf_ligatures(text: str) -> str:
+    """Fix common PDF ligature extraction issues.
+
+    Many PDFs use ligature characters that get incorrectly decoded.
+    Common issues include 'ti' -> 'N', 'fi' -> garbled chars, etc.
+    """
+    if not text:
+        return text
+
+    # Common ligature replacements
+    replacements = {
+        # Standard ligatures (Unicode)
+        '\ufb01': 'fi',  # fi ligature
+        '\ufb02': 'fl',  # fl ligature
+        '\ufb00': 'ff',  # ff ligature
+        '\ufb03': 'ffi', # ffi ligature
+        '\ufb04': 'ffl', # ffl ligature
+        '\ufb05': 'st',  # st ligature (long s + t)
+        '\ufb06': 'st',  # st ligature variant
+        # Common misreadings from certain fonts
+        'Ɵ': 'ti',       # ti ligature misread
+        'ơ': 'ti',       # another ti variant
+        'Ɵon': 'tion',   # common suffix
+        'Ɵve': 'tive',   # common suffix
+        'Ɵng': 'ting',   # common suffix
+        'Ɵme': 'time',   # common word
+        'Ɵal': 'tial',   # common suffix
+        'ﬁ': 'fi',       # fi ligature alternate
+        'ﬂ': 'fl',       # fl ligature alternate
+        'ﬀ': 'ff',       # ff ligature alternate
+        'ﬃ': 'ffi',      # ffi ligature alternate
+        'ﬄ': 'ffl',      # ffl ligature alternate
+    }
+
+    for ligature, replacement in replacements.items():
+        text = text.replace(ligature, replacement)
+
+    # Fix "N" commonly misread as "ti" in certain fonts
+    ti_patterns = [
+        (r'(\w)N(on\b)', r'\1ti\2'),      # -tion
+        (r'(\w)N(ons\b)', r'\1ti\2'),     # -tions
+        (r'(\w)N(onal\b)', r'\1ti\2'),    # -tional
+        (r'(\w)N(ve\b)', r'\1ti\2'),      # -tive
+        (r'(\w)N(ves\b)', r'\1ti\2'),     # -tives
+        (r'(\w)N(ng\b)', r'\1ti\2'),      # -ting
+        (r'(\w)N(me\b)', r'\1ti\2'),      # -time
+        (r'(\w)N(mes\b)', r'\1ti\2'),     # -times
+        (r'(\w)N(al\b)', r'\1ti\2'),      # -tial
+        (r'(\w)N(ally\b)', r'\1ti\2'),    # -tially
+        (r'(\w)N(es\b)', r'\1ti\2'),      # -ties
+        (r'(\w)N(fy\b)', r'\1ti\2'),      # -tify
+        (r'(\w)N(fied\b)', r'\1ti\2'),    # -tified
+        (r'(\w)N(c\b)', r'\1ti\2'),       # -tic
+        (r'(\w)N(cs\b)', r'\1ti\2'),      # -tics
+        (r'(\w)N(cal\b)', r'\1ti\2'),     # -tical
+        (r'(\w)N(cally\b)', r'\1ti\2'),   # -tically
+        (r'pracN', r'practi'),            # practice, practices, practicing
+        (r'acN', r'acti'),                # action, active, activities
+        (r'secN', r'secti'),              # section
+        (r'opN', r'opti'),                # option, optimize
+        (r'esN', r'esti'),                # estimate, estimation
+        (r'enN', r'enti'),                # entity, entities, entire
+        (r'parN', r'parti'),              # partial, participate
+        (r'iniN', r'initi'),              # initial, initiative
+        (r'conN', r'conti'),              # continue, continuous
+        (r'idenN', r'identi'),            # identify, identity
+        (r'quanN', r'quanti'),            # quantity, quantify
+        (r'potenN', r'potenti'),          # potential
+        (r'essenN', r'essenti'),          # essential
+        (r'differenN', r'differenti'),    # differential
+        (r'confidenN', r'confidenti'),    # confidential
+        (r'authenN', r'authenti'),        # authentication
+        (r'automaNo', r'automatio'),      # automation (special case)
+        (r'cerNfi', r'certifi'),          # certification, certified
+        (r'replicaN', r'replicati'),      # replication
+        (r'fricN', r'fricti'),            # friction, frictionless
+        (r'ReacN', r'Reacti'),            # Reactive
+        (r'mulN', r'multi'),              # multiple
+        (r'vulnerabilN', r'vulnerabiliti'),  # vulnerability
+        # Also handle "C" as misread "ti" in certain fonts
+        (r'ReacC', r'Reacti'),            # Reactive
+        (r'fricC', r'fricti'),            # friction, frictionless (C variant)
+        (r'(\w)C(on\b)', r'\1ti\2'),      # -tion (C variant) - be careful with this one
+        (r'(\w)C(ve\b)', r'\1ti\2'),      # -tive (C variant)
+        (r'acC', r'acti'),                # action, active (C variant)
+        (r'pracC', r'practi'),            # practice (C variant)
+        (r'opC', r'opti'),                # option (C variant)
+        (r'iniC', r'initi'),              # initial (C variant)
+        (r'authenC', r'authenti'),        # authentication (C variant)
+        (r'potenC', r'potenti'),          # potential (C variant)
+    ]
+
+    for pattern, replacement in ti_patterns:
+        text = re.sub(pattern, replacement, text, flags=re.IGNORECASE)
+
+    return text
+
+
 # =============================================================================
 # Data Classes for Results
 # =============================================================================
@@ -285,7 +383,13 @@ class ResumeOptimizer:
         return None
 
     def _truncate_resume(self, text: str, max_chars: int = 4000) -> str:
-        """Truncate resume text for LLM prompt while preserving structure."""
+        """Truncate resume text for LLM prompt while preserving structure.
+
+        Also applies ligature fixes to handle PDF extraction issues.
+        """
+        # Apply ligature fix to clean up PDF extraction issues
+        text = fix_pdf_ligatures(text)
+
         if len(text) <= max_chars:
             return text
         return text[:max_chars] + "\n\n[Resume truncated for analysis...]"
