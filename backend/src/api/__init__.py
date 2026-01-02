@@ -8,7 +8,7 @@ from .routes import profiles, personas, sessions, jobs, reports, media, system, 
 router = APIRouter()
 
 # Include route modules
-router.include_router(profiles.router, prefix="/profiles", tags=["Profiles"])
+router.include_router(profiles.router, tags=["Profiles"])
 router.include_router(personas.router, tags=["Personas"])
 router.include_router(sessions.router, tags=["Sessions"])
 router.include_router(jobs.router, tags=["Job Descriptions"])

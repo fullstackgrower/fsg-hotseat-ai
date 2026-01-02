@@ -16,7 +16,7 @@ echo "Output directory: $OUTPUT_DIR"
 # Detect platform
 case "$(uname -s)" in
     Darwin*)
-        PLATFORM="darwin"
+        PLATFORM="apple-darwin"
         if [[ "$(uname -m)" == "arm64" ]]; then
             ARCH="aarch64"
         else
@@ -25,12 +25,12 @@ case "$(uname -s)" in
         EXT=""
         ;;
     Linux*)
-        PLATFORM="linux"
+        PLATFORM="unknown-linux-gnu"
         ARCH="x86_64"
         EXT=""
         ;;
     MINGW*|CYGWIN*|MSYS*)
-        PLATFORM="windows"
+        PLATFORM="pc-windows-msvc"
         ARCH="x86_64"
         EXT=".exe"
         ;;
@@ -66,6 +66,7 @@ echo "Creating PyInstaller spec..."
 cat > hotseat_backend.spec << 'EOF'
 # -*- mode: python ; coding: utf-8 -*-
 import sys
+import site
 from pathlib import Path
 
 block_cipher = None
@@ -73,18 +74,47 @@ block_cipher = None
 # Get the backend source directory
 backend_src = Path('src')
 
-# Collect all Python files from src
-datas = []
-for pattern in ['**/*.py', '**/*.json', '**/*.yaml', '**/*.yml']:
+# Collect all source files - include the entire src directory structure
+datas = [('src', 'src')]
+
+# Also collect any prompt templates, configs etc.
+for pattern in ['**/*.json', '**/*.yaml', '**/*.yml', '**/*.txt', '**/*.md']:
     for f in backend_src.glob(pattern):
         datas.append((str(f), str(f.parent)))
 
+# Find and include piper espeak-ng data files (required for TTS)
+for site_pkg in site.getsitepackages() + [site.getusersitepackages()]:
+    if site_pkg:
+        piper_espeak = Path(site_pkg) / 'piper' / 'espeak-ng-data'
+        if piper_espeak.exists():
+            datas.append((str(piper_espeak), 'piper/espeak-ng-data'))
+            print(f"Including piper espeak data from: {piper_espeak}")
+            break
+
+# Also check venv
+venv_piper = Path('venv/lib/python3.11/site-packages/piper/espeak-ng-data')
+if venv_piper.exists():
+    datas.append((str(venv_piper), 'piper/espeak-ng-data'))
+    print(f"Including piper espeak data from venv: {venv_piper}")
+
+# Collect piper binaries (espeakbridge.so, etc.)
+binaries = []
+venv_piper_dir = Path('venv/lib/python3.11/site-packages/piper')
+if venv_piper_dir.exists():
+    for so_file in venv_piper_dir.glob('*.so'):
+        binaries.append((str(so_file), 'piper'))
+        print(f"Including piper binary: {so_file}")
+    for dylib_file in venv_piper_dir.glob('*.dylib'):
+        binaries.append((str(dylib_file), 'piper'))
+        print(f"Including piper binary: {dylib_file}")
+
 a = Analysis(
-    ['src/main.py'],
-    pathex=['.'],
-    binaries=[],
+    ['run_server.py'],
+    pathex=['.', 'src'],
+    binaries=binaries,
     datas=datas,
     hiddenimports=[
+        # Uvicorn
         'uvicorn.logging',
         'uvicorn.loops',
         'uvicorn.loops.auto',
@@ -95,16 +125,44 @@ a = Analysis(
         'uvicorn.protocols.websockets.auto',
         'uvicorn.lifespan',
         'uvicorn.lifespan.on',
+        # FastAPI / Starlette
         'fastapi',
+        'fastapi.responses',
+        'fastapi.staticfiles',
+        'starlette',
+        'starlette.responses',
+        'starlette.websockets',
+        # Pydantic
         'pydantic',
+        'pydantic_settings',
+        # SQLAlchemy
         'sqlalchemy',
         'sqlalchemy.dialects.sqlite',
+        'sqlalchemy.ext.asyncio',
         'aiosqlite',
+        # HTTP
         'httpx',
         'websockets',
-        'starlette',
         'anyio',
         'sniffio',
+        # App modules
+        'src',
+        'src.main',
+        'src.api',
+        'src.api.routes',
+        'src.api.routes.profiles',
+        'src.api.routes.sessions',
+        'src.api.routes.personas',
+        'src.api.routes.jobs',
+        'src.api.routes.system',
+        'src.api.routes.ws_session',
+        'src.api.middleware',
+        'src.models',
+        'src.services',
+        'src.storage',
+        'src.storage.database',
+        'src.ai',
+        'src.data',
     ],
     hookspath=[],
     hooksconfig={},

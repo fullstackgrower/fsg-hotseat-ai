@@ -68,7 +68,7 @@ def _build_profile_response(profile: UserProfile) -> ProfileResponse:
     )
 
 
-@router.post("", response_model=ProfileResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/profiles", response_model=ProfileResponse, status_code=status.HTTP_201_CREATED)
 async def create_profile(
     request: CreateProfileRequest,
     db: AsyncSession = Depends(get_db),
@@ -100,10 +100,12 @@ async def create_profile(
 
     # Create default personas for this profile
     for persona_data in DEFAULT_PERSONAS:
+        # Exclude 'category' as it's not a model field
+        data = {k: v for k, v in persona_data.items() if k != 'category'}
         persona = InterviewerPersona(
             id=generate_uuid(),
             profile_id=profile.id,
-            **persona_data,
+            **data,
         )
         db.add(persona)
 
@@ -113,7 +115,7 @@ async def create_profile(
     return _build_profile_response(profile)
 
 
-@router.get("", response_model=list[ProfileResponse])
+@router.get("/profiles", response_model=list[ProfileResponse])
 async def list_profiles(
     db: AsyncSession = Depends(get_db),
 ):
@@ -124,7 +126,7 @@ async def list_profiles(
     return [_build_profile_response(p) for p in profiles]
 
 
-@router.get("/{profile_id}", response_model=ProfileResponse)
+@router.get("/profiles/{profile_id}", response_model=ProfileResponse)
 async def get_profile(
     profile_id: str,
     db: AsyncSession = Depends(get_db),
@@ -144,7 +146,7 @@ async def get_profile(
     return _build_profile_response(profile)
 
 
-@router.patch("/{profile_id}", response_model=ProfileResponse)
+@router.patch("/profiles/{profile_id}", response_model=ProfileResponse)
 async def update_profile(
     profile_id: str,
     request: UpdateProfileRequest,
@@ -186,7 +188,7 @@ async def update_profile(
     return _build_profile_response(profile)
 
 
-@router.delete("/{profile_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/profiles/{profile_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_profile(
     profile_id: str,
     db: AsyncSession = Depends(get_db),
@@ -234,7 +236,7 @@ class ImportResponse(BaseModel):
     errors: list[str] = []
 
 
-@router.get("/{profile_id}/export")
+@router.get("/profiles/{profile_id}/export")
 async def export_profile(
     profile_id: str,
     include_audio: bool = True,
@@ -288,7 +290,7 @@ async def export_profile(
     )
 
 
-@router.post("/import", response_model=ImportResponse)
+@router.post("/profiles/import", response_model=ImportResponse)
 async def import_profile(
     file: UploadFile = File(...),
     new_name: Optional[str] = None,

@@ -29,7 +29,7 @@ export function BodyLanguageFeedback({ feedback, gestureDetectionEnabled = true 
   // Defensive: ensure arrays exist
   const observations = feedback?.observations ?? [];
   const recommendations = feedback?.recommendations ?? [];
-  const posture_notes = feedback?.posture_notes;
+  const _posture_notes = feedback?.posture_notes;
 
   // Separate observations by type
   const postureObs = observations.filter((o) => o.type === 'posture');

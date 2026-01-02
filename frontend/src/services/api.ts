@@ -2,6 +2,7 @@
  * API client for Hotseat AI backend
  */
 
+import { logger } from './logger';
 import type {
   UserProfile,
   CreateProfileRequest,
@@ -20,11 +21,13 @@ import type {
   SkillMatchAnalysis,
   TargetRole,
   GroupedTargetRoles,
-  TemplatePersona,
   TemplatePersonasByCategory,
 } from '../../shared/types/api';
 
-const API_BASE = '/api/v1';
+// In Tauri (production), use absolute URL since there's no proxy
+// In development with Vite, use relative URL to leverage the dev server proxy
+const isTauri = typeof window !== 'undefined' && '__TAURI__' in window;
+export const API_BASE = isTauri ? 'http://127.0.0.1:8000/api/v1' : '/api/v1';
 
 class ApiError extends Error {
   constructor(
@@ -43,31 +46,42 @@ async function request<T>(
   options: RequestInit = {}
 ): Promise<T> {
   const url = `${API_BASE}${endpoint}`;
+  const method = options.method || 'GET';
 
-  const response = await fetch(url, {
-    headers: {
-      'Content-Type': 'application/json',
-      ...options.headers,
-    },
-    ...options,
-  });
+  try {
+    const response = await fetch(url, {
+      headers: {
+        'Content-Type': 'application/json',
+        ...options.headers,
+      },
+      ...options,
+    });
 
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new ApiError(
-      response.status,
-      error.code || 'UNKNOWN_ERROR',
-      error.error || response.statusText,
-      error.detail
-    );
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      const apiError = new ApiError(
+        response.status,
+        error.code || 'UNKNOWN_ERROR',
+        error.error || response.statusText,
+        error.detail
+      );
+      logger.logApiError(endpoint, apiError, method);
+      throw apiError;
+    }
+
+    // Handle 204 No Content
+    if (response.status === 204) {
+      return null as T;
+    }
+
+    return response.json();
+  } catch (error) {
+    // Log network errors (not ApiErrors which are already logged above)
+    if (!(error instanceof ApiError)) {
+      logger.logApiError(endpoint, error, method);
+    }
+    throw error;
   }
-
-  // Handle 204 No Content
-  if (response.status === 204) {
-    return null as T;
-  }
-
-  return response.json();
 }
 
 // Profile API
@@ -339,6 +353,7 @@ export const sessions = {
       const decoder = new TextDecoder();
       let buffer = '';
 
+      // eslint-disable-next-line no-constant-condition
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -943,6 +958,18 @@ export interface LLMModelInfo {
   size_gb: number;
 }
 
+// LLM pull progress event
+export interface LLMPullProgress {
+  status: string;
+  completed?: number;
+  total?: number;
+  percentage?: number;
+  speed_mbps?: number;
+  eta_seconds?: number;
+  digest?: string;
+  error?: string;
+}
+
 // LLM Models API
 export const llmModels = {
   list: () => request<LLMModelInfo[]>('/system/llm-models'),
@@ -966,6 +993,59 @@ export const llmModels = {
       `/system/llm-models/${modelId}/pull`,
       { method: 'POST' }
     ),
+
+  /**
+   * Pull an LLM model with streaming progress updates.
+   * Uses Server-Sent Events for real-time progress.
+   *
+   * @param modelId - The model ID (e.g., 'gemma3:4b')
+   * @param onProgress - Callback for progress updates
+   * @param onComplete - Callback when download completes
+   * @param onError - Callback for errors
+   * @returns Cleanup function to abort the stream
+   */
+  pullWithProgress: (
+    modelId: string,
+    onProgress: (progress: LLMPullProgress) => void,
+    onComplete?: () => void,
+    onError?: (error: string) => void,
+  ): (() => void) => {
+    const url = `${API_BASE}/system/llm-models/${encodeURIComponent(modelId)}/pull-stream`;
+    const eventSource = new EventSource(url);
+
+    eventSource.onmessage = (event) => {
+      try {
+        const data: LLMPullProgress = JSON.parse(event.data);
+
+        if (data.error) {
+          onError?.(data.error);
+          eventSource.close();
+          return;
+        }
+
+        if (data.status === 'completed' || data.status === 'already_available') {
+          onProgress(data);
+          onComplete?.();
+          eventSource.close();
+          return;
+        }
+
+        onProgress(data);
+      } catch (e) {
+        console.error('Failed to parse SSE data:', e);
+      }
+    };
+
+    eventSource.onerror = () => {
+      onError?.('Connection lost');
+      eventSource.close();
+    };
+
+    // Return cleanup function
+    return () => {
+      eventSource.close();
+    };
+  },
 };
 
 // Target Roles API

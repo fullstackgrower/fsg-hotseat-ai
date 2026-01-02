@@ -18,7 +18,7 @@ import { useInfiniteScroll, InfiniteScrollSentinel } from '@/hooks/useInfiniteSc
 const ProgressChart = lazy(() =>
   import('@/components/history/ProgressChart').then((m) => ({ default: m.ProgressChart }))
 );
-const ProgressChartSkeleton = lazy(() =>
+const _ProgressChartSkeleton = lazy(() =>
   import('@/components/history/ProgressChart').then((m) => ({ default: m.ProgressChartSkeleton }))
 );
 
@@ -133,7 +133,7 @@ export default function HistoryPage() {
   const [jobList, setJobList] = useState<{ id: string; title?: string | null; company?: string | null; created_at: string }[]>([]);
 
   // Load lookup data (personas and jobs) once
-  const loadLookupData = useCallback(async () => {
+  const _loadLookupData = useCallback(async () => {
     if (!profileId) return;
 
     try {

@@ -132,7 +132,7 @@ function QuestionSTARCard({
   onToggle,
 }: QuestionSTARCardProps) {
   const starComponents = ['situation', 'task', 'action', 'result'] as const;
-  const presentCount = starComponents.filter(
+  const _presentCount = starComponents.filter(
     (c) => question[c]?.present
   ).length;
 

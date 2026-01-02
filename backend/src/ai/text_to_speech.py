@@ -215,6 +215,44 @@ class TextToSpeech:
             f.stem for f in self._model_dir.glob("*.onnx")
         ]
 
+    def _setup_espeak_data_path(self) -> None:
+        """Set up ESPEAK_DATA_PATH for piper's espeakbridge.
+
+        Piper has hardcoded paths to espeak-ng data that don't exist in bundled apps.
+        We need to set the environment variable to point to the bundled data.
+        """
+        import sys
+
+        # Already set
+        if os.environ.get("ESPEAK_DATA_PATH"):
+            return
+
+        # Possible locations for espeak-ng-data
+        search_paths = [
+            # PyInstaller bundled location
+            Path(getattr(sys, '_MEIPASS', '')) / 'piper' / 'espeak-ng-data',
+            # Relative to this file (dev mode)
+            Path(__file__).parent.parent.parent / 'venv' / 'lib' / 'python3.11' / 'site-packages' / 'piper' / 'espeak-ng-data',
+            # System piper installation
+            Path('/opt/homebrew/lib/python3.11/site-packages/piper/espeak-ng-data'),
+        ]
+
+        # Also check site-packages
+        try:
+            import site
+            for site_pkg in site.getsitepackages():
+                search_paths.append(Path(site_pkg) / 'piper' / 'espeak-ng-data')
+        except Exception:
+            pass
+
+        for path in search_paths:
+            if path.exists() and (path / 'phontab').exists():
+                os.environ['ESPEAK_DATA_PATH'] = str(path)
+                logger.info(f"Set ESPEAK_DATA_PATH to: {path}")
+                return
+
+        logger.warning("Could not find espeak-ng-data directory")
+
     async def initialize(self, voice_model: Optional[str] = None) -> bool:
         """
         Initialize the TTS voice.
@@ -239,6 +277,9 @@ class TextToSpeech:
             return False
 
         try:
+            # Set up espeak data path before importing piper
+            self._setup_espeak_data_path()
+
             # Import piper lazily
             from piper import PiperVoice
 

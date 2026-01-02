@@ -4,7 +4,7 @@ import path from 'path';
 // Backend URL - use 'backend' service name in Docker, 'localhost' for local dev
 var backendHost = process.env.VITE_BACKEND_HOST || 'localhost';
 var backendUrl = "http://".concat(backendHost, ":8000");
-var wsBackendUrl = "ws://".concat(backendHost, ":8000");
+var _wsBackendUrl = "ws://".concat(backendHost, ":8000");
 // https://vitejs.dev/config/
 export default defineConfig({
     plugins: [react()],

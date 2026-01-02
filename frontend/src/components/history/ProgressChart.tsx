@@ -74,10 +74,10 @@ function getImprovementTip(area: string): string {
 export function ProgressChart({ data }: ProgressChartProps) {
   const {
     total_sessions,
-    completed_sessions,
+    completed_sessions: _completed_sessions,
     average_score,
     score_trend,
-    category_averages,
+    category_averages: _category_averages,
     category_progress,
     strengths,
     improvement_areas,

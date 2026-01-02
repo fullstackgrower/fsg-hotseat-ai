@@ -134,7 +134,7 @@ export function SystemRequirementsCheck({
     // Check browser support
     const hasWebRTC = !!(
       navigator.mediaDevices &&
-      navigator.mediaDevices.getUserMedia &&
+      typeof navigator.mediaDevices.getUserMedia === 'function' &&
       window.RTCPeerConnection
     );
     const hasAudioContext = !!(window.AudioContext || (window as any).webkitAudioContext);
@@ -178,7 +178,7 @@ export function SystemRequirementsCheck({
     }
   }
 
-  const allRequiredPassed = requirements
+  const _allRequiredPassed = requirements
     .filter((r) => r.required)
     .every((r) => r.status === 'passed' || r.status === 'warning');
 

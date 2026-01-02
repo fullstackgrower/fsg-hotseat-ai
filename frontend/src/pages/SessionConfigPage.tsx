@@ -13,7 +13,6 @@ import type {
   JobDescription,
   GroupedTargetRoles,
   InterviewMode,
-  SessionPhase,
   GradingScale,
 } from '../../shared/types/api';
 
@@ -78,7 +77,7 @@ export default function SessionConfigPage() {
   // Interview mode state
   const [interviewMode, setInterviewMode] = useState<InterviewMode>('quick_start');
   const [selectedPersona, setSelectedPersona] = useState<InterviewerPersona | null>(null);
-  const [personaList, setPersonaList] = useState<InterviewerPersona[]>([]);
+  const [_personaList, setPersonaList] = useState<InterviewerPersona[]>([]);
 
   // Session config state
   const [duration, setDuration] = useState(30);

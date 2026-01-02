@@ -1,8 +1,10 @@
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, useState, useEffect } from 'react';
+import { invoke } from '@tauri-apps/api/tauri';
 import { Header } from './components/layout';
 
 // Lazy load pages for code splitting
+const SetupWizardPage = lazy(() => import('./pages/SetupWizardPage'));
 const ProfileSelectionPage = lazy(() => import('./pages/ProfileSelectionPage'));
 const ProfileCreationPage = lazy(() => import('./pages/ProfileCreationPage'));
 const ProfileEditPage = lazy(() => import('./pages/ProfileEditPage'));
@@ -43,13 +45,95 @@ function AppLayout({ children }: { children: React.ReactNode }) {
   );
 }
 
+// StartupStatus interface used by Tauri invoke calls
+interface _StartupStatus {
+  ollama_running: boolean;
+  ollama_ready: boolean;
+  backend_running: boolean;
+  backend_ready: boolean;
+  setup_complete: boolean;
+}
+
 function App() {
+  const [isInitialized, setIsInitialized] = useState(false);
+  const [needsSetup, setNeedsSetup] = useState(false);
+
+  // Check if we're in Tauri environment (v1 uses __TAURI__)
+  const isTauri = typeof window !== 'undefined' && '__TAURI__' in window;
+
+  useEffect(() => {
+    async function checkStartupStatus() {
+      console.log('[App] Checking startup status, isTauri:', isTauri);
+
+      if (!isTauri) {
+        // In dev mode without Tauri, skip setup check
+        console.log('[App] Not in Tauri, skipping setup');
+        setNeedsSetup(false);
+        setIsInitialized(true);
+        return;
+      }
+
+      try {
+        // Check if this is a first run (models not downloaded yet)
+        const isFirstRun = await invoke<boolean>('check_first_run');
+        console.log('[App] Is first run:', isFirstRun);
+
+        if (isFirstRun) {
+          // Models not downloaded - need full setup wizard
+          console.log('[App] First run - showing setup wizard');
+          setNeedsSetup(true);
+          setIsInitialized(true);
+          return;
+        }
+
+        // Models exist - just need to start services
+        console.log('[App] Models exist, starting services...');
+
+        // Start Ollama
+        await invoke('start_ollama');
+        // Wait a bit for Ollama to initialize
+        await new Promise(r => setTimeout(r, 2000));
+
+        // Start backend
+        await invoke('start_backend');
+        // Wait for backend to be ready
+        for (let i = 0; i < 15; i++) {
+          const ready = await invoke<boolean>('check_backend_health');
+          if (ready) break;
+          await new Promise(r => setTimeout(r, 1000));
+        }
+
+        console.log('[App] Services started, proceeding to main app');
+        setNeedsSetup(false);
+      } catch (err) {
+        console.error('[App] Failed during startup:', err);
+        // If something fails, show setup wizard to let user retry
+        setNeedsSetup(true);
+      }
+
+      setIsInitialized(true);
+    }
+
+    checkStartupStatus();
+  }, [isTauri]);
+
+  // Show loading while checking status
+  if (!isInitialized) {
+    return <LoadingSpinner />;
+  }
+
   return (
     <AppLayout>
       <Suspense fallback={<LoadingSpinner />}>
         <Routes>
-          {/* Profile routes */}
-          <Route path="/" element={<ProfileSelectionPage />} />
+          {/* Setup wizard - shown on first run or when services need starting */}
+          <Route path="/setup" element={<SetupWizardPage />} />
+
+          {/* Profile routes - redirect to setup if needed */}
+          <Route
+            path="/"
+            element={needsSetup ? <Navigate to="/setup" replace /> : <ProfileSelectionPage />}
+          />
           <Route path="/profiles/new" element={<ProfileCreationPage />} />
           <Route path="/profiles/:profileId/edit" element={<ProfileEditPage />} />
 

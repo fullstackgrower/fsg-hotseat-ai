@@ -1,5 +1,6 @@
 import { Component, ErrorInfo, ReactNode } from 'react';
 import { Button } from '@/components/ui';
+import { logger } from '@/services/logger';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -32,10 +33,11 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     this.setState({ errorInfo });
     this.props.onError?.(error, errorInfo);
 
-    // Log to console in development
-    if (process.env.NODE_ENV === 'development') {
-      console.error('ErrorBoundary caught an error:', error, errorInfo);
-    }
+    // Log error to file and console
+    logger.logError(error, {
+      componentStack: errorInfo.componentStack,
+      boundary: 'ErrorBoundary',
+    });
   }
 
   handleRetry = () => {
@@ -116,12 +118,6 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 }
 
-// Functional wrapper for easier use with hooks
-interface UseErrorBoundaryReturn {
-  ErrorBoundaryWrapper: typeof ErrorBoundary;
-  resetBoundary: () => void;
-}
-
 // Page-level error boundary with navigation
 interface PageErrorBoundaryProps {
   children: ReactNode;
@@ -131,9 +127,8 @@ export function PageErrorBoundary({ children }: PageErrorBoundaryProps) {
   return (
     <ErrorBoundary
       showDetails={process.env.NODE_ENV === 'development'}
-      onError={(error, errorInfo) => {
-        // Could send to error tracking service
-        console.error('Page error:', error);
+      onError={(error, _errorInfo) => {
+        logger.logError(error, { boundary: 'PageErrorBoundary' });
       }}
     >
       {children}
@@ -155,9 +150,9 @@ export function SessionErrorBoundary({
 }: SessionErrorBoundaryProps) {
   return (
     <ErrorBoundary
-      onError={(error, errorInfo) => {
+      onError={(error, _errorInfo) => {
         onError?.(error);
-        console.error(`Session ${sessionId} error:`, error);
+        logger.logError(error, { boundary: 'SessionErrorBoundary', sessionId });
       }}
       fallback={
         <div className="p-6 bg-red-50 dark:bg-red-900/20 rounded-lg">

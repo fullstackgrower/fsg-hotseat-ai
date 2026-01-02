@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { SessionCard, SessionCardSkeleton } from './SessionCard';
 import { Button } from '@/components/ui';
 

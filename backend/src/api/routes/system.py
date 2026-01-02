@@ -1,12 +1,15 @@
 """System API routes."""
 
+import asyncio
 import base64
+import json
 import time
 from pathlib import Path
 from typing import Optional
 
 import numpy as np
 from fastapi import APIRouter, BackgroundTasks
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from ...ai import model_manager, ModelType, ModelStatus as AIModelStatus, LLMModel, stt
@@ -262,6 +265,42 @@ async def update_storage_location(request: StorageConfigRequest):
     }
 
 
+# ============= Ollama Status Endpoints =============
+
+@router.get("/ollama/status")
+async def get_ollama_status():
+    """Check if Ollama is running and responsive."""
+    try:
+        import ollama
+        client = ollama.AsyncClient(host="http://localhost:11434")
+        await client.list()
+        return {"status": "running", "connected": True}
+    except Exception as e:
+        return {"status": "not_running", "connected": False, "error": str(e)}
+
+
+@router.get("/ollama/models")
+async def list_ollama_models():
+    """List all downloaded Ollama models."""
+    try:
+        import ollama
+        client = ollama.AsyncClient(host="http://localhost:11434")
+        response = await client.list()
+        models = response.get('models', []) if isinstance(response, dict) else []
+        return {
+            "models": [
+                {
+                    "name": m.get('name', ''),
+                    "size": m.get('size', 0),
+                    "modified": str(m.get('modified_at', '')),
+                }
+                for m in models
+            ]
+        }
+    except Exception as e:
+        return {"models": [], "error": str(e)}
+
+
 # ============= LLM Model Selection Endpoints =============
 
 class LLMModelResponse(BaseModel):
@@ -356,6 +395,103 @@ async def pull_llm_model(model_id: str, background_tasks: BackgroundTasks):
         "status": "pulling",
         "message": f"Started downloading {model_id}. This may take a few minutes.",
     }
+
+
+@router.get("/llm-models/{model_id}/pull-stream")
+async def pull_llm_model_stream(model_id: str):
+    """
+    Download/pull an LLM model via Ollama with streaming progress.
+
+    Returns Server-Sent Events (SSE) with real-time download progress.
+    """
+    try:
+        target_model = LLMModel(model_id)
+    except ValueError:
+        async def error_stream():
+            yield f"data: {json.dumps({'error': f'Invalid model ID: {model_id}'})}\n\n"
+        return StreamingResponse(error_stream(), media_type="text/event-stream")
+
+    # Check if already available
+    is_available = await model_manager.check_ollama_model(target_model.value)
+    if is_available:
+        async def already_done():
+            yield f"data: {json.dumps({'status': 'already_available', 'completed': True, 'percentage': 100})}\n\n"
+        return StreamingResponse(already_done(), media_type="text/event-stream")
+
+    async def progress_stream():
+        """Generator that streams Ollama pull progress as SSE."""
+        import ollama
+
+        try:
+            client = ollama.AsyncClient()
+            total_size = 0
+            downloaded_size = 0
+            last_percentage = -1
+            start_time = time.time()
+
+            async for progress in await client.pull(target_model.value, stream=True):
+                # Extract progress info - handle both dict and object formats
+                if hasattr(progress, '__dict__'):
+                    status = getattr(progress, 'status', '')
+                    completed = getattr(progress, 'completed', 0) or 0
+                    total = getattr(progress, 'total', 0) or 0
+                    digest = getattr(progress, 'digest', '')
+                else:
+                    status = progress.get('status', '')
+                    completed = progress.get('completed', 0) or 0
+                    total = progress.get('total', 0) or 0
+                    digest = progress.get('digest', '')
+
+                # Track download progress
+                if total > 0:
+                    if total > total_size:
+                        total_size = total
+                    downloaded_size = completed
+
+                    percentage = (completed / total) * 100
+                    elapsed = time.time() - start_time
+                    speed_bps = completed / elapsed if elapsed > 0 else 0
+                    eta_seconds = (total - completed) / speed_bps if speed_bps > 0 else 0
+
+                    # Only send updates every 1% to reduce traffic
+                    current_pct = int(percentage)
+                    if current_pct != last_percentage or status in ['success', 'error']:
+                        last_percentage = current_pct
+
+                        progress_data = {
+                            'status': status,
+                            'completed': completed,
+                            'total': total,
+                            'percentage': round(percentage, 1),
+                            'speed_mbps': round(speed_bps / 1024 / 1024, 2),
+                            'eta_seconds': round(eta_seconds),
+                            'digest': digest,
+                        }
+                        yield f"data: {json.dumps(progress_data)}\n\n"
+                else:
+                    # Status update without size info
+                    yield f"data: {json.dumps({'status': status, 'digest': digest})}\n\n"
+
+                # Check for completion or error
+                if status == 'success':
+                    yield f"data: {json.dumps({'status': 'completed', 'completed': True, 'percentage': 100})}\n\n"
+                    break
+                elif 'error' in status.lower():
+                    yield f"data: {json.dumps({'status': 'error', 'error': status})}\n\n"
+                    break
+
+        except Exception as e:
+            yield f"data: {json.dumps({'status': 'error', 'error': str(e)})}\n\n"
+
+    return StreamingResponse(
+        progress_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",  # Disable nginx buffering
+        }
+    )
 
 
 # ============= Transcription Test Endpoint =============

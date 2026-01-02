@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { reports, sessions, personas, jobs, ApiError, type TranscriptEntry } from '@/services/api';
+import { reports, sessions, personas, jobs, ApiError, type TranscriptEntry, API_BASE } from '@/services/api';
 import {
   ExportPDFButton,
   BodyLanguageFeedback,
@@ -14,7 +14,7 @@ import {
 import { Button, Card } from '@/components/ui';
 import { PageContainer } from '@/components/layout';
 import { useSettingsStore } from '@/services/store';
-import type { PerformanceReport, InterviewSession, InterviewerPersona, JobDescription, QADetail, FeedbackItem } from '../../shared/types/api';
+import type { PerformanceReport, InterviewSession, InterviewerPersona, JobDescription, FeedbackItem } from '../../shared/types/api';
 
 interface SessionDetails {
   session: InterviewSession | null;
@@ -40,7 +40,7 @@ export default function ReportPage() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [isRegenerating, setIsRegenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [retryCount, setRetryCount] = useState(0);
+  const [_retryCount, setRetryCount] = useState(0);
   const [expandedQA, setExpandedQA] = useState<Set<number>>(new Set());
   const [transcriptEntries, setTranscriptEntries] = useState<TranscriptEntry[]>([]);
   const [generationProgress, setGenerationProgress] = useState<GenerationProgress | null>(null);
@@ -110,7 +110,7 @@ export default function ReportPage() {
     generationStartTimeRef.current = Date.now();
     setGenerationProgress({ step: 'starting', progress: 0, message: 'Starting analysis...' });
 
-    const url = `/api/v1/profiles/${profileId}/sessions/${sessionId}/report/generate`;
+    const url = `${API_BASE}/profiles/${profileId}/sessions/${sessionId}/report/generate`;
 
     try {
       // Use fetch with streaming for SSE (EventSource doesn't support POST)
@@ -134,6 +134,7 @@ export default function ReportPage() {
       const decoder = new TextDecoder();
       let buffer = '';
 
+      // eslint-disable-next-line no-constant-condition
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -766,7 +767,7 @@ export default function ReportPage() {
           <div className="grid grid-cols-2 gap-3">
             {[
               { label: 'Clarity', score: report?.clarity_score, icon: '💬' },
-              { label: 'Expertise', score: report?.technical_accuracy_score ?? report?.domain_expertise_score, icon: '⚙️' },
+              { label: 'Expertise', score: report?.technical_accuracy_score, icon: '⚙️' },
               { label: 'Confidence', score: report?.confidence_score, icon: '💪' },
               { label: 'Relevance', score: report?.relevance_score, icon: '🎯' },
               ...(report?.communication_score ? [{ label: 'Communication', score: report.communication_score, icon: '🗣️' }] : []),
@@ -889,7 +890,7 @@ export default function ReportPage() {
                         <div className="grid grid-cols-4 gap-2">
                           {[
                             { label: 'Clarity', score: qa.scores.clarity },
-                            { label: 'Expertise', score: qa.scores.technical_accuracy ?? qa.scores.domain_expertise },
+                            { label: 'Expertise', score: qa.scores.technical_accuracy },
                             { label: 'Confidence', score: qa.scores.confidence },
                             { label: 'Relevance', score: qa.scores.relevance },
                           ].map(({ label, score }) => (

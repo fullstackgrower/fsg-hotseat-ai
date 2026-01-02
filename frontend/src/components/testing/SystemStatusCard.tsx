@@ -1,25 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Card, Button, Spinner } from '@/components/ui';
 import { system } from '@/services/api';
-
-interface ModelStatus {
-  name: string;
-  downloaded: boolean;
-  size_bytes: number;
-}
-
-interface StorageStatus {
-  path: string;
-  total_bytes: number;
-  available_bytes: number;
-}
-
-interface SystemStatus {
-  status: string;
-  models: ModelStatus[];
-  storage: StorageStatus;
-  uptime_seconds: number;
-}
+import type { SystemStatus } from '@shared/types/api';
 
 export function SystemStatusCard() {
   const [status, setStatus] = useState<SystemStatus | null>(null);
@@ -142,7 +124,7 @@ export function SystemStatusCard() {
                 </span>
               </div>
               <span className="text-xs text-gray-500 dark:text-gray-400">
-                {model.downloaded ? formatBytes(model.size_bytes) : 'Not downloaded'}
+                {model.downloaded && model.size_bytes ? formatBytes(model.size_bytes) : 'Not downloaded'}
               </span>
             </div>
           ))}

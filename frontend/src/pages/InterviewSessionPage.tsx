@@ -26,14 +26,14 @@ export default function InterviewSessionPage() {
     // Preparation state
     const [preparationProgress, setPreparationProgress] = useState(0);
     const [preparationMessage, setPreparationMessage] = useState('Starting preparation...');
-    const [totalQuestions, setTotalQuestions] = useState(0);
-    const [questionsGenerated, setQuestionsGenerated] = useState(0);  // Text generated
+    const [_totalQuestions, setTotalQuestions] = useState(0);
+    const [_questionsGenerated, setQuestionsGenerated] = useState(0);  // Text generated
 
     const [preparationError, setPreparationError] = useState<string | null>(null);
     const [isPrepared, setIsPrepared] = useState(false);
 
     // Ready phase state
-    const [isReadyToStart, setIsReadyToStart] = useState(false);
+    const [_isReadyToStart, _setIsReadyToStart] = useState(false);
 
     // Audio context ref for user interaction
     const audioContextRef = useRef<AudioContext | null>(null);

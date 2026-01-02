@@ -275,10 +275,14 @@ export interface UseSessionWebSocketOptions {
   onError?: (error: string) => void;
 }
 
+// In Tauri (production), use absolute URL since there's no proxy
+const isTauri = typeof window !== 'undefined' && '__TAURI__' in window;
+const defaultWsBaseUrl = isTauri ? 'ws://127.0.0.1:8000' : `ws://${window.location.host}`;
+
 export function useSessionWebSocket(options: UseSessionWebSocketOptions) {
   const {
     sessionId,
-    baseUrl = `ws://${window.location.host}`,
+    baseUrl = defaultWsBaseUrl,
     autoConnect: autoConnectOption,
     onTranscription,
     onQuestion,

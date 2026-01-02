@@ -1,6 +1,18 @@
 # Security Information
 
-This document covers security-related information for Hotseat AI, including platform-specific security settings and data privacy.
+This document covers security-related information for HotSeat AI, including platform-specific security settings, data privacy, backup recommendations, and import/export handling.
+
+## Table of Contents
+
+- [Platform Security Settings](#platform-security-settings)
+- [App Permissions](#app-permissions)
+- [Data Privacy](#data-privacy)
+- [Data Backup & Recovery](#data-backup--recovery)
+- [Import & Export Security](#import--export-security)
+- [Network Security](#network-security)
+- [Verifying the Application](#verifying-the-application)
+- [Third-Party Dependencies](#third-party-dependencies)
+- [Reporting Security Issues](#reporting-security-issues)
 
 ## Platform Security Settings
 
@@ -163,6 +175,142 @@ Hotseat AI does **NOT**:
    - macOS: `rm -rf ~/Library/Application\ Support/hotseat-ai/`
    - Windows: Delete `%APPDATA%\hotseat-ai\`
    - Linux: `rm -rf ~/.config/hotseat-ai/`
+
+## Data Backup & Recovery
+
+Your interview data is valuable - it contains your practice history, progress, and performance insights. We strongly recommend maintaining regular backups.
+
+### Backup Recommendations
+
+**What to Back Up:**
+
+The HotSeat AI data folder contains all your personal data:
+
+| Platform | Data Location |
+|----------|---------------|
+| macOS | `~/Library/Application Support/hotseat-ai/` |
+| Windows | `%APPDATA%\hotseat-ai\` |
+| Linux | `~/.config/hotseat-ai/` |
+
+**Folder Contents:**
+
+```
+hotseat-ai/
+├── hotseat.db          # SQLite database (profiles, sessions, reports)
+├── sessions/           # Audio recordings and transcripts
+│   └── {session-id}/   # Individual session files
+├── models/             # Downloaded AI models (can be re-downloaded)
+├── exports/            # User-exported files
+└── config.json         # Application settings
+```
+
+**Backup Strategy:**
+
+1. **Cloud Sync (Recommended)**
+
+   Sync the entire `hotseat-ai` folder to a cloud service:
+   - iCloud Drive (macOS)
+   - OneDrive / Google Drive / Dropbox (all platforms)
+
+   **Important:** Exclude the `models/` subfolder from sync to save bandwidth (models can be re-downloaded).
+
+2. **Manual Backup**
+
+   Periodically copy the data folder to an external drive:
+   ```bash
+   # macOS/Linux
+   cp -r ~/Library/Application\ Support/hotseat-ai ~/Backup/hotseat-ai-$(date +%Y%m%d)
+
+   # Windows (PowerShell)
+   Copy-Item -Recurse "$env:APPDATA\hotseat-ai" "D:\Backup\hotseat-ai-$(Get-Date -Format yyyyMMdd)"
+   ```
+
+3. **Use Built-in Export**
+
+   Export your profile data periodically:
+   - Go to **Settings** → **Export Profile**
+   - Downloads a ZIP containing all your data
+   - Store securely in cloud or external drive
+
+### Recovery
+
+**From Cloud Backup:**
+1. Ensure HotSeat AI is not running
+2. Replace the data folder with your backup
+3. Launch the app - your data will be restored
+
+**From Export ZIP:**
+1. Go to **Settings** → **Import Profile**
+2. Select your exported ZIP file
+3. Data will be merged with existing profile
+
+### Sensitive Data Warning
+
+Your HotSeat AI data may contain:
+- Voice recordings of your interview responses
+- Video snapshots (if body language analysis was enabled)
+- Resume text and parsed data
+- Performance reports with personal feedback
+
+**Treat this data as sensitive.** Use encrypted storage for backups when possible.
+
+---
+
+## Import & Export Security
+
+HotSeat AI allows you to export and import your profile data. Here's what you need to know about handling this data securely.
+
+### Export Feature
+
+**What Gets Exported:**
+
+| Data Type | Included | Notes |
+|-----------|----------|-------|
+| Profile info | Yes | Name, target role, preferences |
+| Session history | Yes | All completed sessions |
+| Performance reports | Yes | Scores and feedback |
+| Transcripts | Yes | Q&A pairs from sessions |
+| Audio recordings | Optional | Enable "Include Audio" |
+| Video snapshots | Optional | Enable "Include Snapshots" |
+| Resume data | Yes | Parsed resume information |
+| AI models | No | Can be re-downloaded |
+
+**Export File Security:**
+
+- Exports are ZIP files with no encryption by default
+- Files contain personal data including voice recordings
+- **Do not share export files publicly**
+- Store exports in encrypted locations (encrypted disk, secure cloud)
+
+**Recommended Practices:**
+
+1. Enable password protection on the ZIP (using external tools) for long-term storage
+2. Delete local export files after uploading to secure storage
+3. Use secure transfer methods (encrypted email, secure share links) if sharing
+
+### Import Feature
+
+**Before Importing:**
+
+1. **Verify Source**: Only import files you created or from trusted sources
+2. **Check Contents**: Unzip and review before importing if uncertain
+3. **Backup First**: Export your current data before importing to prevent data loss
+
+**Import Behavior:**
+
+- Profiles are merged (not replaced)
+- Duplicate sessions are skipped
+- Existing data is preserved
+
+### Data Portability
+
+Your data belongs to you. HotSeat AI supports full data portability:
+
+- **Export anytime**: No restrictions on exporting your data
+- **Standard formats**: SQLite database, JSON configs, standard media files
+- **No vendor lock-in**: Data can be read by standard tools
+
+---
 
 ## Network Security
 

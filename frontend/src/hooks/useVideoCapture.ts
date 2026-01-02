@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState, useEffect } from 'react';
+import { API_BASE } from '@/services/api';
 
 interface VideoCaptureOptions {
   captureInterval?: number; // Interval between captures in ms
@@ -220,7 +221,7 @@ export function useFrameUpload(options: UseFrameUploadOptions) {
         formData.append('frame_number', String(frameNumberRef.current));
 
         const response = await fetch(
-          `/api/v1/profiles/${profileId}/sessions/${sessionId}/snapshot`,
+          `${API_BASE}/profiles/${profileId}/sessions/${sessionId}/snapshot`,
           {
             method: 'POST',
             body: formData,
