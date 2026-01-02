@@ -581,6 +581,16 @@ export default function ReportPage() {
         <div className="flex items-center gap-2">
           <Button
             variant="secondary"
+            onClick={() => navigate(`/profiles/${profileId}/history`)}
+            className="inline-flex items-center gap-2"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 17l-5-5m0 0l5-5m-5 5h12" />
+            </svg>
+            All Sessions
+          </Button>
+          <Button
+            variant="secondary"
             onClick={handleRegenerate}
             disabled={isRegenerating || isGenerating}
             className="inline-flex items-center gap-2"
@@ -1104,28 +1114,14 @@ export default function ReportPage() {
         </Card>
       )}
 
-      {/* Section Divider - Body Language */}
+      {/* Body Language Analysis */}
       {report?.nonverbal_feedback && (
-        <>
-          <div className="relative my-8">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-gray-200 dark:border-gray-700" />
-            </div>
-            <div className="relative flex justify-center">
-              <span className="bg-gray-50 dark:bg-gray-900 px-4 text-sm font-medium text-gray-500 dark:text-gray-400">
-                Nonverbal Communication
-              </span>
-            </div>
-          </div>
-
-          {/* Body Language Analysis */}
-          <div className="mb-6">
-            <BodyLanguageFeedback
-              feedback={report.nonverbal_feedback}
-              gestureDetectionEnabled={gestureDetectionEnabled}
-            />
-          </div>
-        </>
+        <div className="mb-6">
+          <BodyLanguageFeedback
+            feedback={report.nonverbal_feedback}
+            gestureDetectionEnabled={gestureDetectionEnabled}
+          />
+        </div>
       )}
 
       {/* Full Interview Transcript */}
