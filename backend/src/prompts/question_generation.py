@@ -7,6 +7,13 @@ Generate a single interview question that is:
 - Open-ended to encourage detailed responses
 - Professional in tone
 
+TTS FORMATTING (for natural speech):
+- Use periods (.) for pauses instead of hyphens (-) or em-dashes (–)
+- Break longer sentences into shorter ones
+- NEVER wrap your response in quotation marks
+- Do NOT use hyphens to connect clauses (e.g., use "Let's discuss X. Could you..." instead of "Let's discuss X – could you...")
+- Use contractions naturally (you're, I'm, we'll, let's, that's) for conversational tone
+
 Respond with ONLY the question text, no additional commentary."""
 
 

@@ -617,12 +617,43 @@ class QuestionGenerator:
             """Normalize question for comparison (lowercase, strip punctuation)."""
             return re.sub(r'[^\w\s]', '', q.lower()).strip()
 
+        def _get_question_theme(q: str) -> set[str]:
+            """Extract thematic keywords from a question for similarity checking."""
+            q_lower = q.lower()
+            themes = set()
+
+            # Career timeline themes
+            if any(phrase in q_lower for phrase in ["5 year", "5-year", "five year", "10 year", "10-year", "ten year", "3-5 year", "5-10 year"]):
+                themes.add("career_timeline")
+            if any(phrase in q_lower for phrase in ["where do you see yourself", "future goals", "career goals", "long-term", "short-term goals"]):
+                themes.add("career_timeline")
+
+            # Strengths/weaknesses
+            if any(phrase in q_lower for phrase in ["strength", "weakness", "greatest strength", "biggest weakness"]):
+                themes.add("strengths_weaknesses")
+
+            # Why this company
+            if any(phrase in q_lower for phrase in ["why do you want", "why are you interested", "what attracts you"]):
+                themes.add("motivation")
+
+            return themes
+
         def _add_if_unique(q: InterviewQuestion) -> bool:
-            """Add question if not a duplicate. Returns True if added."""
+            """Add question if not a duplicate (text or theme). Returns True if added."""
             normalized = _normalize_question(q.question)
             if normalized in seen_questions:
                 print(f"[QuestionGenerator] Skipping duplicate question: {q.question[:50]}...")
                 return False
+
+            # Check for thematic similarity
+            new_themes = _get_question_theme(q.question)
+            for existing_q in questions:
+                existing_themes = _get_question_theme(existing_q.question)
+                overlap = new_themes & existing_themes
+                if overlap:
+                    print(f"[QuestionGenerator] Skipping thematically similar question (theme: {overlap}): {q.question[:50]}...")
+                    return False
+
             seen_questions.add(normalized)
             questions.append(q)
             return True
@@ -980,6 +1011,13 @@ IMPORTANT GUIDELINES:
 - Do NOT include extensive setup paragraphs or hypothetical details
 - Speak naturally as an interviewer would in a real interview
 - Use the company name "{effective_company or 'our company'}" naturally if appropriate
+
+AVOID THESE OVERUSED THEMES (pick something different):
+- "Where do you see yourself in X years" (career timeline questions)
+- "5-year plan" or "10-year plan" questions
+- Generic "tell me about a time" without specific context
+- "What are your strengths/weaknesses"
+- "Why do you want to work here"
 
 Return JSON:
 {{

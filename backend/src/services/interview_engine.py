@@ -7,7 +7,7 @@ from enum import Enum
 from typing import Optional, Callable, Any
 from uuid import uuid4
 
-from src.ai.llm import LLMService
+from src.ai.llm import LLMService, strip_quotes
 from src.ai.speech_to_text import SpeechToText
 from src.ai.text_to_speech import TextToSpeech
 from src.models.session import SessionPhase
@@ -366,9 +366,12 @@ class InterviewEngine:
         else:
             print("[InterviewEngine] TTS returned no audio data!")
 
-        # Transition to asking first question
-        self.state = InterviewState.ASKING
-        await self._interviewer_action(self._ask_next_question())
+        # Transition to listening for greeting response (consistent with prepared content path)
+        # Clear audio buffer to prevent echo from interviewer's audio
+        self._audio_buffer.clear()
+        print("[InterviewEngine] Transitioning to LISTENING state for greeting response")
+        self.state = InterviewState.LISTENING
+        self._emit(InterviewEvent.create("listening_started", phase="greeting_response"))
 
     async def _ask_next_question(self) -> None:
         """Generate and ask the next interview question."""
@@ -399,6 +402,13 @@ class InterviewEngine:
             self.context.current_interview_question = interview_question
         else:
             # Fall back to LLM generation
+            # Emit event immediately so UI knows we're generating a question
+            self._emit(InterviewEvent.create(
+                "generating_question",
+                question_number=self.context.question_count + 1,
+                message="Generating next question...",
+            ))
+
             context = f"Role: {self.context.persona.role}"
             if self.context.job_description:
                 context += f"\nJob: {self.context.job_description[:200]}"
@@ -580,7 +590,13 @@ class InterviewEngine:
             ctx_q = self.context.current_question or "Interview question"
 
         # Check for clarifications or other meta-talk
-        classification = await self.llm.classify_input(ctx_q, answer)
+        classification = await self.llm.classify_input(
+            ctx_q,
+            answer,
+            persona_name=self.context.persona.name,
+            persona_role=self.context.persona.role,
+            company_name=getattr(self.context.persona, 'company', None),
+        )
         
         if classification.get("classification") in ["clarification", "other"]:
             suggested = classification.get("suggested_response")
@@ -960,13 +976,12 @@ The candidate asked: "{question_clean}"
 Give a brief, helpful, and professional answer (2-4 sentences). Be informative but concise.
 Don't make up specific details about the company - keep it general.
 
-IMPORTANT: Output ONLY your response. No meta-commentary, no asking for clarification about the question format."""
+TTS FORMATTING: Use periods for pauses. NEVER wrap your response in quotation marks. Use contractions naturally.
+
+IMPORTANT: Output ONLY your response. No meta-commentary, no quotes around your answer."""
 
         response_obj = await self.llm.generate(response_prompt)
-        response = response_obj.text.strip()
-        # Strip surrounding quotes if present
-        if response.startswith('"') and response.endswith('"'):
-            response = response[1:-1].strip()
+        response = strip_quotes(response_obj.text)
 
         self._emit(InterviewEvent.create(
             "interviewer_speaking",
@@ -1097,12 +1112,14 @@ IMPORTANT: Output ONLY your response. No meta-commentary, no asking for clarific
 The candidate just said their closing remarks: "{candidate_response}"
 
 Generate a very brief (1-2 sentences) warm acknowledgment and final goodbye. Be professional and encouraging.
-Examples: "Thank you so much, it was great meeting you! Best of luck.", "Thanks for your time today, take care!"
-Keep it natural and concise."""
+Examples: Thank you so much, it was great meeting you! Best of luck. Thanks for your time today, take care!
+
+TTS FORMATTING: Use periods for pauses. NEVER wrap your response in quotation marks.
+Keep it natural and concise. Output ONLY the acknowledgment, no quotes."""
 
         try:
             response_obj = await self.llm.generate(acknowledgment_prompt)
-            acknowledgment = response_obj.text.strip()
+            acknowledgment = strip_quotes(response_obj.text)
         except Exception as e:
             print(f"[InterviewEngine] Error generating acknowledgment: {e}")
             acknowledgment = "Thank you for your time today. Best of luck!"

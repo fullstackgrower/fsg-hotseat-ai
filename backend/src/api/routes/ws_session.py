@@ -55,6 +55,10 @@ class SessionWebSocketHandler:
         self._is_active = False
         self._receive_task: Optional[asyncio.Task] = None
 
+        # Event queue for sequential processing (prevents out-of-order event delivery)
+        self._event_queue: asyncio.Queue[InterviewEvent] = asyncio.Queue()
+        self._event_processor_task: Optional[asyncio.Task] = None
+
     async def start(self) -> None:
         """Start the WebSocket session handler."""
         print(f"[WS] Starting session handler for session: {self.session_id}")
@@ -103,6 +107,9 @@ class SessionWebSocketHandler:
                 await self.session_service.start(self.session_id)
 
         self._is_active = True
+
+        # Start event processor task to ensure sequential event delivery
+        self._event_processor_task = asyncio.create_task(self._process_event_queue())
 
         # Send connection confirmation
         await self._send({
@@ -370,8 +377,20 @@ class SessionWebSocketHandler:
     def _handle_engine_event(self, event: InterviewEvent) -> None:
         """Handle events from the interview engine."""
         print(f"[Engine Event] Type: {event.type}")
-        # Schedule sending in the event loop
-        asyncio.create_task(self._send_engine_event(event))
+        # Add to queue for sequential processing (prevents out-of-order delivery)
+        self._event_queue.put_nowait(event)
+
+    async def _process_event_queue(self) -> None:
+        """Process events from the queue sequentially to maintain order."""
+        while self._is_active:
+            try:
+                event = await asyncio.wait_for(self._event_queue.get(), timeout=1.0)
+                await self._send_engine_event(event)
+                self._event_queue.task_done()
+            except asyncio.TimeoutError:
+                continue
+            except Exception as e:
+                print(f"[WS] Error processing event queue: {e}")
 
     async def _send_engine_event(self, event: InterviewEvent) -> None:
         """Send engine event to client."""
@@ -405,32 +424,58 @@ class SessionWebSocketHandler:
                     )
 
             elif event.type == "question_asked":
-                # Add question to transcript
+                # IMPORTANT: Send message to client IMMEDIATELY before DB operations
+                await self._send(message)
+
+                # Add question to transcript in background (errors won't affect message delivery)
+                try:
+                    async with self.db_lock:
+                        await self.transcript_service.add_entry(
+                            session_id=self.session_id,
+                            speaker="interviewer",
+                            text=event.data.get("question", ""),
+                            phase=event.data.get("phase", "qa"),
+                        )
+                        # Update session question count
+                        await self.session_service.increment_question_count(self.session_id)
+                except Exception as e:
+                    print(f"[WS] Error adding question to transcript: {e}")
+                return  # Already sent message above
+
+            elif event.type == "generating_question":
+                # Add placeholder to transcript so UI shows immediate feedback
                 async with self.db_lock:
                     await self.transcript_service.add_entry(
                         session_id=self.session_id,
-                        speaker="interviewer",
-                        text=event.data.get("question", ""),
-                        phase=event.data.get("phase", "qa"),
+                        speaker="system",
+                        text=event.data.get("message", "Generating next question..."),
+                        phase="generating",
                     )
-                    # Update session question count
-                    await self.session_service.increment_question_count(self.session_id)
 
             elif event.type == "interviewer_speaking":
-                phase = event.data.get("phase")
-                async with self.db_lock:
-                    if phase == "greeting":
-                        await self.session_service.update_phase(self.session_id, SessionPhase.GREETING)
-                    elif phase == "closing":
-                        await self.session_service.update_phase(self.session_id, SessionPhase.CLOSING)
+                # IMPORTANT: Send message to client IMMEDIATELY before DB operations
+                # This ensures the text appears in the UI before/with the audio
+                await self._send(message)
 
-                    # Add to transcript
-                    await self.transcript_service.add_entry(
-                        session_id=self.session_id,
-                        speaker="interviewer",
-                        text=event.data.get("text", ""),
-                        phase=phase,
-                    )
+                # Now do DB operations in background (errors won't affect message delivery)
+                try:
+                    phase = event.data.get("phase")
+                    async with self.db_lock:
+                        if phase == "greeting":
+                            await self.session_service.update_phase(self.session_id, SessionPhase.GREETING)
+                        elif phase == "closing":
+                            await self.session_service.update_phase(self.session_id, SessionPhase.CLOSING)
+
+                        # Add to transcript
+                        await self.transcript_service.add_entry(
+                            session_id=self.session_id,
+                            speaker="interviewer",
+                            text=event.data.get("text", ""),
+                            phase=phase,
+                        )
+                except Exception as e:
+                    print(f"[WS] Error adding interviewer speech to transcript: {e}")
+                return  # Already sent message above
 
             elif event.type == "interview_ended":
                 # Complete session
@@ -492,6 +537,14 @@ class SessionWebSocketHandler:
         """Clean up all resources. Must be called in finally block."""
         print(f"[WS] Cleaning up session handler for: {self.session_id}")
         self._is_active = False
+
+        # Cancel event processor task
+        if self._event_processor_task and not self._event_processor_task.done():
+            self._event_processor_task.cancel()
+            try:
+                await self._event_processor_task
+            except asyncio.CancelledError:
+                pass
 
         # Always stop and close audio recorder
         if self.audio_recorder:

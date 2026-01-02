@@ -412,7 +412,7 @@ Respond with ONLY the question text, no additional commentary."""
         q_type = type_mapping.get(question_type.lower(), QuestionType.BEHAVIORAL)
 
         return InterviewQuestion(
-            question=response.text.strip().strip('"'),
+            question=strip_quotes(response.text),
             question_type=q_type,
             difficulty=QuestionDifficulty.MEDIUM,
             topic=context[:50] if context else "general",
@@ -582,6 +582,9 @@ Just the exact words you would say to the candidate."""
         self,
         question: str,
         user_input: str,
+        persona_name: Optional[str] = None,
+        persona_role: Optional[str] = None,
+        company_name: Optional[str] = None,
     ) -> dict:
         """
         Classify candidate's input relative to the current question.
@@ -589,26 +592,43 @@ Just the exact words you would say to the candidate."""
         Args:
             question: The interview question asked
             user_input: Candidate's input
+            persona_name: Interviewer's name
+            persona_role: Interviewer's role
+            company_name: Company name
 
         Returns:
             Dictionary with classification and suggested response
         """
-        system_prompt = """You are an interview assistant.
+        # Build persona context
+        persona_context = ""
+        if persona_name or persona_role or company_name:
+            parts = []
+            if persona_name:
+                parts.append(f"Your name is {persona_name}")
+            if persona_role:
+                parts.append(f"your role is {persona_role}")
+            if company_name:
+                parts.append(f"you work at {company_name}")
+            persona_context = f"\n\nYou are the interviewer. {', '.join(parts)}. Use these EXACT details in your response - never use placeholders like [Interviewer Name]."
+
+        system_prompt = f"""You are an interview assistant.
 Analyze the candidate's input in relation to the current interview question.
 Classify the input into one of these categories:
 - "answer": The candidate is providing an answer to the question.
 - "clarification": The candidate is asking for more details, clarification, or a repetition of the question.
 - "other": The candidate is saying something unrelated or asking to skip.
 
-If it's a "clarification" or "other", provide a helpful, professional response as the interviewer.
+If it's a "clarification" or "other", provide a helpful, professional response as the interviewer.{persona_context}
 If it's an "answer", provide an empty string for suggested_response.
 
+TTS FORMATTING: Use periods for pauses. Never wrap in quotes. Use natural contractions.
+
 Respond with ONLY valid JSON:
-{
+{{
   "classification": "answer" | "clarification" | "other",
   "reason": "short explanation",
   "suggested_response": "The interviewer's response if classification is not 'answer'"
-}"""
+}}"""
 
         prompt = f"Question: {question}\nCandidate Input: {user_input}"
 
@@ -670,7 +690,7 @@ Match your enthusiasm to the depth of their response."""
             prompt = f"Question: {question}\n\n{prompt}"
 
         response = await self.generate(prompt, system_prompt)
-        return response.text.strip()
+        return strip_quotes(response.text)
 
     async def generate_closing(
         self,

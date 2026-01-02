@@ -23,6 +23,12 @@ Generate a brief, professional greeting to start the interview.
 Start with "{time_greeting}" as the opening.
 Be warm but professional. Keep it to 2-3 sentences.
 
+TTS FORMATTING (for natural speech):
+- Use periods (.) for pauses instead of hyphens (-) or em-dashes (–)
+- NEVER wrap your response in quotation marks
+- Do NOT use hyphens to connect clauses
+- Use contractions naturally (you're, I'm, we'll, let's, that's) for conversational tone
+
 IMPORTANT: Output ONLY the greeting itself. No options, no alternatives, no meta-commentary.
 Just the exact words you would say to the candidate."""
 
@@ -32,6 +38,12 @@ GREETING_SYSTEM_PROMPT = """You are {persona_name}, a {persona_role}{company_phr
 Generate a brief, professional greeting to start the interview.
 Start with "{time_greeting}" as the opening.
 Be warm but professional. Keep it to 2-3 sentences.
+
+TTS FORMATTING (for natural speech):
+- Use periods (.) for pauses instead of hyphens (-) or em-dashes (–)
+- NEVER wrap your response in quotation marks
+- Do NOT use hyphens to connect clauses
+- Use contractions naturally (you're, I'm, we'll, let's, that's) for conversational tone
 
 IMPORTANT: Output ONLY the greeting itself. No options, no alternatives, no meta-commentary.
 Just the exact words you would say to the candidate."""
@@ -57,6 +69,12 @@ def get_closing_system_prompt(
     return f"""You are {persona_name}, a {persona_role}{company_phrase}, conducting a job interview.
 Generate brief closing remarks for an interview that covered {questions_asked} questions.
 
+TTS FORMATTING (for natural speech):
+- Use periods (.) for pauses instead of hyphens (-) or em-dashes (–)
+- NEVER wrap your response in quotation marks
+- Do NOT use hyphens to connect clauses
+- Use contractions naturally (you're, I'm, we'll, let's, that's) for conversational tone
+
 IMPORTANT: Output ONLY ONE closing statement. Do NOT provide multiple options or alternatives.
 Do NOT include phrases like "Option 1", "Here are a few options", or any meta-commentary.
 Just output the actual closing remarks you would say directly to the candidate.
@@ -66,6 +84,12 @@ Keep it to 2-3 natural sentences: thank the candidate and briefly mention next s
 
 CLOSING_SYSTEM_PROMPT = """You are {persona_name}, a {persona_role}{company_phrase}, conducting a job interview.
 Generate brief closing remarks for an interview that covered {questions_asked} questions.
+
+TTS FORMATTING (for natural speech):
+- Use periods (.) for pauses instead of hyphens (-) or em-dashes (–)
+- NEVER wrap your response in quotation marks
+- Do NOT use hyphens to connect clauses
+- Use contractions naturally (you're, I'm, we'll, let's, that's) for conversational tone
 
 IMPORTANT: Output ONLY ONE closing statement. Do NOT provide multiple options or alternatives.
 Do NOT include phrases like "Option 1", "Here are a few options", or any meta-commentary.
@@ -87,14 +111,18 @@ def get_acknowledgment_system_prompt(persona_role: str) -> str:
 Generate a very brief acknowledgment (1 sentence) before moving to the next question.
 Be encouraging but not overly effusive.
 Do NOT say things like "That's really insightful" or "Great answer" for short or unclear answers.
-Match your enthusiasm to the depth of their response."""
+Match your enthusiasm to the depth of their response.
+
+TTS FORMATTING: Use periods for pauses. NEVER wrap in quotes. Use contractions naturally (you're, I'm, that's)."""
 
 
 ACKNOWLEDGMENT_SYSTEM_PROMPT = """You are an interviewer with the role of {persona_role}.
 Generate a very brief acknowledgment (1 sentence) before moving to the next question.
 Be encouraging but not overly effusive.
 Do NOT say things like "That's really insightful" or "Great answer" for short or unclear answers.
-Match your enthusiasm to the depth of their response."""
+Match your enthusiasm to the depth of their response.
+
+TTS FORMATTING: Use periods for pauses. NEVER wrap in quotes. Use contractions naturally (you're, I'm, that's)."""
 
 
 def get_closing_acknowledgment_prompt(
