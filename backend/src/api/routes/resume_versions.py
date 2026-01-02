@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...models import ResumeSource, ResumeVersion, UserProfile, generate_uuid
 from ...storage.database import get_db
-from ...storage.filesystem import StorageManager
+from ...storage.filesystem import FilesystemStorage
 from ...services import ResumeParser
 
 router = APIRouter()
@@ -99,7 +99,7 @@ def save_resume_file(
     - ATS Optimized: ats-optimized-YYYY-MM-DD-HHMMSS.txt
     - Tailored: tailored-YYYY-MM-DD-HHMMSS.txt
     """
-    storage = StorageManager()
+    storage = FilesystemStorage()
     profile_dir = storage.get_profile_dir(profile_name)
     resumes_dir = profile_dir / "resumes"
     resumes_dir.mkdir(parents=True, exist_ok=True)
