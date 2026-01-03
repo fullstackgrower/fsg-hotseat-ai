@@ -118,27 +118,29 @@ jobs:
         working-directory: backend
         shell: bash
         run: |
-          pyinstaller --onefile \
-            --name hotseat-backend \
-            --paths=. \
-            --hidden-import=uvicorn.logging \
-            --hidden-import=uvicorn.protocols.http \
-            --hidden-import=uvicorn.protocols.websockets \
-            --hidden-import=uvicorn.lifespan.on \
-            --hidden-import=uvicorn.lifespan.off \
-            --hidden-import=src \
-            --hidden-import=src.main \
-            --hidden-import=src.api \
-            --hidden-import=src.api.middleware \
-            --hidden-import=src.storage \
-            --hidden-import=src.services \
-            --hidden-import=src.models \
-            --hidden-import=src.ai \
-            --hidden-import=src.data \
-            --hidden-import=src.prompts \
-            --collect-all whisper \
-            --collect-submodules src \
-            run.py
+          # Base PyInstaller args
+          PYINSTALLER_ARGS="--onefile --name hotseat-backend --paths=."
+          PYINSTALLER_ARGS="$PYINSTALLER_ARGS --hidden-import=uvicorn.logging"
+          PYINSTALLER_ARGS="$PYINSTALLER_ARGS --hidden-import=uvicorn.protocols.http"
+          PYINSTALLER_ARGS="$PYINSTALLER_ARGS --hidden-import=uvicorn.protocols.websockets"
+          PYINSTALLER_ARGS="$PYINSTALLER_ARGS --hidden-import=uvicorn.lifespan.on"
+          PYINSTALLER_ARGS="$PYINSTALLER_ARGS --hidden-import=uvicorn.lifespan.off"
+          PYINSTALLER_ARGS="$PYINSTALLER_ARGS --hidden-import=src --hidden-import=src.main"
+          PYINSTALLER_ARGS="$PYINSTALLER_ARGS --hidden-import=src.api --hidden-import=src.api.middleware"
+          PYINSTALLER_ARGS="$PYINSTALLER_ARGS --hidden-import=src.storage --hidden-import=src.services"
+          PYINSTALLER_ARGS="$PYINSTALLER_ARGS --hidden-import=src.models --hidden-import=src.ai"
+          PYINSTALLER_ARGS="$PYINSTALLER_ARGS --hidden-import=src.data --hidden-import=src.prompts"
+          PYINSTALLER_ARGS="$PYINSTALLER_ARGS --collect-submodules src"
+
+          # On macOS, exclude pywhispercpp due to dylib issues with install_name_tool
+          # The app will fall back gracefully without STT support
+          if [ "${{ runner.os }}" == "macOS" ]; then
+            PYINSTALLER_ARGS="$PYINSTALLER_ARGS --exclude-module pywhispercpp"
+          else
+            PYINSTALLER_ARGS="$PYINSTALLER_ARGS --collect-all whisper"
+          fi
+
+          pyinstaller $PYINSTALLER_ARGS run.py
 
       - name: Prepare Binary for Tauri
         shell: bash
