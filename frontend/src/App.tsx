@@ -74,20 +74,20 @@ function App() {
       }
 
       try {
-        // Check if this is a first run (models not downloaded yet)
-        const isFirstRun = await invoke<boolean>('check_first_run');
-        console.log('[App] Is first run:', isFirstRun);
+        // Check if setup is required (config incomplete or models missing)
+        const setupRequired = await invoke<boolean>('is_setup_required');
+        console.log('[App] Setup required:', setupRequired);
 
-        if (isFirstRun) {
-          // Models not downloaded - need full setup wizard
-          console.log('[App] First run - showing setup wizard');
+        if (setupRequired) {
+          // Need full setup wizard (first run or models missing)
+          console.log('[App] Setup required - showing setup wizard');
           setNeedsSetup(true);
           setIsInitialized(true);
           return;
         }
 
-        // Models exist - just need to start services
-        console.log('[App] Models exist, starting services...');
+        // Setup complete - just need to start services
+        console.log('[App] Setup complete, starting services...');
 
         // Start Ollama
         await invoke('start_ollama');

@@ -3,6 +3,8 @@
     windows_subsystem = "windows"
 )]
 
+mod config;
+
 use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
@@ -58,6 +60,12 @@ fn main() {
             check_first_run,
             get_models_dir,
             mark_setup_complete,
+            // Storage configuration commands
+            get_configured_data_dir,
+            get_default_data_dir,
+            set_configured_data_dir,
+            validate_storage_path,
+            is_setup_required,
             // Existing commands
             get_storage_path,
             set_storage_path,
@@ -185,9 +193,18 @@ async fn start_backend(state: State<'_, AppState>) -> Result<bool, String> {
     // Give the OS a moment to release the port
     tokio::time::sleep(tokio::time::Duration::from_millis(500)).await;
 
-    // Spawn backend sidecar
+    // Get configured data directory and pass to backend via environment
+    let data_dir = config::get_data_dir()?;
+    let models_dir = data_dir.join("models");
+    let mut env_vars: HashMap<String, String> = HashMap::new();
+    env_vars.insert("HOTSEAT_DATA_DIR".to_string(), data_dir.to_string_lossy().to_string());
+    env_vars.insert("HOTSEAT_MODEL_DIR".to_string(), models_dir.to_string_lossy().to_string());
+    log_info("backend", &format!("Starting backend with data dir: {}, models dir: {}", data_dir.display(), models_dir.display()));
+
+    // Spawn backend sidecar with environment variables
     let (mut rx, child) = Command::new_sidecar("hotseat-backend")
         .map_err(|e| format!("Failed to create backend sidecar: {}", e))?
+        .envs(env_vars)
         .args(["--host", "127.0.0.1", "--port", "8000"])
         .spawn()
         .map_err(|e| format!("Failed to spawn backend: {}", e))?;
@@ -348,7 +365,50 @@ fn get_models_dir() -> Result<String, String> {
 #[tauri::command]
 async fn mark_setup_complete(state: State<'_, AppState>) -> Result<bool, String> {
     state.setup_complete.store(true, Ordering::SeqCst);
+    // Also persist to config file
+    config::mark_setup_complete()?;
     Ok(true)
+}
+
+// ============================================================================
+// Storage Configuration Commands
+// ============================================================================
+
+/// Get the configured data directory (custom or default)
+#[tauri::command]
+fn get_configured_data_dir() -> Result<String, String> {
+    config::get_data_dir().map(|p| p.to_string_lossy().to_string())
+}
+
+/// Get the platform-standard default data directory
+#[tauri::command]
+fn get_default_data_dir() -> Result<String, String> {
+    config::get_default_data_dir().map(|p| p.to_string_lossy().to_string())
+}
+
+/// Set a custom data directory
+#[tauri::command]
+fn set_configured_data_dir(path: String) -> Result<bool, String> {
+    // Validate the path first
+    let validation = config::validate_storage_path(&path);
+    if !validation.valid {
+        return Err(validation.error.unwrap_or_else(|| "Invalid path".to_string()));
+    }
+
+    config::set_data_dir(&path)?;
+    Ok(true)
+}
+
+/// Validate a storage path
+#[tauri::command]
+fn validate_storage_path(path: String) -> Result<config::StorageValidation, String> {
+    Ok(config::validate_storage_path(&path))
+}
+
+/// Check if setup is required (config incomplete or models missing)
+#[tauri::command]
+fn is_setup_required() -> Result<bool, String> {
+    config::is_setup_required()
 }
 
 // ============================================================================
@@ -429,10 +489,10 @@ fn log_to_file(service: String, level: String, message: String) -> Result<bool, 
 // Helper Functions
 // ============================================================================
 
-/// Get the Hotseat AI models directory (~/.hotseat-ai/models)
+/// Get the Hotseat AI models directory ({data_dir}/models)
 fn get_hotseat_models_dir() -> Result<PathBuf, String> {
-    let home = dirs::home_dir().ok_or("Cannot find home directory")?;
-    let models_dir = home.join(".hotseat-ai").join("models");
+    let data_dir = config::get_data_dir()?;
+    let models_dir = data_dir.join("models");
 
     // Create if doesn't exist
     std::fs::create_dir_all(&models_dir)
@@ -441,10 +501,10 @@ fn get_hotseat_models_dir() -> Result<PathBuf, String> {
     Ok(models_dir)
 }
 
-/// Get the Ollama models directory (~/.hotseat-ai/ollama-models)
+/// Get the Ollama models directory ({data_dir}/ollama-models)
 fn get_ollama_models_dir() -> Result<PathBuf, String> {
-    let home = dirs::home_dir().ok_or("Cannot find home directory")?;
-    let models_dir = home.join(".hotseat-ai").join("ollama-models");
+    let data_dir = config::get_data_dir()?;
+    let models_dir = data_dir.join("ollama-models");
 
     // Create if doesn't exist
     std::fs::create_dir_all(&models_dir)
@@ -453,10 +513,10 @@ fn get_ollama_models_dir() -> Result<PathBuf, String> {
     Ok(models_dir)
 }
 
-/// Get the logs directory (~/.hotseat-ai/logs)
+/// Get the logs directory ({data_dir}/logs)
 fn get_logs_dir() -> Result<PathBuf, String> {
-    let home = dirs::home_dir().ok_or("Cannot find home directory")?;
-    let logs_dir = home.join(".hotseat-ai").join("logs");
+    let data_dir = config::get_data_dir()?;
+    let logs_dir = data_dir.join("logs");
 
     // Create if doesn't exist
     fs::create_dir_all(&logs_dir)
