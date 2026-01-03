@@ -52,11 +52,11 @@ jobs:
       matrix:
         include:
           - platform: macos-x64
-            os: macos-13
+            os: macos-15-intel
             target: x86_64-apple-darwin
             binary_ext: ""
           - platform: macos-arm64
-            os: macos-14
+            os: macos-latest
             target: aarch64-apple-darwin
             binary_ext: ""
           - platform: linux-x64
@@ -128,12 +128,12 @@ jobs:
       matrix:
         include:
           - platform: macos-x64
-            os: macos-13
+            os: macos-15-intel
             target: x86_64-apple-darwin
             backend_artifact: backend-macos-x64
             backend_binary: hotseat-backend-x86_64-apple-darwin
           - platform: macos-arm64
-            os: macos-14
+            os: macos-latest
             target: aarch64-apple-darwin
             backend_artifact: backend-macos-arm64
             backend_binary: hotseat-backend-aarch64-apple-darwin
