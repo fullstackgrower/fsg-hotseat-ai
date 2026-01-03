@@ -195,7 +195,7 @@ export default function HistoryPage() {
           personaCompany: persona?.company,
           jobTitle: job?.title,
           jobCompany: job?.company,
-          score: undefined as number | undefined, // Score comes from report, loaded separately if needed
+          score: session.score, // Score from performance report (included in API response)
         };
       }) as SessionWithMeta[];
 

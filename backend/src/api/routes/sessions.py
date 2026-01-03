@@ -19,6 +19,7 @@ from ...models import (
     SessionPhase,
     generate_uuid,
 )
+from ...models.report import PerformanceReport
 from ...models.snapshot import VideoSnapshot
 from ...models.job_description import JobDescription
 from ...storage.database import get_db, get_session as get_db_session
@@ -30,6 +31,7 @@ from ...services.jd_analyzer import JDAnalyzer
 from ...services.resume_parser import ResumeParser
 from ...services.report_generator import ReportGenerator
 from ...services.transcript_service import TranscriptService
+from ..utils import to_utc_isoformat
 
 router = APIRouter()
 
@@ -150,6 +152,8 @@ class SessionResponse(BaseModel):
     question_distribution: Optional[str] = None
     target_role: Optional[str] = None
     grading_scale: Optional[str] = "normal"
+    # Score from performance report (if available)
+    score: Optional[int] = None
 
     class Config:
         from_attributes = True
@@ -247,9 +251,9 @@ async def create_session(
         phase=session.phase,
         status=session.status,
         audio_path=session.audio_path,
-        started_at=session.started_at.isoformat(),
-        ended_at=session.ended_at.isoformat() if session.ended_at else None,
-        created_at=session.created_at.isoformat(),
+        started_at=to_utc_isoformat(session.started_at),
+        ended_at=to_utc_isoformat(session.ended_at) if session.ended_at else None,
+        created_at=to_utc_isoformat(session.created_at),
         interview_mode=session.interview_mode,
         gap_question_tone=session.gap_question_tone,
         question_distribution=session.question_distribution,
@@ -267,6 +271,8 @@ async def list_sessions(
     db: AsyncSession = Depends(get_db),
 ):
     """List sessions for a profile with pagination."""
+    from sqlalchemy.orm import selectinload
+
     # Verify profile exists
     profile_result = await db.execute(
         select(UserProfile).where(UserProfile.id == profile_id)
@@ -277,8 +283,12 @@ async def list_sessions(
             detail=f"Profile not found: {profile_id}",
         )
 
-    # Build query
-    query = select(InterviewSession).where(InterviewSession.profile_id == profile_id)
+    # Build query with eager loading of report for score
+    query = (
+        select(InterviewSession)
+        .where(InterviewSession.profile_id == profile_id)
+        .options(selectinload(InterviewSession.report))
+    )
     count_query = select(InterviewSession).where(InterviewSession.profile_id == profile_id)
 
     if status:
@@ -308,13 +318,14 @@ async def list_sessions(
                 phase=s.phase,
                 status=s.status,
                 audio_path=s.audio_path,
-                started_at=s.started_at.isoformat(),
-                ended_at=s.ended_at.isoformat() if s.ended_at else None,
-                created_at=s.created_at.isoformat(),
+                started_at=to_utc_isoformat(s.started_at),
+                ended_at=to_utc_isoformat(s.ended_at) if s.ended_at else None,
+                created_at=to_utc_isoformat(s.created_at),
                 interview_mode=s.interview_mode,
                 gap_question_tone=s.gap_question_tone,
                 question_distribution=s.question_distribution,
                 target_role=s.target_role,
+                score=s.report.overall_score if s.report else None,
             )
             for s in sessions
         ],
@@ -357,9 +368,9 @@ async def get_session(
         phase=session.phase,
         status=session.status,
         audio_path=session.audio_path,
-        started_at=session.started_at.isoformat(),
-        ended_at=session.ended_at.isoformat() if session.ended_at else None,
-        created_at=session.created_at.isoformat(),
+        started_at=to_utc_isoformat(session.started_at),
+        ended_at=to_utc_isoformat(session.ended_at) if session.ended_at else None,
+        created_at=to_utc_isoformat(session.created_at),
         interview_mode=session.interview_mode,
         gap_question_tone=session.gap_question_tone,
         question_distribution=session.question_distribution,

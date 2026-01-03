@@ -13,6 +13,7 @@ from ...models import ResumeSource, ResumeVersion, UserProfile, generate_uuid
 from ...storage.database import get_db
 from ...storage.filesystem import FilesystemStorage
 from ...services import ResumeParser
+from ..utils import to_utc_isoformat
 
 router = APIRouter()
 
@@ -79,8 +80,8 @@ def version_to_response(version: ResumeVersion) -> ResumeVersionResponse:
         original_filename=version.original_filename,
         extracted_skills=version.extracted_skills,
         parsed_data=version.parsed_data,
-        created_at=version.created_at.isoformat() if version.created_at else "",
-        updated_at=version.updated_at.isoformat() if version.updated_at else "",
+        created_at=to_utc_isoformat(version.created_at) if version.created_at else "",
+        updated_at=to_utc_isoformat(version.updated_at) if version.updated_at else "",
     )
 
 

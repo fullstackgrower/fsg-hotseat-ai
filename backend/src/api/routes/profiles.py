@@ -13,6 +13,7 @@ from ...models import UserProfile, DEFAULT_PERSONAS, InterviewerPersona, generat
 from ...storage.database import get_db
 from ...storage.filesystem import storage
 from ...services.data_exporter import DataExporter
+from ..utils import to_utc_isoformat
 
 router = APIRouter()
 
@@ -61,8 +62,8 @@ def _build_profile_response(profile: UserProfile) -> ProfileResponse:
         resume_skills=profile.resume_skills,
         preferences=profile.preferences,
         storage_path=profile.storage_path,
-        created_at=profile.created_at.isoformat(),
-        updated_at=profile.updated_at.isoformat(),
+        created_at=to_utc_isoformat(profile.created_at),
+        updated_at=to_utc_isoformat(profile.updated_at),
         target_role=profile.preferences.get("target_role"),
         experience_level=profile.preferences.get("experience_level"),
     )

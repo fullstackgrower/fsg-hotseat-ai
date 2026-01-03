@@ -14,6 +14,7 @@ from ...models import PerformanceReport, InterviewSession, UserProfile, Intervie
 from ...models.session import SessionStatus
 from ...storage.database import get_db, get_session
 from ...services import ProgressAnalyzer, PDFExporter, ReportGenerator
+from ..utils import to_utc_isoformat
 
 router = APIRouter()
 
@@ -218,7 +219,7 @@ async def get_session_report(
         strengths=report.strengths or [],
         areas_for_improvement=report.areas_for_improvement or [],
         transcript_summary=report.transcript_summary,
-        generated_at=report.generated_at.isoformat(),
+        generated_at=to_utc_isoformat(report.generated_at),
     )
 
 
