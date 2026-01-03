@@ -238,7 +238,7 @@ export default function AboutPage() {
       {/* Version */}
       <div className="mt-8 text-center">
         <p className="text-sm text-gray-500 dark:text-gray-400">
-          HotSeatAI v1.1.0
+          HotSeatAI v0.1.0
         </p>
       </div>
     </PageContainer>
