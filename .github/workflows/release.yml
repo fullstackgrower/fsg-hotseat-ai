@@ -204,6 +204,46 @@ jobs:
           fi
           ls -la
 
+      - name: Download Ollama Binary
+        shell: bash
+        run: |
+          OLLAMA_VERSION="0.13.5"
+          GITHUB_BASE="https://github.com/ollama/ollama/releases/download/v${OLLAMA_VERSION}"
+          TEMP_DIR=$(mktemp -d)
+
+          case "${{ matrix.target }}" in
+            x86_64-apple-darwin|aarch64-apple-darwin)
+              # macOS uses universal binary
+              curl -L --progress-bar -o "$TEMP_DIR/ollama-darwin.tgz" "$GITHUB_BASE/ollama-darwin.tgz"
+              tar -xzf "$TEMP_DIR/ollama-darwin.tgz" -C "$TEMP_DIR"
+              if [ -f "$TEMP_DIR/bin/ollama" ]; then
+                mv "$TEMP_DIR/bin/ollama" "src-tauri/binaries/ollama-${{ matrix.target }}"
+              else
+                mv "$TEMP_DIR/ollama" "src-tauri/binaries/ollama-${{ matrix.target }}"
+              fi
+              chmod +x "src-tauri/binaries/ollama-${{ matrix.target }}"
+              ;;
+            x86_64-unknown-linux-gnu)
+              curl -L --progress-bar -o "$TEMP_DIR/ollama-linux-amd64.tgz" "$GITHUB_BASE/ollama-linux-amd64.tgz"
+              tar -xzf "$TEMP_DIR/ollama-linux-amd64.tgz" -C "$TEMP_DIR"
+              if [ -f "$TEMP_DIR/bin/ollama" ]; then
+                mv "$TEMP_DIR/bin/ollama" "src-tauri/binaries/ollama-${{ matrix.target }}"
+              else
+                mv "$TEMP_DIR/ollama" "src-tauri/binaries/ollama-${{ matrix.target }}"
+              fi
+              chmod +x "src-tauri/binaries/ollama-${{ matrix.target }}"
+              ;;
+            x86_64-pc-windows-msvc)
+              curl -L --progress-bar -o "$TEMP_DIR/ollama-windows-amd64.zip" "$GITHUB_BASE/ollama-windows-amd64.zip"
+              unzip -q -o "$TEMP_DIR/ollama-windows-amd64.zip" -d "$TEMP_DIR"
+              mv "$TEMP_DIR/ollama.exe" "src-tauri/binaries/ollama-${{ matrix.target }}.exe"
+              ;;
+          esac
+
+          rm -rf "$TEMP_DIR"
+          echo "Ollama binary downloaded:"
+          ls -la src-tauri/binaries/ollama-*
+
       - name: Install Frontend Dependencies
         working-directory: frontend
         run: npm ci
