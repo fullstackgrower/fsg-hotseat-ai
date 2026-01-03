@@ -9,7 +9,7 @@ PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 BACKEND_DIR="$PROJECT_ROOT/backend"
 OUTPUT_DIR="$PROJECT_ROOT/src-tauri/binaries"
 
-echo "=== Packaging Hotseat AI Backend ==="
+echo "=== Packaging HotSeatAI Backend ==="
 echo "Backend directory: $BACKEND_DIR"
 echo "Output directory: $OUTPUT_DIR"
 

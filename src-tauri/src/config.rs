@@ -1,4 +1,4 @@
-//! Configuration persistence for Hotseat AI
+//! Configuration persistence for HotSeatAI
 //!
 //! Handles platform-standard config and data directory paths:
 //! - macOS: ~/Library/Application Support/hotseat-ai/

@@ -457,7 +457,7 @@ function WelcomeStep({ onContinue }: { onContinue: () => void }) {
       </div>
 
       <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
-        Welcome to Hotseat AI
+        Welcome to HotSeatAI
       </h1>
       <p className="text-gray-600 dark:text-gray-400 mb-8">
         Your AI-powered interview practice simulator. Let's set up your local AI environment.
@@ -829,7 +829,7 @@ function CompleteStep({ onContinue }: { onContinue: () => void }) {
 
       <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">You're All Set!</h2>
       <p className="text-gray-600 dark:text-gray-400 mb-8">
-        Hotseat AI is ready to help you practice for your next interview.
+        HotSeatAI is ready to help you practice for your next interview.
       </p>
 
       <Button onClick={onContinue} size="lg" className="w-full">

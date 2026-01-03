@@ -7,7 +7,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 FRONTEND_DIR="$PROJECT_ROOT/frontend"
 
-echo "=== Building Hotseat AI Frontend ==="
+echo "=== Building HotSeatAI Frontend ==="
 echo "Frontend directory: $FRONTEND_DIR"
 
 cd "$FRONTEND_DIR"

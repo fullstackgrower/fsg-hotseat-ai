@@ -18,13 +18,13 @@ This document covers security-related information for HotSeat AI, including plat
 
 ### macOS - Gatekeeper
 
-When you first open Hotseat AI on macOS, you may see a warning that the app "cannot be opened because the developer cannot be verified." This is because we distribute the app independently, not through the Mac App Store.
+When you first open HotSeatAI on macOS, you may see a warning that the app "cannot be opened because the developer cannot be verified." This is because we distribute the app independently, not through the Mac App Store.
 
 #### Opening the App for the First Time
 
 **Method 1: Right-Click to Open (Recommended)**
 
-1. Find Hotseat AI in your Applications folder
+1. Find HotSeatAI in your Applications folder
 2. **Right-click** (or Control-click) on the app icon
 3. Select **"Open"** from the context menu
 4. Click **"Open"** in the dialog that appears
@@ -37,26 +37,27 @@ This only needs to be done once. Future launches will work normally.
 2. Open **System Preferences** (or System Settings on macOS Ventura+)
 3. Go to **Privacy & Security**
 4. Scroll down to the Security section
-5. You'll see a message about Hotseat AI being blocked
+5. You'll see a message about HotSeatAI being blocked
 6. Click **"Open Anyway"**
 7. Enter your password if prompted
 
 #### Why This Happens
 
-macOS Gatekeeper protects your Mac by only allowing apps from identified developers or the App Store by default. Since Hotseat AI is distributed independently:
+macOS Gatekeeper protects your Mac by only allowing apps from identified developers or the App Store by default. Since HotSeatAI is distributed independently:
 
 - We haven't paid Apple's $99/year developer fee for code signing
 - The app hasn't gone through Apple's notarization process
 - Gatekeeper treats it as an unidentified app
 
 **The app is safe to use.** You can verify this by:
+
 - Checking our source code on GitHub
 - Building from source yourself
 - Scanning the app with antivirus software
 
 ### Windows - SmartScreen
 
-On Windows, you may see a "Windows protected your PC" SmartScreen warning when first running Hotseat AI.
+On Windows, you may see a "Windows protected your PC" SmartScreen warning when first running HotSeatAI.
 
 #### Bypassing SmartScreen
 
@@ -65,13 +66,15 @@ On Windows, you may see a "Windows protected your PC" SmartScreen warning when f
 
 #### Why This Happens
 
-Windows SmartScreen protects against unknown software. Since Hotseat AI is:
+Windows SmartScreen protects against unknown software. Since HotSeatAI is:
+
 - Not signed with an Extended Validation (EV) code signing certificate
 - Relatively new and not widely distributed
 
 SmartScreen will flag it as potentially unsafe.
 
 **The app is safe to use.** You can verify this by:
+
 - Checking our source code on GitHub
 - Building from source yourself
 - Scanning with Windows Defender or other antivirus
@@ -102,7 +105,7 @@ sudo apt-get install -f
 
 ## App Permissions
 
-Hotseat AI requests the following system permissions:
+HotSeatAI requests the following system permissions:
 
 ### Required Permissions
 
@@ -120,16 +123,19 @@ Hotseat AI requests the following system permissions:
 ### Revoking Permissions
 
 **macOS:**
+
 1. Open System Preferences > Privacy & Security
 2. Select Microphone or Camera
-3. Find Hotseat AI and toggle off
+3. Find HotSeatAI and toggle off
 
 **Windows:**
+
 1. Open Settings > Privacy
 2. Select Microphone or Camera
-3. Find Hotseat AI and toggle off
+3. Find HotSeatAI and toggle off
 
 **Linux:**
+
 - Permissions are typically granted per-session
 - Use your desktop environment's privacy settings
 
@@ -148,6 +154,7 @@ Hotseat AI requests the following system permissions:
 ### Where Data is Stored
 
 Default locations:
+
 - **macOS**: `~/Library/Application Support/hotseat-ai/`
 - **Windows**: `%APPDATA%\hotseat-ai\`
 - **Linux**: `~/.config/hotseat-ai/`
@@ -156,7 +163,8 @@ You can change this location in Settings > Storage.
 
 ### Data Not Collected
 
-Hotseat AI does **NOT**:
+HotSeatAI does **NOT**:
+
 - Send any data to external servers
 - Include telemetry or analytics
 - Require an internet connection after initial model download
@@ -165,11 +173,13 @@ Hotseat AI does **NOT**:
 ### Deleting Your Data
 
 **Delete specific sessions:**
+
 1. Go to History
 2. Select sessions to delete
 3. Click Delete
 
 **Delete all data:**
+
 1. Uninstall the application
 2. Delete the data folder manually:
    - macOS: `rm -rf ~/Library/Application\ Support/hotseat-ai/`
@@ -217,6 +227,7 @@ hotseat-ai/
 2. **Manual Backup**
 
    Periodically copy the data folder to an external drive:
+
    ```bash
    # macOS/Linux
    cp -r ~/Library/Application\ Support/hotseat-ai ~/Backup/hotseat-ai-$(date +%Y%m%d)
@@ -235,11 +246,13 @@ hotseat-ai/
 ### Recovery
 
 **From Cloud Backup:**
+
 1. Ensure HotSeat AI is not running
 2. Replace the data folder with your backup
 3. Launch the app - your data will be restored
 
 **From Export ZIP:**
+
 1. Go to **Settings** → **Import Profile**
 2. Select your exported ZIP file
 3. Data will be merged with existing profile
@@ -247,6 +260,7 @@ hotseat-ai/
 ### Sensitive Data Warning
 
 Your HotSeat AI data may contain:
+
 - Voice recordings of your interview responses
 - Video snapshots (if body language analysis was enabled)
 - Resume text and parsed data
@@ -258,7 +272,7 @@ Your HotSeat AI data may contain:
 
 ## Import & Export Security
 
-HotSeat AI allows you to export and import your profile data. Here's what you need to know about handling this data securely.
+HotSeatAI allows you to export and import your profile data. Here's what you need to know about handling this data securely.
 
 ### Export Feature
 
@@ -304,7 +318,7 @@ HotSeat AI allows you to export and import your profile data. Here's what you ne
 
 ### Data Portability
 
-Your data belongs to you. HotSeat AI supports full data portability:
+Your data belongs to you. HotSeatAI supports full data portability:
 
 - **Export anytime**: No restrictions on exporting your data
 - **Standard formats**: SQLite database, JSON configs, standard media files
@@ -316,7 +330,7 @@ Your data belongs to you. HotSeat AI supports full data portability:
 
 ### Outbound Connections
 
-Hotseat AI only makes network requests for:
+HotSeatAI only makes network requests for:
 
 | Purpose | Destination | When |
 |---------|-------------|------|
@@ -327,6 +341,7 @@ After initial setup, the app works completely offline.
 ### Firewall Configuration
 
 If you have a firewall:
+
 - **Allow outbound HTTPS (port 443)** for initial model downloads
 - After models are downloaded, you can block all traffic
 
@@ -337,6 +352,7 @@ If you have a firewall:
 We provide SHA256 checksums for all releases. To verify:
 
 **macOS/Linux:**
+
 ```bash
 # Download the checksum file
 curl -LO https://github.com/your-org/hotseat-ai/releases/download/vX.X.X/checksums.txt
@@ -346,6 +362,7 @@ shasum -a 256 -c checksums.txt
 ```
 
 **Windows (PowerShell):**
+
 ```powershell
 # Get the hash of your downloaded file
 Get-FileHash .\hotseat-ai-setup.msi
@@ -385,7 +402,7 @@ We take security seriously and will respond promptly.
 
 ## Third-Party Dependencies
 
-Hotseat AI uses these major dependencies:
+HotSeatAI uses these major dependencies:
 
 | Component | Purpose | Security Notes |
 |-----------|---------|----------------|

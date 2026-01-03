@@ -1,4 +1,4 @@
-"""FastAPI application entry point for Hotseat AI."""
+"""FastAPI application entry point for HotSeatAI."""
 
 import logging
 import os
@@ -9,7 +9,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from .api import router as api_router, ws_router
+from .api import router as api_router
+from .api import ws_router
 from .api.middleware.error_handler import error_handler_middleware
 from .storage.database import database
 
@@ -25,7 +26,7 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI):
     """Application lifespan management."""
     # Startup
-    logger.info("Starting Hotseat AI...")
+    logger.info("Starting HotSeatAI...")
 
     # Initialize database
     await database.connect()
@@ -34,7 +35,7 @@ async def lifespan(app: FastAPI):
     yield
 
     # Shutdown
-    logger.info("Shutting down Hotseat AI...")
+    logger.info("Shutting down HotSeatAI...")
 
     # Close database
     await database.disconnect()
@@ -43,7 +44,7 @@ async def lifespan(app: FastAPI):
 
 # Create FastAPI app
 app = FastAPI(
-    title="Hotseat AI",
+    title="HotSeatAI",
     description="AI-powered interview practice simulator with real-time feedback",
     version="0.1.0",
     lifespan=lifespan,

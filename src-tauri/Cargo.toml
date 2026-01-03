@@ -2,7 +2,7 @@
 name = "hotseat-ai"
 version = "0.1.2"
 description = "AI-powered interview practice simulator"
-authors = ["Hotseat AI"]
+authors = ["HotSeatAI"]
 license = "MIT"
 repository = ""
 edition = "2021"

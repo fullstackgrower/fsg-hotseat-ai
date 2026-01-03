@@ -1,5 +1,5 @@
 /**
- * API client for Hotseat AI backend
+ * API client for HotSeatAI backend
  */
 
 import { logger } from './logger';

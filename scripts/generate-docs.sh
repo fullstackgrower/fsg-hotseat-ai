@@ -9,7 +9,7 @@ PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 DOCS_DIR="$PROJECT_ROOT/docs"
 
 echo "================================================"
-echo "  Hotseat AI - Documentation Generator"
+echo "  HotSeatAI - Documentation Generator"
 echo "================================================"
 echo ""
 
@@ -52,8 +52,8 @@ if [ -n "$PDF_ENGINE" ]; then
     pandoc INSTALL.md \
         -o INSTALL.pdf \
         $PDF_ENGINE \
-        --metadata title="Hotseat AI Installation Guide" \
-        --metadata author="Hotseat AI Team" \
+        --metadata title="HotSeatAI Installation Guide" \
+        --metadata author="HotSeatAI Team" \
         --toc \
         --toc-depth=2 \
         -V geometry:margin=1in \
@@ -65,7 +65,7 @@ else
     pandoc INSTALL.md \
         -o INSTALL.html \
         --standalone \
-        --metadata title="Hotseat AI Installation Guide" \
+        --metadata title="HotSeatAI Installation Guide" \
         --toc \
         --toc-depth=2 \
         -c https://cdn.jsdelivr.net/npm/github-markdown-css/github-markdown.min.css
@@ -79,8 +79,8 @@ if [ -n "$PDF_ENGINE" ]; then
     pandoc README.md \
         -o README.pdf \
         $PDF_ENGINE \
-        --metadata title="Hotseat AI User Guide" \
-        --metadata author="Hotseat AI Team" \
+        --metadata title="HotSeatAI User Guide" \
+        --metadata author="HotSeatAI Team" \
         --toc \
         --toc-depth=2 \
         -V geometry:margin=1in \
@@ -96,8 +96,8 @@ echo "Generating combined documentation..."
 if [ -n "$PDF_ENGINE" ]; then
     cat > combined.md << 'EOF'
 ---
-title: Hotseat AI Complete Documentation
-author: Hotseat AI Team
+title: HotSeatAI Complete Documentation
+author: HotSeatAI Team
 date: $(date +%Y-%m-%d)
 ---
 

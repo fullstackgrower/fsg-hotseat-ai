@@ -77,6 +77,19 @@ sips -z 512 512 "$TEMP_DIR/source.png" --out "$ICONS_DIR/icon.png" > /dev/null
 echo "  Creating 256x256.png..."
 sips -z 256 256 "$TEMP_DIR/source.png" --out "$ICONS_DIR/256x256.png" > /dev/null
 
+# Ensure all PNG files are RGBA format (required for Linux builds)
+echo ""
+echo "=== Converting PNGs to RGBA format ==="
+if command -v magick &> /dev/null; then
+    for png in "$ICONS_DIR"/*.png; do
+        magick "$png" -alpha on "$png"
+    done
+elif command -v convert &> /dev/null; then
+    for png in "$ICONS_DIR"/*.png; do
+        convert "$png" -alpha on "$png"
+    done
+fi
+
 echo ""
 echo "=== Generating macOS .icns ==="
 

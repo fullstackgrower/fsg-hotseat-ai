@@ -388,9 +388,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.prepare.outputs.tag }}
-          name: Hotseat AI ${{ needs.prepare.outputs.tag }}
+          name: HotSeatAI ${{ needs.prepare.outputs.tag }}
           body: |
-            ## Hotseat AI ${{ needs.prepare.outputs.tag }}
+            ## HotSeatAI ${{ needs.prepare.outputs.tag }}
 
             ### Downloads
 

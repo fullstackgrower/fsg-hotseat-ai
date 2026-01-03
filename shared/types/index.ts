@@ -1,5 +1,5 @@
 /**
- * Shared TypeScript types for Hotseat AI
+ * Shared TypeScript types for HotSeatAI
  * Generated from OpenAPI specification
  */
 

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Reset local Hotseat AI data
+# Reset local HotSeatAI data
 # This script removes profile data while optionally preserving downloaded models
 
 set -e
@@ -7,7 +7,7 @@ set -e
 DATA_DIR="$HOME/.hotseat-ai"
 
 echo "================================================"
-echo "  Hotseat AI - Local Data Reset"
+echo "  HotSeatAI - Local Data Reset"
 echo "================================================"
 echo ""
 echo "Data directory: $DATA_DIR"
