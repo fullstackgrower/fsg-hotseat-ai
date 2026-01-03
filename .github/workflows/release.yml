@@ -86,6 +86,26 @@ jobs:
           pip install -r requirements.txt
           pip install pyinstaller
 
+      - name: Strip code signatures from pywhispercpp dylibs (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          # Find pywhispercpp dylibs and strip code signatures
+          # This is needed because install_name_tool can't modify signed binaries
+          SITE_PACKAGES=$(python -c "import site; print(site.getsitepackages()[0])")
+          WHISPER_DYLIBS="$SITE_PACKAGES/pywhispercpp/.dylibs"
+          if [ -d "$WHISPER_DYLIBS" ]; then
+            echo "Stripping code signatures from pywhispercpp dylibs..."
+            for dylib in "$WHISPER_DYLIBS"/*.dylib; do
+              if [ -f "$dylib" ]; then
+                echo "  Stripping: $dylib"
+                codesign --remove-signature "$dylib" 2>/dev/null || true
+              fi
+            done
+          else
+            echo "pywhispercpp dylibs directory not found at $WHISPER_DYLIBS"
+          fi
+
       - name: Build Backend Binary
         working-directory: backend
         shell: bash
