@@ -2,7 +2,7 @@
   "$schema": "../node_modules/@tauri-apps/cli/schema.json",
   "build": {
     "beforeBuildCommand": "",
-    "beforeDevCommand": "cd ../frontend && npm run dev",
+    "beforeDevCommand": "",
     "devPath": "http://localhost:5173",
     "distDir": "../frontend/dist"
   },
@@ -39,7 +39,13 @@
         "createDir": true,
         "removeFile": true,
         "removeDir": true,
-        "scope": ["$APP/*", "$HOME/.hotseat-ai/*", "$HOME/.hotseat/*", "$DOCUMENT/Hotseat/*"]
+        "scope": [
+          "$APP/**",
+          "$HOME/**",
+          "$DOCUMENT/**",
+          "$APPDATA/**",
+          "$LOCALAPPDATA/**"
+        ]
       },
       "path": {
         "all": true
@@ -79,7 +85,7 @@
       "deb": {
         "depends": []
       },
-      "externalBin": ["binaries/hotseat-backend"],
+      "externalBin": ["binaries/hotseat-backend", "binaries/ollama"],
       "icon": [
         "icons/32x32.png",
         "icons/128x128.png",
