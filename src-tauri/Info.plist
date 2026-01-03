@@ -3,10 +3,10 @@
 <plist version="1.0">
 <dict>
     <key>NSCameraUsageDescription</key>
-    <string>Hotseat AI needs camera access to analyze your body language and eye contact during interview practice.</string>
+    <string>HotSeatAI needs camera access to analyze your body language and eye contact during interview practice.</string>
     <key>NSMicrophoneUsageDescription</key>
-    <string>Hotseat AI needs microphone access to transcribe your responses and provide feedback during interview practice.</string>
+    <string>HotSeatAI needs microphone access to transcribe your responses and provide feedback during interview practice.</string>
     <key>NSAppleEventsUsageDescription</key>
-    <string>Hotseat AI needs to control other applications for enhanced functionality.</string>
+    <string>HotSeatAI needs to control other applications for enhanced functionality.</string>
 </dict>
 </plist>

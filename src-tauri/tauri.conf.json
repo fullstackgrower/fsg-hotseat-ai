@@ -7,7 +7,7 @@
     "distDir": "../frontend/dist"
   },
   "package": {
-    "productName": "Hotseat AI",
+    "productName": "HotSeatAI",
     "version": "0.1.2"
   },
   "tauri": {
@@ -81,7 +81,7 @@
     "bundle": {
       "active": true,
       "category": "Education",
-      "copyright": "Copyright 2024 Hotseat AI",
+      "copyright": "Copyright 2026 HotSeatAI",
       "deb": {
         "depends": []
       },
@@ -124,7 +124,7 @@
         "fullscreen": false,
         "height": 800,
         "resizable": true,
-        "title": "Hotseat AI - Interview Practice",
+        "title": "HotSeatAI - Interview Practice",
         "width": 1200,
         "minWidth": 800,
         "minHeight": 600,

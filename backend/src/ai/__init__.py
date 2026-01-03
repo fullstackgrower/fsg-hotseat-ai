@@ -1,13 +1,20 @@
-"""AI/ML integration modules for Hotseat AI."""
-
-from .llm import LLMService, LLMConfig, LLMResponse, llm
-from .model_manager import ModelManager, ModelType, ModelStatus, DownloadProgress, LLMModel, model_manager
-from .speech_to_text import SpeechToText, WhisperConfig, TranscriptionResult, stt
-from .text_to_speech import TextToSpeech, TTSConfig, TTSResult, tts
-from .vision import VisionAnalyzer, VisionAnalysisResult, HeadPose, vision
+"""AI/ML integration modules for HotSeatAI."""
 
 # Import InterviewQuestion from question_generator for consistency
 from src.services.question_generator import InterviewQuestion
+
+from .llm import LLMConfig, LLMResponse, LLMService, llm
+from .model_manager import (
+    DownloadProgress,
+    LLMModel,
+    ModelManager,
+    ModelStatus,
+    ModelType,
+    model_manager,
+)
+from .speech_to_text import SpeechToText, TranscriptionResult, WhisperConfig, stt
+from .text_to_speech import TextToSpeech, TTSConfig, TTSResult, tts
+from .vision import HeadPose, VisionAnalysisResult, VisionAnalyzer, vision
 
 __all__ = [
     # Speech to Text

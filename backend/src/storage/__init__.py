@@ -1,1 +1,1 @@
-"""Storage and database modules for Hotseat AI."""
+"""Storage and database modules for HotSeatAI."""

@@ -489,7 +489,7 @@ fn log_to_file(service: String, level: String, message: String) -> Result<bool, 
 // Helper Functions
 // ============================================================================
 
-/// Get the Hotseat AI models directory ({data_dir}/models)
+/// Get the HotSeatAI models directory ({data_dir}/models)
 fn get_hotseat_models_dir() -> Result<PathBuf, String> {
     let data_dir = config::get_data_dir()?;
     let models_dir = data_dir.join("models");

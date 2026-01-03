@@ -1,8 +1,21 @@
-"""API routes and middleware for Hotseat AI."""
+"""API routes and middleware for HotSeatAI."""
 
 from fastapi import APIRouter
 
-from .routes import profiles, personas, sessions, jobs, reports, media, system, ws_session, target_roles, applications, job_applications, resume_versions
+from .routes import (
+    applications,
+    job_applications,
+    jobs,
+    media,
+    personas,
+    profiles,
+    reports,
+    resume_versions,
+    sessions,
+    system,
+    target_roles,
+    ws_session,
+)
 
 # Main API router
 router = APIRouter()

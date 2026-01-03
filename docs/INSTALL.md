@@ -1,6 +1,6 @@
 # Installation Guide
 
-This guide covers installing Hotseat AI from pre-built releases and building from source.
+This guide covers installing HotSeatAI from pre-built releases and building from source.
 
 ## Installing from Release
 
@@ -24,11 +24,11 @@ Download the latest release for your platform from the [Releases page](../../rel
 
 2. Open the downloaded `.dmg` file
 
-3. Drag **Hotseat AI** to your **Applications** folder
+3. Drag **HotSeatAI** to your **Applications** folder
 
 4. Eject the disk image
 
-5. Open Hotseat AI from Applications
+5. Open HotSeatAI from Applications
    - If blocked by Gatekeeper, see [SECURITY.md](./SECURITY.md#macos---gatekeeper)
 
 ### Windows Installation
@@ -41,7 +41,7 @@ Download the latest release for your platform from the [Releases page](../../rel
 
 3. Follow the installation wizard:
    - Accept the license agreement
-   - Choose installation directory (default: `C:\Program Files\Hotseat AI\`)
+   - Choose installation directory (default: `C:\Program Files\HotSeatAI\`)
    - Click Install
 
 4. Launch from the Start Menu or desktop shortcut
@@ -72,6 +72,7 @@ chmod +x Hotseat-AI-*.AppImage
 ```
 
 Optional: Integrate with your desktop environment:
+
 ```bash
 # Using AppImageLauncher (if installed)
 # Just double-click the AppImage and choose "Integrate and run"
@@ -196,6 +197,7 @@ npm run tauri dev
 ```
 
 This will:
+
 1. Start the Vite dev server for the frontend
 2. Start the Python backend
 3. Launch the Tauri window
@@ -274,11 +276,13 @@ Cross-compilation for Windows requires additional setup and is not fully support
 ### Model Management
 
 Models are stored in the application data directory:
+
 - **macOS**: `~/Library/Application Support/hotseat-ai/models/`
 - **Windows**: `%APPDATA%\hotseat-ai\models\`
 - **Linux**: `~/.config/hotseat-ai/models/`
 
 To manage models:
+
 1. Open Settings
 2. Go to "AI Models"
 3. Download, update, or remove models
@@ -286,6 +290,7 @@ To manage models:
 ### Configuration Files
 
 Application settings are stored in:
+
 - **macOS**: `~/Library/Application Support/hotseat-ai/config.json`
 - **Windows**: `%APPDATA%\hotseat-ai\config.json`
 - **Linux**: `~/.config/hotseat-ai/config.json`
@@ -295,12 +300,14 @@ Application settings are stored in:
 ### Build Fails: Missing Dependencies
 
 **macOS:**
+
 ```bash
 xcode-select --install
 brew install python@3.11 node
 ```
 
 **Linux:**
+
 ```bash
 sudo apt-get install -y libwebkit2gtk-4.0-dev libgtk-3-dev
 ```
@@ -308,6 +315,7 @@ sudo apt-get install -y libwebkit2gtk-4.0-dev libgtk-3-dev
 ### Rust Compilation Errors
 
 Update Rust to the latest stable version:
+
 ```bash
 rustup update stable
 ```
@@ -315,6 +323,7 @@ rustup update stable
 ### Node.js/npm Errors
 
 Clear npm cache and reinstall:
+
 ```bash
 cd frontend
 rm -rf node_modules package-lock.json
@@ -324,6 +333,7 @@ npm install
 ### Python Virtual Environment Issues
 
 Recreate the virtual environment:
+
 ```bash
 cd backend
 rm -rf venv
@@ -335,6 +345,7 @@ pip install -r requirements.txt
 ### PyInstaller Build Fails
 
 Ensure PyInstaller is installed:
+
 ```bash
 pip install pyinstaller
 ```
@@ -342,6 +353,7 @@ pip install pyinstaller
 ### Tauri Build Fails on Linux
 
 Install all required development libraries:
+
 ```bash
 sudo apt-get install -y \
     libwebkit2gtk-4.0-dev \
@@ -353,8 +365,9 @@ sudo apt-get install -y \
 
 ### macOS
 
-1. Drag Hotseat AI from Applications to Trash
+1. Drag HotSeatAI from Applications to Trash
 2. Optionally delete data:
+
    ```bash
    rm -rf ~/Library/Application\ Support/hotseat-ai/
    ```
@@ -362,21 +375,24 @@ sudo apt-get install -y \
 ### Windows
 
 1. Open Settings > Apps
-2. Find Hotseat AI and click Uninstall
+2. Find HotSeatAI and click Uninstall
 3. Optionally delete data:
    - Delete `%APPDATA%\hotseat-ai\`
 
 ### Linux
 
 **DEB package:**
+
 ```bash
 sudo apt-get remove hotseat-ai
 ```
 
 **AppImage:**
+
 - Simply delete the AppImage file
 
 **Data cleanup:**
+
 ```bash
 rm -rf ~/.config/hotseat-ai/
 ```

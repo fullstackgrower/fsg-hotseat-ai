@@ -1,9 +1,9 @@
 """
-Hotseat AI - Interview Practice Simulator
+HotSeatAI - Interview Practice Simulator
 
 An AI-powered interview practice application with real-time feedback.
 All processing runs locally for complete privacy.
 """
 
-__version__ = "0.1.0"
-__author__ = "Hotseat AI Team"
+__version__ = "0.1.2"
+__author__ = "HotSeatAI Team"

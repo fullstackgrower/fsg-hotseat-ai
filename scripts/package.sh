@@ -1,5 +1,5 @@
 #!/bin/bash
-# Cross-platform packaging script for Hotseat AI
+# Cross-platform packaging script for HotSeatAI
 # This script builds the complete application for distribution
 
 set -e
@@ -8,7 +8,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 
 echo "================================================"
-echo "  Hotseat AI - Application Packager"
+echo "  HotSeatAI - Application Packager"
 echo "================================================"
 echo ""
 
@@ -146,29 +146,29 @@ if [ "$BUILD_TAURI" = true ]; then
         echo "---------------------------------------------"
 
         if [ "$RELEASE" = true ]; then
-            APP_BUNDLE="$PROJECT_ROOT/src-tauri/target/release/bundle/macos/Hotseat AI.app"
+            APP_BUNDLE="$PROJECT_ROOT/src-tauri/target/release/bundle/macos/HotSeatAI.app"
         else
-            APP_BUNDLE="$PROJECT_ROOT/src-tauri/target/debug/bundle/macos/Hotseat AI.app"
+            APP_BUNDLE="$PROJECT_ROOT/src-tauri/target/debug/bundle/macos/HotSeatAI.app"
         fi
 
         if [ -d "$APP_BUNDLE" ]; then
             INFO_PLIST="$APP_BUNDLE/Contents/Info.plist"
 
             # Add camera permission description
-            /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Hotseat AI needs camera access to analyze your body language and eye contact during interview practice.'" "$INFO_PLIST" 2>/dev/null || \
-            /usr/libexec/PlistBuddy -c "Set :NSCameraUsageDescription 'Hotseat AI needs camera access to analyze your body language and eye contact during interview practice.'" "$INFO_PLIST"
+            /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'HotSeatAI needs camera access to analyze your body language and eye contact during interview practice.'" "$INFO_PLIST" 2>/dev/null || \
+            /usr/libexec/PlistBuddy -c "Set :NSCameraUsageDescription 'HotSeatAI needs camera access to analyze your body language and eye contact during interview practice.'" "$INFO_PLIST"
 
             # Add microphone permission description
-            /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'Hotseat AI needs microphone access to transcribe your responses and provide feedback during interview practice.'" "$INFO_PLIST" 2>/dev/null || \
-            /usr/libexec/PlistBuddy -c "Set :NSMicrophoneUsageDescription 'Hotseat AI needs microphone access to transcribe your responses and provide feedback during interview practice.'" "$INFO_PLIST"
+            /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'HotSeatAI needs microphone access to transcribe your responses and provide feedback during interview practice.'" "$INFO_PLIST" 2>/dev/null || \
+            /usr/libexec/PlistBuddy -c "Set :NSMicrophoneUsageDescription 'HotSeatAI needs microphone access to transcribe your responses and provide feedback during interview practice.'" "$INFO_PLIST"
 
             echo "Privacy permissions added to Info.plist"
 
             # Copy to /Applications
             echo "Installing to /Applications..."
-            rm -rf "/Applications/Hotseat AI.app"
+            rm -rf "/Applications/HotSeatAI.app"
             cp -R "$APP_BUNDLE" /Applications/
-            echo "Installed: /Applications/Hotseat AI.app"
+            echo "Installed: /Applications/HotSeatAI.app"
         else
             echo "Warning: App bundle not found at $APP_BUNDLE"
         fi

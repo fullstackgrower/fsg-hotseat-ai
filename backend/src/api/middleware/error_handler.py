@@ -1,8 +1,8 @@
-"""Error handling middleware for Hotseat AI."""
+"""Error handling middleware for HotSeatAI."""
 
 import logging
 import traceback
-from typing import Callable
+from collections.abc import Callable
 
 from fastapi import Request, Response
 from fastapi.responses import JSONResponse
@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 
 
 class HotseatError(Exception):
-    """Base exception for Hotseat AI."""
+    """Base exception for HotSeatAI."""
 
     def __init__(
         self,

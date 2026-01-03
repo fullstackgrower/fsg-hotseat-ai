@@ -1,6 +1,6 @@
 # Release Process
 
-This document describes the release process for Hotseat AI, following semantic versioning and best practices.
+This document describes the release process for HotSeatAI, following semantic versioning and best practices.
 
 ## Version Numbering
 

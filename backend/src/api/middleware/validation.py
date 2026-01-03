@@ -1,14 +1,17 @@
-"""Request validation middleware for Hotseat AI."""
+"""Request validation middleware for HotSeatAI."""
 
 import re
 from typing import Optional
 
 from pydantic import BaseModel, Field, field_validator
 
-
 # Common validation patterns
-UUID_PATTERN = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
-NAME_PATTERN = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9\s\-_]{0,98}[a-zA-Z0-9]$|^[a-zA-Z0-9]$")
+UUID_PATTERN = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I
+)
+NAME_PATTERN = re.compile(
+    r"^[a-zA-Z0-9][a-zA-Z0-9\s\-_]{0,98}[a-zA-Z0-9]$|^[a-zA-Z0-9]$"
+)
 
 
 def validate_uuid(value: str) -> str:

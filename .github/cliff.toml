@@ -4,7 +4,7 @@
 [changelog]
 header = """
 # Changelog\n
-All notable changes to Hotseat AI will be documented in this file.\n
+All notable changes to HotSeatAI will be documented in this file.\n
 """
 body = """
 {% if version %}\
