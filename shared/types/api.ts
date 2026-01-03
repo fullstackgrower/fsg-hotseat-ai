@@ -133,6 +133,8 @@ export interface InterviewSession {
   question_distribution?: string | null;
   target_role?: string | null;
   grading_scale?: GradingScale | null;
+  // Score from performance report (if completed)
+  score?: number | null;
 }
 
 // Question type weights for customizing interview question distribution

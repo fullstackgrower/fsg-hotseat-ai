@@ -11,6 +11,7 @@ from ...models import JobDescription, ResumeSource, ResumeVersion, UserProfile, 
 from ...storage.database import get_db
 from ...services import JDAnalyzer, ResumeParser
 from .resume_versions import save_resume_file
+from ..utils import to_utc_isoformat
 
 router = APIRouter()
 
@@ -203,7 +204,7 @@ async def create_job_description(
         extracted_requirements=job.extracted_requirements,
         key_skills=job.key_skills,
         question_themes=job.question_themes,
-        created_at=job.created_at.isoformat(),
+        created_at=to_utc_isoformat(job.created_at),
         skill_match=_get_skill_match_summary(job),
     )
 
@@ -278,7 +279,7 @@ async def list_job_descriptions(
             extracted_requirements=j.extracted_requirements,
             key_skills=j.key_skills,
             question_themes=j.question_themes,
-            created_at=j.created_at.isoformat(),
+            created_at=to_utc_isoformat(j.created_at),
             skill_match=_get_skill_match_summary(j),
         )
         for j in jobs
@@ -370,7 +371,7 @@ async def get_job_description(
         extracted_requirements=job.extracted_requirements,
         key_skills=job.key_skills,
         question_themes=job.question_themes,
-        created_at=job.created_at.isoformat(),
+        created_at=to_utc_isoformat(job.created_at),
         skill_match=_get_skill_match_summary(job),
     )
 

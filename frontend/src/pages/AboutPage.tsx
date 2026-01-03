@@ -107,8 +107,8 @@ const steps = [
 ];
 
 const technologies = [
-  { name: 'Gemma 2 (9B)', description: 'Interview responses, question generation, resume analysis, and performance evaluation', category: 'ai' },
-  { name: 'Qwen 2.5 (7B)', description: 'Fast follow-up questions, real-time conversation, and ATS optimization', category: 'ai' },
+  { name: 'Gemma 3 (4B)', description: 'Primary LLM for interview responses, question generation, resume analysis, and evaluation', category: 'ai' },
+  { name: 'Qwen 2.5 (3B)', description: 'Lightweight fallback LLM option with faster response times', category: 'ai' },
   { name: 'Ollama', description: 'Local LLM runtime - all AI processing happens privately on your device', category: 'core' },
   { name: 'whisper.cpp', description: 'Fast, accurate speech-to-text transcription', category: 'core' },
   { name: 'Kokoro TTS', description: 'Natural voice synthesis for realistic interviewer speech', category: 'core' },

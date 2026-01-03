@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ...models import InterviewerPersona, UserProfile, Gender, InterviewMode, generate_uuid
 from ...models.persona import DEFAULT_PERSONAS, TEMPLATE_PERSONAS
 from ...storage.database import get_db
+from ..utils import to_utc_isoformat
 
 router = APIRouter()
 
@@ -121,7 +122,7 @@ async def list_personas(
             role=p.role,
             avatar_path=p.avatar_path,
             voice_model=p.voice_model,
-            created_at=p.created_at.isoformat(),
+            created_at=to_utc_isoformat(p.created_at),
             profile_id=p.profile_id,
             company=p.company,
             is_template=p.is_template,
@@ -175,7 +176,7 @@ async def create_persona(
         role=persona.role,
         avatar_path=persona.avatar_path,
         voice_model=persona.voice_model,
-        created_at=persona.created_at.isoformat(),
+        created_at=to_utc_isoformat(persona.created_at),
         profile_id=persona.profile_id,
         company=persona.company,
         is_template=persona.is_template,
@@ -211,7 +212,7 @@ async def get_persona(
         role=persona.role,
         avatar_path=persona.avatar_path,
         voice_model=persona.voice_model,
-        created_at=persona.created_at.isoformat(),
+        created_at=to_utc_isoformat(persona.created_at),
         profile_id=persona.profile_id,
         company=persona.company,
         is_template=persona.is_template,
@@ -338,7 +339,7 @@ async def create_persona_from_template(
             role=existing.role,
             avatar_path=existing.avatar_path,
             voice_model=existing.voice_model,
-            created_at=existing.created_at.isoformat(),
+            created_at=to_utc_isoformat(existing.created_at),
             profile_id=existing.profile_id,
             company=existing.company,
             is_template=existing.is_template,
@@ -368,7 +369,7 @@ async def create_persona_from_template(
         role=persona.role,
         avatar_path=persona.avatar_path,
         voice_model=persona.voice_model,
-        created_at=persona.created_at.isoformat(),
+        created_at=to_utc_isoformat(persona.created_at),
         profile_id=persona.profile_id,
         company=persona.company,
         is_template=persona.is_template,
