@@ -299,9 +299,9 @@ export default function InterviewSessionPage() {
     }
 
     return (
-        <div className="h-screen bg-slate-950 text-slate-50 flex flex-col overflow-hidden">
+        <div className="h-screen bg-gray-100 dark:bg-gray-950 text-gray-900 dark:text-gray-50 flex flex-col overflow-hidden">
             {/* Header */}
-            <header className="bg-slate-900 border-b border-slate-800 px-6 py-4 flex-shrink-0 z-10">
+            <header className="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 px-6 py-4 flex-shrink-0 z-10">
                 <div className="flex items-center justify-between">
                     <div className="flex flex-col">
                         <span className="text-[10px] font-bold text-blue-400 uppercase tracking-widest mb-1">Interview Session</span>
@@ -326,16 +326,16 @@ export default function InterviewSessionPage() {
 
                     <div className="flex items-center gap-6">
                         <div className="flex flex-col items-end">
-                            <span className="text-[10px] text-slate-500 uppercase font-medium">Duration</span>
-                            <span className="text-xl font-mono font-semibold text-blue-400">{formatTime(session.elapsedSeconds)}</span>
+                            <span className="text-[10px] text-gray-500 dark:text-gray-500 uppercase font-medium">Duration</span>
+                            <span className="text-xl font-mono font-semibold text-blue-600 dark:text-blue-400">{formatTime(session.elapsedSeconds)}</span>
                         </div>
-                        <div className="h-8 w-px bg-slate-800" />
+                        <div className="h-8 w-px bg-gray-200 dark:bg-gray-800" />
                         <div className="flex items-center gap-3">
                             <span className={`w-2.5 h-2.5 rounded-full ${
-                                session.phase === 'ended' ? 'bg-slate-500' :
+                                session.phase === 'ended' ? 'bg-gray-400 dark:bg-gray-500' :
                                 session.isConnected ? 'bg-green-500 animate-pulse' : 'bg-red-500'
                             }`} />
-                            <span className="text-xs font-semibold text-slate-400">
+                            <span className="text-xs font-semibold text-gray-500 dark:text-gray-400">
                                 {session.phase === 'ended' ? 'Ended' : session.isConnected ? 'Live' : 'Offline'}
                             </span>
                         </div>
@@ -350,24 +350,24 @@ export default function InterviewSessionPage() {
                     {/* ROW 1: Interviewer Engine | Live Video | Candidate Session Controls */}
 
                     {/* Interviewer Engine (Left - 3 cols) */}
-                    <aside className="col-span-3 bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col">
+                    <aside className="col-span-3 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-5 flex flex-col">
                         {/* Name, Role, and Company - Centered */}
-                        <div className="text-center border-b border-slate-800 pb-4 mb-4">
+                        <div className="text-center border-b border-gray-200 dark:border-gray-800 pb-4 mb-4">
                             <h3 className="font-bold text-xl">{persona?.name || 'Interviewer'}</h3>
-                            <p className="text-sm text-slate-400 uppercase tracking-wider">{persona?.role || 'AI Interviewer'}</p>
-                            <p className="text-xs text-slate-500 mt-1">{persona?.company || defaultCompanyName || 'Interview Practice'}</p>
+                            <p className="text-sm text-gray-500 dark:text-gray-400 uppercase tracking-wider">{persona?.role || 'AI Interviewer'}</p>
+                            <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">{persona?.company || defaultCompanyName || 'Interview Practice'}</p>
                         </div>
 
                         {/* Interview Role Info */}
                         {currentSession?.target_role && (
-                            <div className="bg-slate-800/50 rounded-xl p-3 mb-4 border border-slate-700/50">
-                                <div className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Interviewing For</div>
-                                <p className="text-sm text-slate-300">{formatTargetRole(currentSession.target_role)}</p>
+                            <div className="bg-gray-100 dark:bg-gray-800/50 rounded-xl p-3 mb-4 border border-gray-200 dark:border-gray-700/50">
+                                <div className="text-[10px] font-bold text-gray-500 dark:text-gray-500 uppercase tracking-widest mb-1">Interviewing For</div>
+                                <p className="text-sm text-gray-700 dark:text-gray-300">{formatTargetRole(currentSession.target_role)}</p>
                             </div>
                         )}
 
                         {/* STATUS Label */}
-                        <div className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-3">Status</div>
+                        <div className="text-xs font-bold text-gray-500 dark:text-gray-500 uppercase tracking-widest mb-3">Status</div>
 
                         {/* 2x2 Status Grid */}
                         <div className="grid grid-cols-2 gap-3 flex-1">
@@ -394,16 +394,16 @@ export default function InterviewSessionPage() {
                         </div>
 
                         {/* Video / Audio Row */}
-                        <div className="grid grid-cols-2 gap-3 pt-4 mt-auto border-t border-slate-800">
-                            <div className="bg-slate-950 rounded-lg p-3 border border-slate-800/50 text-center">
+                        <div className="grid grid-cols-2 gap-3 pt-4 mt-auto border-t border-gray-200 dark:border-gray-800">
+                            <div className="bg-gray-50 dark:bg-gray-950 rounded-lg p-3 border border-gray-200 dark:border-gray-800/50 text-center">
                                 <span className="text-sm font-semibold block">Video</span>
-                                <span className={`text-xs ${videoEnabled ? 'text-green-400' : 'text-slate-500'}`}>
+                                <span className={`text-xs ${videoEnabled ? 'text-green-500 dark:text-green-400' : 'text-gray-400 dark:text-gray-500'}`}>
                                     {videoEnabled ? 'ON' : 'OFF'}
                                 </span>
                             </div>
-                            <div className="bg-slate-950 rounded-lg p-3 border border-slate-800/50 text-center">
+                            <div className="bg-gray-50 dark:bg-gray-950 rounded-lg p-3 border border-gray-200 dark:border-gray-800/50 text-center">
                                 <span className="text-sm font-semibold block">Audio</span>
-                                <span className={`text-xs ${session.isTranscribing ? 'text-green-400' : 'text-slate-500'}`}>
+                                <span className={`text-xs ${session.isTranscribing ? 'text-green-500 dark:text-green-400' : 'text-gray-400 dark:text-gray-500'}`}>
                                     {session.isTranscribing ? 'ON' : 'OFF'}
                                 </span>
                             </div>
@@ -411,7 +411,7 @@ export default function InterviewSessionPage() {
                     </aside>
 
                     {/* Live Video (Center - 6 cols) */}
-                    <div className="col-span-6 row-span-1 bg-slate-950 rounded-2xl overflow-hidden border border-slate-800 shadow-inner relative">
+                    <div className="col-span-6 row-span-1 bg-gray-900 dark:bg-gray-950 rounded-2xl overflow-hidden border border-gray-300 dark:border-gray-800 shadow-inner relative">
                         <VideoFeed
                             isActive={videoEnabled && !session.isVideoDegraded}
                             showOverlay={false}
@@ -426,8 +426,8 @@ export default function InterviewSessionPage() {
                     </div>
 
                     {/* Candidate Session Controls (Right - 3 cols) */}
-                    <div className="col-span-3 row-span-1 bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col">
-                        <h3 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-4 text-center">Candidate Session Controls</h3>
+                    <div className="col-span-3 row-span-1 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-5 flex flex-col">
+                        <h3 className="text-sm font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-4 text-center">Candidate Session Controls</h3>
 
                         <div className="flex-1 flex flex-col justify-center space-y-3">
                             {/* Main interview controls - always show Submit Answer / Skip Question */}
@@ -436,7 +436,7 @@ export default function InterviewSessionPage() {
                                 variant="primary"
                                 className={`w-full font-bold py-5 rounded-xl text-base uppercase tracking-wide ${
                                     session.phase === 'candidate_questions'
-                                        ? 'bg-slate-700 text-slate-500 cursor-not-allowed'
+                                        ? 'bg-gray-300 dark:bg-gray-700 text-gray-500 dark:text-gray-500 cursor-not-allowed'
                                         : 'bg-blue-600 hover:bg-blue-500 text-white'
                                 }`}
                                 onClick={() => session.nextQuestion()}
@@ -448,8 +448,8 @@ export default function InterviewSessionPage() {
                                 variant="secondary"
                                 className={`w-full font-bold py-3 rounded-xl text-sm ${
                                     session.phase === 'candidate_questions'
-                                        ? 'bg-slate-800/30 border-slate-700 text-slate-600 cursor-not-allowed'
-                                        : 'bg-slate-800/50 hover:bg-slate-800 border-slate-700 text-slate-400'
+                                        ? 'bg-gray-100 dark:bg-gray-800/30 border-gray-300 dark:border-gray-700 text-gray-400 dark:text-gray-600 cursor-not-allowed'
+                                        : 'bg-gray-100 dark:bg-gray-800/50 hover:bg-gray-200 dark:hover:bg-gray-800 border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-400'
                                 }`}
                                 onClick={() => session.skipQuestion()}
                                 disabled={!session.isActive || session.phase === 'closing' || session.phase === 'candidate_questions'}
@@ -496,13 +496,13 @@ export default function InterviewSessionPage() {
                     {/* ROW 2: Live Transcription Log | Candidate Questions */}
 
                     {/* Live Transcription Log (Left - 9 cols) */}
-                    <div className="col-span-9 row-span-1 bg-slate-900 border border-slate-800 rounded-2xl flex flex-col overflow-hidden">
-                        <div className="px-6 py-4 border-b border-slate-800 flex justify-between items-center bg-slate-900/50">
+                    <div className="col-span-9 row-span-1 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl flex flex-col overflow-hidden">
+                        <div className="px-6 py-4 border-b border-gray-200 dark:border-gray-800 flex justify-between items-center bg-gray-50 dark:bg-gray-900/50">
                             <div className="flex items-center gap-3">
                                 <div className="w-2 h-2 rounded-full bg-blue-500" />
-                                <h3 className="text-sm font-bold text-slate-400 uppercase tracking-wider">Live Transcription Log</h3>
+                                <h3 className="text-sm font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Live Transcription Log</h3>
                             </div>
-                            <span className="text-[10px] text-slate-500 font-medium">
+                            <span className="text-[10px] text-gray-400 dark:text-gray-500 font-medium">
                                 {transcriptEntries.length} messages
                             </span>
                         </div>
@@ -520,28 +520,28 @@ export default function InterviewSessionPage() {
                                         <div key={index}>
                                             {showSeparator && (
                                                 <div className="flex items-center gap-3 my-4">
-                                                    <div className="flex-1 h-px bg-slate-700" />
-                                                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">
+                                                    <div className="flex-1 h-px bg-gray-200 dark:bg-gray-700" />
+                                                    <span className="text-[10px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest">
                                                         {currentPhaseGroup}
                                                     </span>
-                                                    <div className="flex-1 h-px bg-slate-700" />
+                                                    <div className="flex-1 h-px bg-gray-200 dark:bg-gray-700" />
                                                 </div>
                                             )}
                                             <div
                                                 className={`flex flex-col gap-1 max-w-[80%] ${entry.speaker === 'interviewer' ? 'mr-auto' : 'ml-auto items-end'}`}
                                             >
                                                 <div className={`flex items-center gap-2 px-1 ${entry.speaker === 'interviewer' ? 'flex-row' : 'flex-row-reverse'}`}>
-                                                    <span className={`text-[10px] font-bold uppercase tracking-wider ${entry.speaker === 'interviewer' ? 'text-blue-400' : 'text-emerald-400'}`}>
+                                                    <span className={`text-[10px] font-bold uppercase tracking-wider ${entry.speaker === 'interviewer' ? 'text-blue-600 dark:text-blue-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
                                                         {entry.speaker === 'interviewer' ? (persona?.name || 'Interviewer') : 'You'}
                                                     </span>
-                                                    <span className="text-[9px] text-slate-600">
+                                                    <span className="text-[9px] text-gray-400 dark:text-gray-600">
                                                         {new Date(entry.timestamp_ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                                                     </span>
                                                 </div>
 
                                                 <div className={`py-3 px-5 rounded-xl text-sm leading-relaxed ${entry.speaker === 'interviewer'
-                                                    ? 'bg-slate-800 text-slate-100 rounded-tl-none border border-slate-700/50'
-                                                    : 'bg-emerald-900/10 text-emerald-50 rounded-tr-none border border-emerald-500/10 text-right'
+                                                    ? 'bg-gray-100 dark:bg-gray-800 text-gray-800 dark:text-gray-100 rounded-tl-none border border-gray-200 dark:border-gray-700/50'
+                                                    : 'bg-emerald-50 dark:bg-emerald-900/10 text-emerald-800 dark:text-emerald-50 rounded-tr-none border border-emerald-200 dark:border-emerald-500/10 text-right'
                                                     }`}>
                                                     {entry.text}
                                                 </div>
@@ -550,8 +550,8 @@ export default function InterviewSessionPage() {
                                     );
                                 })
                             ) : (
-                                <div className="h-full flex flex-col items-center justify-center text-slate-700 space-y-3">
-                                    <div className="w-10 h-10 rounded-full border border-slate-800 border-t-blue-500 animate-spin" />
+                                <div className="h-full flex flex-col items-center justify-center text-gray-400 dark:text-gray-700 space-y-3">
+                                    <div className="w-10 h-10 rounded-full border border-gray-300 dark:border-gray-800 border-t-blue-500 animate-spin" />
                                     <p className="text-[10px] font-bold uppercase tracking-widest opacity-50">Connecting...</p>
                                 </div>
                             )}
@@ -559,34 +559,34 @@ export default function InterviewSessionPage() {
                         </div>
 
                         {session.isTranscribing && (
-                            <div className="bg-emerald-500/5 px-6 py-2 border-t border-slate-800/50 flex items-center gap-3">
+                            <div className="bg-emerald-50 dark:bg-emerald-500/5 px-6 py-2 border-t border-gray-200 dark:border-gray-800/50 flex items-center gap-3">
                                 <div className="flex gap-1">
                                     <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-bounce [animation-delay:-0.3s]"></span>
                                     <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-bounce [animation-delay:-0.15s]"></span>
                                     <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-bounce"></span>
                                 </div>
-                                <span className="text-[10px] font-bold text-emerald-500/80 uppercase tracking-widest">Listening...</span>
+                                <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-500/80 uppercase tracking-widest">Listening...</span>
                             </div>
                         )}
                     </div>
 
                     {/* Candidate Questions (Right - 3 cols) */}
-                    <div className="col-span-3 bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col">
-                        <h3 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-4 text-center">Candidate Questions</h3>
+                    <div className="col-span-3 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-5 flex flex-col">
+                        <h3 className="text-sm font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-4 text-center">Candidate Questions</h3>
 
                         {/* Info Box */}
                         <div className={`p-4 rounded-xl mb-4 ${session.phase === 'candidate_questions'
-                            ? 'bg-blue-900/10 border border-blue-500/20'
-                            : 'bg-slate-800/50 border border-slate-700'}`}>
+                            ? 'bg-blue-50 dark:bg-blue-900/10 border border-blue-200 dark:border-blue-500/20'
+                            : 'bg-gray-100 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700'}`}>
                             <p className={`text-xs font-medium text-center ${session.phase === 'candidate_questions'
-                                ? 'text-blue-400'
-                                : 'text-slate-500'}`}>
+                                ? 'text-blue-600 dark:text-blue-400'
+                                : 'text-gray-500 dark:text-gray-500'}`}>
                                 Ask questions about the role, team, or company.
                             </p>
                         </div>
 
                         {/* Hint Text */}
-                        <div className="text-xs text-slate-500 text-center mb-4">
+                        <div className="text-xs text-gray-500 dark:text-gray-500 text-center mb-4">
                             {session.phase === 'candidate_questions'
                                 ? 'Speak clearly when the interviewer is listening.'
                                 : 'Available after the main interview questions.'}
@@ -598,7 +598,7 @@ export default function InterviewSessionPage() {
                                 variant="primary"
                                 className={`w-full font-bold py-4 rounded-xl transition-all ${session.phase === 'candidate_questions' && session.isActive
                                     ? 'bg-blue-600 hover:bg-blue-500 text-white'
-                                    : 'bg-slate-700 text-slate-500 cursor-not-allowed'}`}
+                                    : 'bg-gray-300 dark:bg-gray-700 text-gray-500 dark:text-gray-500 cursor-not-allowed'}`}
                                 onClick={() => session.nextQuestion()}
                                 disabled={session.phase !== 'candidate_questions' || !session.isActive}
                             >
@@ -607,8 +607,8 @@ export default function InterviewSessionPage() {
                             <Button
                                 variant="secondary"
                                 className={`w-full font-bold py-3 rounded-xl transition-all ${session.phase === 'candidate_questions'
-                                    ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-300'
-                                    : 'bg-slate-800/50 border-slate-700 text-slate-600 cursor-not-allowed'}`}
+                                    ? 'bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300'
+                                    : 'bg-gray-100 dark:bg-gray-800/50 border-gray-300 dark:border-gray-700 text-gray-400 dark:text-gray-600 cursor-not-allowed'}`}
                                 onClick={() => session.finishCandidateQuestions()}
                                 disabled={session.phase !== 'candidate_questions'}
                             >
@@ -625,14 +625,14 @@ export default function InterviewSessionPage() {
 // Helper Components
 function StatusPill({ label, active, color }: { label: string; active: boolean; color: 'blue' | 'green' | 'yellow' }) {
     const styles = {
-        blue: active ? 'bg-blue-500/10 text-blue-400 border-blue-500/30' : 'bg-transparent text-slate-600 border-slate-800',
-        green: active ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30' : 'bg-transparent text-slate-600 border-slate-800',
-        yellow: active ? 'bg-yellow-500/10 text-yellow-500 border-yellow-500/30' : 'bg-transparent text-slate-600 border-slate-800',
+        blue: active ? 'bg-blue-100 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-300 dark:border-blue-500/30' : 'bg-transparent text-gray-400 dark:text-gray-600 border-gray-200 dark:border-gray-800',
+        green: active ? 'bg-emerald-100 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-300 dark:border-emerald-500/30' : 'bg-transparent text-gray-400 dark:text-gray-600 border-gray-200 dark:border-gray-800',
+        yellow: active ? 'bg-yellow-100 dark:bg-yellow-500/10 text-yellow-600 dark:text-yellow-500 border-yellow-300 dark:border-yellow-500/30' : 'bg-transparent text-gray-400 dark:text-gray-600 border-gray-200 dark:border-gray-800',
     };
 
     return (
         <div className={`py-2 px-3 rounded-xl border text-[11px] font-semibold transition-all duration-300 flex items-center gap-2 ${styles[color]}`}>
-            <div className={`w-1.5 h-1.5 rounded-full ${active ? (color === 'blue' ? 'bg-blue-400' : color === 'green' ? 'bg-emerald-400' : 'bg-yellow-500') : 'bg-slate-800'} ${active && 'animate-pulse'}`} />
+            <div className={`w-1.5 h-1.5 rounded-full ${active ? (color === 'blue' ? 'bg-blue-500 dark:bg-blue-400' : color === 'green' ? 'bg-emerald-500 dark:bg-emerald-400' : 'bg-yellow-500') : 'bg-gray-300 dark:bg-gray-800'} ${active && 'animate-pulse'}`} />
             {label}
         </div>
     );
@@ -645,7 +645,7 @@ function ControlButton({ onClick, active, label, disabled }: { onClick: () => vo
             disabled={disabled}
             className={`text-[11px] font-bold py-2.5 px-4 rounded-xl border transition-all ${active
                 ? 'bg-blue-500 text-white border-blue-400 shadow-md shadow-blue-900/20'
-                : 'bg-slate-800/50 border-slate-700 text-slate-400 hover:text-slate-300 hover:bg-slate-800'
+                : 'bg-gray-100 dark:bg-gray-800/50 border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-800'
                 } disabled:opacity-30`}
         >
             {label}
