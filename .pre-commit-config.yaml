@@ -65,21 +65,14 @@ repos:
         args: ['--fix']
         files: ^backend/
 
-  # Secrets detection
-  - repo: https://github.com/Yelp/detect-secrets
-    rev: v1.4.0
-    hooks:
-      - id: detect-secrets
-        name: Detect secrets
-        args: ['--baseline', '.secrets.baseline']
-        exclude: package-lock\.json|\.secrets\.baseline
-
-  # Security check for common issues
+  # Secrets detection - gitleaks (simpler, no baseline needed)
   - repo: https://github.com/zricethezav/gitleaks
     rev: v8.18.1
     hooks:
       - id: gitleaks
         name: Gitleaks secret scan
+        args: ['--no-banner']
+        exclude: \.secrets\.baseline
 
   # Markdown linting
   - repo: https://github.com/igorshubovych/markdownlint-cli

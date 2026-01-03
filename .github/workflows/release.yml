@@ -10,30 +10,63 @@ on:
         description: 'Version to release (e.g., 1.0.0)'
         required: true
         type: string
+      prerelease:
+        description: 'Mark as pre-release'
+        required: false
+        type: boolean
+        default: false
 
 env:
   CARGO_TERM_COLOR: always
+  TAURI_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY }}
+  TAURI_KEY_PASSWORD: ${{ secrets.TAURI_KEY_PASSWORD }}
 
 jobs:
+  # Get version from tag or input
+  prepare:
+    name: Prepare Release
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - name: Determine version
+        id: version
+        run: |
+          if [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
+            VERSION="${{ github.event.inputs.version }}"
+          else
+            VERSION="${GITHUB_REF#refs/tags/v}"
+          fi
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          echo "tag=v$VERSION" >> $GITHUB_OUTPUT
+          echo "Release version: $VERSION"
+
+  # Build Python backend for all platforms
   build-backend:
     name: Build Backend (${{ matrix.platform }})
+    needs: prepare
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - platform: macos-x64
-            os: macos-latest
+            os: macos-13
             target: x86_64-apple-darwin
+            binary_ext: ""
           - platform: macos-arm64
-            os: macos-latest
+            os: macos-14
             target: aarch64-apple-darwin
+            binary_ext: ""
           - platform: linux-x64
-            os: ubuntu-latest
+            os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
+            binary_ext: ""
           - platform: windows-x64
             os: windows-latest
             target: x86_64-pc-windows-msvc
+            binary_ext: ".exe"
 
     steps:
       - name: Checkout
@@ -43,6 +76,8 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: 'backend/requirements.txt'
 
       - name: Install Python Dependencies
         working-directory: backend
@@ -53,49 +88,65 @@ jobs:
 
       - name: Build Backend Binary
         working-directory: backend
+        shell: bash
         run: |
-          pyinstaller --onefile --name hotseat-backend src/main.py
+          pyinstaller --onefile \
+            --name hotseat-backend \
+            --hidden-import=uvicorn.logging \
+            --hidden-import=uvicorn.protocols.http \
+            --hidden-import=uvicorn.protocols.websockets \
+            --hidden-import=uvicorn.lifespan.on \
+            --hidden-import=uvicorn.lifespan.off \
+            --collect-all whisper \
+            src/main.py
 
-      - name: Rename Binary (Unix)
-        if: runner.os != 'Windows'
+      - name: Prepare Binary for Tauri
+        shell: bash
         run: |
-          mv backend/dist/hotseat-backend backend/dist/hotseat-backend-${{ matrix.target }}
-
-      - name: Rename Binary (Windows)
-        if: runner.os == 'Windows'
-        run: |
-          Move-Item backend/dist/hotseat-backend.exe backend/dist/hotseat-backend-${{ matrix.target }}.exe
+          mkdir -p dist
+          if [ "${{ runner.os }}" == "Windows" ]; then
+            cp backend/dist/hotseat-backend.exe dist/hotseat-backend-${{ matrix.target }}.exe
+          else
+            cp backend/dist/hotseat-backend dist/hotseat-backend-${{ matrix.target }}
+            chmod +x dist/hotseat-backend-${{ matrix.target }}
+          fi
 
       - name: Upload Backend Artifact
         uses: actions/upload-artifact@v4
         with:
           name: backend-${{ matrix.platform }}
-          path: backend/dist/hotseat-backend-*
+          path: dist/hotseat-backend-${{ matrix.target }}${{ matrix.binary_ext }}
+          retention-days: 1
 
+  # Build Tauri app for all platforms
   build-tauri:
     name: Build Tauri (${{ matrix.platform }})
-    needs: build-backend
+    needs: [prepare, build-backend]
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - platform: macos-x64
-            os: macos-latest
+            os: macos-13
             target: x86_64-apple-darwin
-            backend-artifact: backend-macos-x64
+            backend_artifact: backend-macos-x64
+            backend_binary: hotseat-backend-x86_64-apple-darwin
           - platform: macos-arm64
-            os: macos-latest
+            os: macos-14
             target: aarch64-apple-darwin
-            backend-artifact: backend-macos-arm64
+            backend_artifact: backend-macos-arm64
+            backend_binary: hotseat-backend-aarch64-apple-darwin
           - platform: linux-x64
-            os: ubuntu-latest
+            os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
-            backend-artifact: backend-linux-x64
+            backend_artifact: backend-linux-x64
+            backend_binary: hotseat-backend-x86_64-unknown-linux-gnu
           - platform: windows-x64
             os: windows-latest
             target: x86_64-pc-windows-msvc
-            backend-artifact: backend-windows-x64
+            backend_artifact: backend-windows-x64
+            backend_binary: hotseat-backend-x86_64-pc-windows-msvc.exe
 
     steps:
       - name: Checkout
@@ -113,60 +164,175 @@ jobs:
         with:
           targets: ${{ matrix.target }}
 
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
       - name: Install Linux Dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.0-dev libayatana-appindicator3-dev librsvg2-dev
+          sudo apt-get install -y \
+            libgtk-3-dev \
+            libwebkit2gtk-4.0-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf
 
       - name: Download Backend Binary
         uses: actions/download-artifact@v4
         with:
-          name: ${{ matrix.backend-artifact }}
+          name: ${{ matrix.backend_artifact }}
           path: src-tauri/binaries
 
-      - name: Make Backend Executable (Unix)
-        if: runner.os != 'Windows'
-        run: chmod +x src-tauri/binaries/*
+      - name: Rename Backend Binary for Tauri
+        shell: bash
+        run: |
+          cd src-tauri/binaries
+          if [ "${{ runner.os }}" == "Windows" ]; then
+            mv ${{ matrix.backend_binary }} hotseat-backend-${{ matrix.target }}.exe
+          else
+            mv ${{ matrix.backend_binary }} hotseat-backend-${{ matrix.target }}
+            chmod +x hotseat-backend-${{ matrix.target }}
+          fi
+          ls -la
 
       - name: Install Frontend Dependencies
         working-directory: frontend
         run: npm ci
 
+      - name: Build Frontend
+        working-directory: frontend
+        run: npm run build
+
       - name: Build Tauri App
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         with:
           projectPath: frontend
-          tagName: v__VERSION__
-          releaseName: 'Hotseat AI v__VERSION__'
-          releaseBody: 'See the changelog for details.'
-          releaseDraft: true
-          prerelease: false
+          tauriScript: npx tauri
           args: --target ${{ matrix.target }}
 
+      - name: Upload Tauri Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: tauri-${{ matrix.platform }}
+          path: |
+            src-tauri/target/${{ matrix.target }}/release/bundle/**/*.dmg
+            src-tauri/target/${{ matrix.target }}/release/bundle/**/*.app
+            src-tauri/target/${{ matrix.target }}/release/bundle/**/*.deb
+            src-tauri/target/${{ matrix.target }}/release/bundle/**/*.AppImage
+            src-tauri/target/${{ matrix.target }}/release/bundle/**/*.msi
+            src-tauri/target/${{ matrix.target }}/release/bundle/**/*.exe
+          retention-days: 5
+
+  # Create GitHub Release with all artifacts
   create-release:
     name: Create Release
-    needs: build-tauri
+    needs: [prepare, build-tauri]
     runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/')
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Download All Artifacts
         uses: actions/download-artifact@v4
         with:
           path: artifacts
+          pattern: tauri-*
+          merge-multiple: false
+
+      - name: Organize Release Assets
+        run: |
+          mkdir -p release-assets
+
+          # Find and copy all release files
+          find artifacts -type f \( \
+            -name "*.dmg" -o \
+            -name "*.deb" -o \
+            -name "*.AppImage" -o \
+            -name "*.msi" -o \
+            -name "*.exe" \
+          \) -exec cp {} release-assets/ \;
+
+          # List all assets
+          echo "Release assets:"
+          ls -la release-assets/
+
+      - name: Generate Checksums
+        working-directory: release-assets
+        run: |
+          sha256sum * > checksums.txt
+          echo "Checksums:"
+          cat checksums.txt
+
+      - name: Generate Changelog
+        id: changelog
+        uses: orhun/git-cliff-action@v3
+        with:
+          config: .github/cliff.toml
+          args: --latest --strip header
+        env:
+          OUTPUT: CHANGELOG.md
+        continue-on-error: true
 
       - name: Create Release
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          name: Hotseat AI ${{ needs.prepare.outputs.tag }}
+          body: |
+            ## Hotseat AI ${{ needs.prepare.outputs.tag }}
+
+            ### Downloads
+
+            | Platform | Download |
+            |----------|----------|
+            | macOS (Apple Silicon) | `Hotseat-AI_*_aarch64.dmg` |
+            | macOS (Intel) | `Hotseat-AI_*_x64.dmg` |
+            | Windows | `Hotseat-AI_*_x64-setup.exe` or `.msi` |
+            | Linux (Debian/Ubuntu) | `hotseat-ai_*_amd64.deb` |
+            | Linux (AppImage) | `hotseat-ai_*_amd64.AppImage` |
+
+            ### Verify Downloads
+
+            Check `checksums.txt` to verify your download:
+            ```bash
+            sha256sum -c checksums.txt
+            ```
+
+            ### Changelog
+
+            ${{ steps.changelog.outputs.content || 'See commit history for changes.' }}
+
           draft: true
-          generate_release_notes: true
-          files: |
-            artifacts/**/*
+          prerelease: ${{ github.event.inputs.prerelease || false }}
+          files: release-assets/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Cleanup artifacts after release
+  cleanup:
+    name: Cleanup Artifacts
+    needs: create-release
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+      - name: Delete Backend Artifacts
+        uses: geekyeggo/delete-artifact@v5
+        with:
+          name: backend-*
+          failOnError: false
