@@ -84,7 +84,7 @@ type ApplicationActivity = ApiApplicationActivity;
 type JobApplication = ApiJobApplication;
 
 // Salary formatting utility - converts dollar amounts to k format (no rounding)
-function formatSalary(value: string | undefined): string {
+function formatSalary(value: string | null | undefined): string {
   if (!value) return '-';
 
   // If already in k format (e.g., "150k", "$150k-$180k"), return as-is with $ prefix

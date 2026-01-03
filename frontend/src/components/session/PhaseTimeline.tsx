@@ -52,7 +52,7 @@ export function PhaseTimeline({ currentPhase, isTransitioning, className = '' }:
                   ${status === 'completed' ? 'bg-green-500 text-white' : ''}
                   ${status === 'current' ? 'bg-blue-500 text-white' : ''}
                   ${status === 'current' && isTransitioning ? 'animate-pulse' : ''}
-                  ${status === 'upcoming' ? 'bg-gray-700 text-gray-400 border-2 border-gray-600' : ''}
+                  ${status === 'upcoming' ? 'bg-gray-200 dark:bg-gray-700 text-gray-500 dark:text-gray-400 border-2 border-gray-300 dark:border-gray-600' : ''}
                 `}
               >
                 {status === 'completed' ? (
@@ -70,9 +70,9 @@ export function PhaseTimeline({ currentPhase, isTransitioning, className = '' }:
               <span
                 className={`
                   mt-1 text-xs font-medium transition-colors
-                  ${status === 'completed' ? 'text-green-400' : ''}
-                  ${status === 'current' ? 'text-blue-400' : ''}
-                  ${status === 'upcoming' ? 'text-gray-500' : ''}
+                  ${status === 'completed' ? 'text-green-500 dark:text-green-400' : ''}
+                  ${status === 'current' ? 'text-blue-500 dark:text-blue-400' : ''}
+                  ${status === 'upcoming' ? 'text-gray-400 dark:text-gray-500' : ''}
                 `}
               >
                 <span className="hidden sm:inline">{phase.label}</span>
@@ -85,7 +85,7 @@ export function PhaseTimeline({ currentPhase, isTransitioning, className = '' }:
               <div
                 className={`
                   flex-1 h-0.5 sm:h-1 min-w-4 sm:min-w-8 max-w-12 sm:max-w-20 transition-colors duration-300
-                  ${status === 'completed' ? 'bg-green-500' : 'bg-gray-700'}
+                  ${status === 'completed' ? 'bg-green-500' : 'bg-gray-300 dark:bg-gray-700'}
                 `}
               />
             )}
@@ -113,7 +113,7 @@ export function PhaseTimelineCompact({ currentPhase, isTransitioning }: Omit<Pha
               ${isCompleted ? 'bg-green-500' : ''}
               ${isActive ? 'bg-blue-500 scale-125' : ''}
               ${isActive && isTransitioning ? 'animate-pulse' : ''}
-              ${!isCompleted && !isActive ? 'bg-gray-600' : ''}
+              ${!isCompleted && !isActive ? 'bg-gray-300 dark:bg-gray-600' : ''}
             `}
             title={phase.label}
           />
