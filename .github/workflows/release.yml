@@ -131,6 +131,7 @@ jobs:
           PYINSTALLER_ARGS="$PYINSTALLER_ARGS --hidden-import=src.storage --hidden-import=src.services"
           PYINSTALLER_ARGS="$PYINSTALLER_ARGS --hidden-import=src.models --hidden-import=src.ai"
           PYINSTALLER_ARGS="$PYINSTALLER_ARGS --hidden-import=src.data --hidden-import=src.prompts"
+          PYINSTALLER_ARGS="$PYINSTALLER_ARGS --hidden-import=aiosqlite"
           PYINSTALLER_ARGS="$PYINSTALLER_ARGS --collect-submodules src"
 
           # On macOS, exclude pywhispercpp due to dylib issues with install_name_tool
