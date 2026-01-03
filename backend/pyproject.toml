@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "hotseat-ai"
-version = "0.1.0"
+version = "0.1.2"
 description = "AI-powered interview practice simulator with real-time feedback"
 readme = "README.md"
 requires-python = ">=3.11"
