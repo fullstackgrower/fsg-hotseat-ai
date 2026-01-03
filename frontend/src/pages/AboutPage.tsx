@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import {
   Mic,
   Video,
@@ -119,6 +120,23 @@ const technologies = [
 ];
 
 export default function AboutPage() {
+  const [version, setVersion] = useState<string>('');
+
+  useEffect(() => {
+    // Dynamically import to handle non-Tauri environments
+    const loadVersion = async () => {
+      try {
+        const { getVersion } = await import('@tauri-apps/api/app');
+        const appVersion = await getVersion();
+        setVersion(appVersion);
+      } catch {
+        // Fallback for development or non-Tauri environments
+        setVersion('dev');
+      }
+    };
+    loadVersion();
+  }, []);
+
   return (
     <PageContainer
       title="About HotSeatAI"
@@ -238,7 +256,7 @@ export default function AboutPage() {
       {/* Version */}
       <div className="mt-8 text-center">
         <p className="text-sm text-gray-500 dark:text-gray-400">
-          HotSeatAI v0.1.0
+          HotSeatAI {version ? `v${version}` : ''}
         </p>
       </div>
     </PageContainer>
