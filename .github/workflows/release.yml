@@ -92,13 +92,25 @@ jobs:
         run: |
           pyinstaller --onefile \
             --name hotseat-backend \
+            --paths=. \
             --hidden-import=uvicorn.logging \
             --hidden-import=uvicorn.protocols.http \
             --hidden-import=uvicorn.protocols.websockets \
             --hidden-import=uvicorn.lifespan.on \
             --hidden-import=uvicorn.lifespan.off \
+            --hidden-import=src \
+            --hidden-import=src.main \
+            --hidden-import=src.api \
+            --hidden-import=src.api.middleware \
+            --hidden-import=src.storage \
+            --hidden-import=src.services \
+            --hidden-import=src.models \
+            --hidden-import=src.ai \
+            --hidden-import=src.data \
+            --hidden-import=src.prompts \
             --collect-all whisper \
-            src/main.py
+            --collect-submodules src \
+            run.py
 
       - name: Prepare Binary for Tauri
         shell: bash
