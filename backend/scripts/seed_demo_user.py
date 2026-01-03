@@ -9,8 +9,9 @@ Usage:
 This will create:
 - A "Demo" user profile with a sample resume
 - 3 interviewer personas
-- 3 job descriptions
-- 5 completed interview sessions with performance reports
+- 3 job descriptions with skill match analysis
+- Multiple resume versions (original, ATS-optimized, tailored for each job)
+- 5 completed interview sessions with full performance reports and transcripts
 """
 
 import asyncio
@@ -97,6 +98,67 @@ Open Source Contributions
 - Maintainer of popular React component library (2K+ GitHub stars)
 """
 
+# ATS-optimized version of the resume
+ATS_OPTIMIZED_RESUME = """ALEX JOHNSON
+Senior Software Engineer
+San Francisco, CA | alex.johnson@email.com | (555) 123-4567 | linkedin.com/in/alexjohnson
+
+PROFESSIONAL SUMMARY
+Results-driven Senior Software Engineer with 7+ years of experience in full-stack development, distributed systems, cloud architecture, and technical leadership. Expertise in Python, TypeScript, Go, and Java with proven success in designing scalable microservices, optimizing system performance, and mentoring engineering teams. AWS Certified Solutions Architect with hands-on Kubernetes experience.
+
+CORE COMPETENCIES
+- Programming Languages: Python, TypeScript, JavaScript, Go, Java, SQL
+- Web Frameworks: React, Node.js, FastAPI, Django, Express.js
+- Cloud Platforms: AWS (EC2, S3, Lambda, RDS, CloudFormation), GCP
+- DevOps & Infrastructure: Docker, Kubernetes, Terraform, CI/CD, GitHub Actions
+- Databases: PostgreSQL, MongoDB, Redis, Elasticsearch
+- System Design: Microservices Architecture, Distributed Systems, Event-Driven Architecture
+- Methodologies: Agile, Scrum, Test-Driven Development, Code Review
+
+PROFESSIONAL EXPERIENCE
+
+Senior Software Engineer
+TechCorp Inc. | San Francisco, CA | January 2021 - Present
+
+- Redesigned core API platform architecture, achieving 40% improvement in response times and $200K annual infrastructure cost savings
+- Architected real-time notification system using WebSockets and Redis pub/sub, serving 2M+ active users
+- Led migration from monolithic to microservices architecture, reducing deployment time by 60%
+- Mentored team of 4 junior engineers through code reviews, pair programming, and technical guidance
+- Established engineering best practices and coding standards adopted across 3 development teams
+
+Software Engineer
+StartupXYZ | San Francisco, CA | June 2019 - December 2020
+
+- Developed and maintained React-based customer applications with 99.9% uptime SLA
+- Built RESTful APIs using Python/FastAPI, processing 10,000+ requests per minute
+- Increased test coverage from 45% to 85% through automated testing pipeline implementation
+- Collaborated cross-functionally with product and design teams on feature delivery
+
+Software Developer
+WebAgency Co. | Oakland, CA | May 2017 - May 2019
+
+- Delivered responsive web applications for 15+ enterprise clients
+- Optimized database queries, improving page load performance by 50%
+- Contributed to agile sprint planning and retrospectives
+
+EDUCATION
+
+Bachelor of Science in Computer Science
+University of California, Berkeley | 2017
+GPA: 3.7/4.0
+
+CERTIFICATIONS
+
+- AWS Certified Solutions Architect - Associate (2023)
+- Kubernetes Certified Application Developer (CKAD) (2022)
+
+TECHNICAL PROJECTS
+
+Open Source Contributions
+- FastAPI Framework Contributor: 50+ commits to core framework
+- React Component Library Maintainer: 2,000+ GitHub stars
+"""
+
 DEMO_PERSONAS = [
     {
         "name": "Michael Chen",
@@ -158,6 +220,51 @@ Responsibilities:
 """,
         "key_skills": ["Python", "Go", "Java", "Kubernetes", "Distributed Systems", "GCP", "Microservices"],
         "question_themes": ["System Design", "Scalability", "Leadership", "Technical Problem Solving"],
+        "skill_match": {
+            "matched_skills": ["Python", "Java", "Kubernetes", "Distributed Systems", "Microservices", "AWS"],
+            "matched_percentage": 78.5,
+            "gap_skills": ["Go", "GCP"],
+            "extra_skills": ["React", "TypeScript", "FastAPI", "MongoDB"],
+        },
+        "tailored_resume": """ALEX JOHNSON
+Senior Software Engineer | Cloud & Distributed Systems Expert
+San Francisco, CA | alex.johnson@email.com | (555) 123-4567 | linkedin.com/in/alexjohnson
+
+PROFESSIONAL SUMMARY
+Senior Software Engineer with 7+ years of experience specializing in distributed systems, cloud architecture, and backend development. Proven expertise in Python and Java with extensive Kubernetes experience. Track record of designing scalable microservices serving millions of users. AWS Certified with strong foundation in cloud-native development.
+
+TECHNICAL SKILLS
+Languages: Python, Java, TypeScript, JavaScript, Go (learning), SQL
+Cloud & Infrastructure: AWS (EC2, S3, Lambda, RDS), Docker, Kubernetes, Terraform
+Distributed Systems: Microservices Architecture, Event-Driven Design, Message Queues
+Databases: PostgreSQL, Redis, MongoDB, Elasticsearch
+DevOps: CI/CD, GitHub Actions, Infrastructure as Code, Monitoring (Datadog, Grafana)
+
+RELEVANT EXPERIENCE
+
+Senior Software Engineer | TechCorp Inc. | 2021 - Present
+- Architected microservices platform processing 10M+ daily requests with 99.99% uptime
+- Led migration from monolith to Kubernetes-orchestrated microservices, reducing deployment time by 60%
+- Designed real-time notification system using Redis pub/sub serving 2M+ concurrent users
+- Reduced infrastructure costs by $200K annually through performance optimization
+- Mentored 4 engineers on distributed systems best practices and cloud architecture
+
+Software Engineer | StartupXYZ | 2019 - 2021
+- Built Python/FastAPI backend services handling 10K+ requests per minute
+- Implemented automated testing increasing coverage from 45% to 85%
+- Collaborated with cross-functional teams on product feature delivery
+
+EDUCATION
+B.S. Computer Science, UC Berkeley (GPA: 3.7/4.0)
+
+CERTIFICATIONS
+- AWS Certified Solutions Architect - Associate (2023)
+- Kubernetes Certified Application Developer (2022)
+
+OPEN SOURCE
+- FastAPI Framework Contributor (50+ commits)
+- Distributed systems blog with 5K+ monthly readers
+""",
     },
     {
         "title": "Staff Engineer",
@@ -187,6 +294,49 @@ Ruby, Go, AWS, Kubernetes, PostgreSQL, Redis, Kafka
 """,
         "key_skills": ["Ruby", "Go", "AWS", "Kubernetes", "PostgreSQL", "Kafka", "Payments", "Distributed Systems"],
         "question_themes": ["Technical Leadership", "System Reliability", "Architecture", "Cross-team Collaboration"],
+        "skill_match": {
+            "matched_skills": ["AWS", "Kubernetes", "PostgreSQL", "Redis", "Distributed Systems"],
+            "matched_percentage": 62.5,
+            "gap_skills": ["Ruby", "Go", "Kafka", "Payments"],
+            "extra_skills": ["Python", "React", "TypeScript", "FastAPI"],
+        },
+        "tailored_resume": """ALEX JOHNSON
+Staff Software Engineer | Infrastructure & Reliability
+San Francisco, CA | alex.johnson@email.com | (555) 123-4567 | linkedin.com/in/alexjohnson
+
+PROFESSIONAL SUMMARY
+Technical leader with 7+ years of experience building reliable, high-scale distributed systems. Expertise in infrastructure engineering, system design, and cross-functional collaboration. Proven ability to drive technical strategy while mentoring engineering teams. Strong foundation in AWS, Kubernetes, and database technologies with interest in payments infrastructure.
+
+TECHNICAL EXPERTISE
+Infrastructure: AWS (EC2, S3, Lambda, RDS), Kubernetes, Docker, Terraform
+Languages: Python, TypeScript, Java, SQL (eager to learn Ruby and Go)
+Databases: PostgreSQL, Redis, MongoDB, Elasticsearch
+System Design: Microservices, Event-Driven Architecture, High Availability Systems
+Leadership: Technical Strategy, Mentorship, Code Review, Architecture Reviews
+
+LEADERSHIP EXPERIENCE
+
+Senior Software Engineer | TechCorp Inc. | 2021 - Present
+- Led architecture decisions for platform serving 2M+ users with 99.99% reliability
+- Drove technical strategy for API platform redesign, improving performance by 40%
+- Mentored team of 4 engineers, establishing coding standards adopted across organization
+- Collaborated with product and business stakeholders on technical roadmap
+- Reduced infrastructure costs by $200K through optimization initiatives
+
+Software Engineer | StartupXYZ | 2019 - 2021
+- Built high-throughput APIs processing 10K+ requests per minute
+- Implemented reliability improvements achieving 99.9% uptime SLA
+- Cross-functional collaboration with product and design teams
+
+SYSTEM RELIABILITY ACHIEVEMENTS
+- Designed real-time notification system with Redis pub/sub at scale
+- Migrated monolith to microservices reducing deployment incidents by 75%
+- Established monitoring and alerting practices using Datadog and Grafana
+
+EDUCATION & CERTIFICATIONS
+B.S. Computer Science, UC Berkeley
+AWS Certified Solutions Architect | Kubernetes Certified (CKAD)
+""",
     },
     {
         "title": "Software Engineer II",
@@ -218,7 +368,122 @@ Responsibilities:
 """,
         "key_skills": ["React", "React Native", "JavaScript", "TypeScript", "GraphQL", "Mobile Development"],
         "question_themes": ["Frontend Development", "User Experience", "Performance", "Collaboration"],
+        "skill_match": {
+            "matched_skills": ["React", "JavaScript", "TypeScript"],
+            "matched_percentage": 85.0,
+            "gap_skills": ["React Native", "GraphQL", "Mobile Development"],
+            "extra_skills": ["Python", "FastAPI", "Kubernetes", "AWS"],
+        },
+        "tailored_resume": """ALEX JOHNSON
+Software Engineer | React & Frontend Specialist
+San Francisco, CA | alex.johnson@email.com | (555) 123-4567 | linkedin.com/in/alexjohnson
+
+PROFESSIONAL SUMMARY
+Software Engineer with 7+ years of experience and strong expertise in React and frontend development. Passionate about creating exceptional user experiences at scale. Experience building customer-facing applications with 99.9% uptime serving millions of users. Open source contributor with popular React component library.
+
+FRONTEND EXPERTISE
+Languages: JavaScript, TypeScript, Python, SQL
+Frameworks: React, React Native (learning), Node.js, Express.js
+UI/UX: Responsive Design, Performance Optimization, Accessibility
+Testing: Jest, React Testing Library, Cypress
+Tools: Git, GitHub Actions, Webpack, Vite
+
+RELEVANT EXPERIENCE
+
+Senior Software Engineer | TechCorp Inc. | 2021 - Present
+- Built React-based internal tools used by 500+ employees daily
+- Implemented real-time UI updates using WebSockets for notification system
+- Conducted code reviews focused on frontend best practices and clean code
+- Collaborated with design team on component library standardization
+
+Software Engineer | StartupXYZ | 2019 - 2021
+- Developed customer-facing React applications with 99.9% uptime
+- Optimized frontend performance reducing load times by 35%
+- Collaborated closely with product managers and designers on feature delivery
+- Implemented A/B testing framework for feature experimentation
+
+Software Developer | WebAgency Co. | 2017 - 2019
+- Created responsive web applications for 15+ enterprise clients
+- Built reusable React component library used across multiple projects
+
+OPEN SOURCE & COMMUNITY
+- React Component Library Maintainer: 2,000+ GitHub stars
+- Active contributor to React ecosystem projects
+- Technical blog covering React patterns and best practices
+
+EDUCATION
+B.S. Computer Science, UC Berkeley (GPA: 3.7/4.0)
+""",
     },
+]
+
+# Sample interview transcripts
+SAMPLE_TRANSCRIPTS = [
+    # Session 1 - Google interview (high score)
+    [
+        {"speaker": "interviewer", "text": "Good morning! Thanks for joining us today. I'm Michael, a Senior Engineering Manager at Google Cloud. Before we dive in, could you tell me a bit about yourself?"},
+        {"speaker": "candidate", "text": "Good morning Michael, thank you for having me. I'm Alex, a Senior Software Engineer with about 7 years of experience. I'm currently at TechCorp where I lead our API platform development. My background is primarily in distributed systems and cloud architecture, and I'm really excited about the opportunity to work on Google Cloud Platform."},
+        {"speaker": "interviewer", "text": "That's great background. Let's talk about system design. How would you approach designing a distributed cache system that needs to handle millions of requests per second?"},
+        {"speaker": "candidate", "text": "Great question. I'd start by understanding the access patterns - read-heavy versus write-heavy, and the consistency requirements. For a read-heavy system, I'd likely use a distributed cache like Redis Cluster with consistent hashing for data distribution. We'd need replication for fault tolerance, and I'd implement a cache-aside pattern where the application checks the cache first, then falls back to the database. For write operations, I'd consider write-through or write-behind caching depending on consistency needs. I've implemented similar systems at TechCorp where we achieved sub-millisecond response times for 90% of requests."},
+        {"speaker": "interviewer", "text": "Excellent breakdown. How would you handle cache invalidation in this system?"},
+        {"speaker": "candidate", "text": "Cache invalidation is definitely one of the harder problems. I'd implement a TTL-based expiration as a baseline, but for more immediate consistency, I'd use event-driven invalidation. When data changes in the primary store, we'd publish an event to a message queue like Kafka, and cache nodes would subscribe to invalidate their local copies. For cross-region scenarios, I'd consider a hierarchical approach with local and global invalidation. At TechCorp, we reduced cache inconsistency incidents by 90% after implementing this pattern."},
+        {"speaker": "interviewer", "text": "Now let's discuss leadership. Tell me about a time you had to mentor a struggling team member."},
+        {"speaker": "candidate", "text": "Last year, I worked with a junior engineer who was having trouble with our codebase complexity. Instead of just assigning simpler tasks, I set up regular pair programming sessions where we'd work through challenging problems together. I also created a documentation wiki for our system architecture, which helped the whole team. Within three months, this engineer was confidently taking on complex features independently and even started helping onboard other new team members. It taught me that investing time upfront in mentorship pays dividends."},
+        {"speaker": "interviewer", "text": "That's a great example. We're running low on time - do you have any questions for me about the role or team?"},
+        {"speaker": "candidate", "text": "Yes, I'd love to know more about the team's current technical challenges. What's the most complex distributed systems problem you're currently working on?"},
+    ],
+    # Session 2 - Stripe interview (medium score)
+    [
+        {"speaker": "interviewer", "text": "Hi there! I'm Sarah, a Staff Engineer at Stripe. Thanks for taking the time to chat today. Can you start by giving me an overview of your background?"},
+        {"speaker": "candidate", "text": "Hi Sarah, great to meet you. I'm Alex, currently a Senior Software Engineer at TechCorp. I've been in the industry for about 7 years, focusing mainly on backend systems and API development. I'm really interested in Stripe because of the technical challenges around payments infrastructure."},
+        {"speaker": "interviewer", "text": "Payments definitely has unique challenges. Tell me about a time you had to design a system with strict reliability requirements."},
+        {"speaker": "candidate", "text": "At TechCorp, I designed our notification system which needed high reliability since it handles critical alerts. We implemented... let me think... we used Redis for the pub/sub layer with persistence enabled. We also added a fallback mechanism where if real-time delivery fails, messages go to a retry queue. We achieved 99.9% delivery rate, though I think we could have done better with more redundancy."},
+        {"speaker": "interviewer", "text": "What would you do differently if you could redesign it?"},
+        {"speaker": "candidate", "text": "I'd probably add more geographic redundancy. We had issues when our primary data center had problems. I'd also implement better idempotency handling - we had some duplicate notifications early on that we had to address reactively."},
+        {"speaker": "interviewer", "text": "How do you approach learning new technologies? I noticed you don't have Ruby experience, which is part of our stack."},
+        {"speaker": "candidate", "text": "I'm actually really eager to learn Ruby. I've picked up new languages before - I learned Go recently for a side project. My approach is usually to build something practical, read well-written codebases, and pair with experienced developers. I find that my strong fundamentals in Python and general programming concepts transfer well to new languages."},
+        {"speaker": "interviewer", "text": "That's fair. Any questions for me about Stripe's engineering culture?"},
+        {"speaker": "candidate", "text": "Yes, I'm curious about how Stripe handles incident response and post-mortems. What does that process look like for the payments team?"},
+    ],
+    # Session 3 - Meta interview (highest score)
+    [
+        {"speaker": "interviewer", "text": "Welcome! I'm David, VP of Engineering. We're excited to learn more about you. Please tell me about your journey as an engineer."},
+        {"speaker": "candidate", "text": "Thank you David. I started my career at a small web agency where I learned the fundamentals of web development. From there, I joined StartupXYZ where I really grew as an engineer, working on React applications at scale. Now at TechCorp, I've moved into more of a technical leadership role, architecting systems and mentoring junior engineers. Throughout my career, I've been passionate about building products that users love and fostering collaborative engineering cultures."},
+        {"speaker": "interviewer", "text": "That's a nice progression. At Meta, user experience is paramount. How do you think about performance optimization in frontend applications?"},
+        {"speaker": "candidate", "text": "Performance is really about understanding the user's perspective. I start by measuring - using tools like Lighthouse, Core Web Vitals, and custom metrics for business-critical interactions. Then I prioritize based on impact. Common wins include code splitting to reduce initial bundle size, lazy loading for below-the-fold content, and optimizing re-renders in React with useMemo and useCallback. At StartupXYZ, we reduced Time to Interactive by 40% through these techniques. But I also believe in setting performance budgets upfront and making them part of CI/CD so we don't regress."},
+        {"speaker": "interviewer", "text": "Excellent systematic approach. How do you collaborate with designers and product managers?"},
+        {"speaker": "candidate", "text": "I believe engineering, design, and product should be partners throughout the entire process, not just at handoffs. I like to be involved early in ideation to flag technical constraints and opportunities. During development, I share work-in-progress frequently to get feedback. I've also found that building strong relationships outside of project work helps - understanding designers' and PMs' perspectives makes collaboration much smoother. At TechCorp, I started cross-functional lunch sessions where we discuss upcoming features, which has significantly improved our alignment."},
+        {"speaker": "interviewer", "text": "You've mentioned mentoring. How do you create an environment where engineers can grow?"},
+        {"speaker": "candidate", "text": "Growth happens when people feel safe to take risks and learn from failures. I try to create psychological safety by being open about my own mistakes and learnings. Practically, I pair junior engineers with stretch assignments that push them just beyond their comfort zone, while providing support. Regular one-on-ones focus on their career goals, not just project status. I also advocate for their visibility - making sure their contributions are recognized in team meetings and reviews. Seeing engineers I've mentored grow into senior roles and start mentoring others is honestly the most rewarding part of my job."},
+        {"speaker": "interviewer", "text": "That's a thoughtful approach. What questions do you have about Meta's culture or the Instagram team?"},
+        {"speaker": "candidate", "text": "I'd love to understand how Instagram balances moving fast with maintaining quality and reliability at your scale. How does the team approach that tension?"},
+    ],
+    # Session 4 - Quick start practice (lower score)
+    [
+        {"speaker": "interviewer", "text": "Hello, let's begin our practice session. Please introduce yourself."},
+        {"speaker": "candidate", "text": "Hi, I'm Alex. I work as a software engineer. I have experience with Python and JavaScript."},
+        {"speaker": "interviewer", "text": "Tell me about a challenging project you worked on."},
+        {"speaker": "candidate", "text": "Umm, we had a project where we needed to improve performance. I worked on caching and it helped. The response times got better after we added Redis."},
+        {"speaker": "interviewer", "text": "Can you elaborate on the specific improvements and how you measured them?"},
+        {"speaker": "candidate", "text": "We tracked response times before and after. They went down by like 40 percent I think. We used some monitoring tools to see the difference."},
+        {"speaker": "interviewer", "text": "How do you handle disagreements with teammates?"},
+        {"speaker": "candidate", "text": "I try to listen to their perspective and find common ground. Usually we can work it out by discussing the pros and cons."},
+        {"speaker": "interviewer", "text": "Do you have any questions for me?"},
+        {"speaker": "candidate", "text": "Not really, I think we covered everything."},
+    ],
+    # Session 5 - Google targeted (good score)
+    [
+        {"speaker": "interviewer", "text": "Good afternoon! I'm Sarah from the Cloud team. Let's start with your background."},
+        {"speaker": "candidate", "text": "Good afternoon Sarah. I'm Alex Johnson, a Senior Software Engineer with 7 years of experience. Currently I'm at TechCorp where I focus on API platform development and distributed systems. I'm particularly interested in Google Cloud because I've been working with cloud technologies throughout my career and want to work at a larger scale."},
+        {"speaker": "interviewer", "text": "Great. Can you walk me through how you would design a rate limiting system for a large-scale API?"},
+        {"speaker": "candidate", "text": "For a rate limiting system, I'd consider several approaches depending on the requirements. For simplicity, a token bucket algorithm works well - each client gets a bucket that refills at a constant rate. For distributed systems, I'd use Redis to store the token counts with atomic operations for thread safety. The key considerations are: choosing the right granularity (per user, per API key, per IP), handling burst traffic, and ensuring the rate limiter itself doesn't become a bottleneck. We'd also need to return proper headers so clients know their limit status."},
+        {"speaker": "interviewer", "text": "How would you handle the distributed nature - making sure rate limits are consistent across multiple servers?"},
+        {"speaker": "candidate", "text": "That's the tricky part. With a centralized Redis store, we get consistency but add latency and a single point of failure. An alternative is sliding window counters with eventual consistency - each server tracks locally and syncs periodically. For most use cases, slight over-allowance is acceptable. At TechCorp, we used a hybrid approach where critical limits went through Redis and less critical ones used local counters with periodic sync."},
+        {"speaker": "interviewer", "text": "Tell me about your experience with Kubernetes."},
+        {"speaker": "candidate", "text": "I've been working with Kubernetes for about 3 years. At TechCorp, I led our migration from EC2 instances to EKS. I've configured deployments, services, ingress controllers, and handled autoscaling with HPA. I'm also CKAD certified. One interesting challenge was setting up proper resource limits - we had some noisy neighbor issues initially that we solved through better resource quotas and pod priority classes."},
+        {"speaker": "interviewer", "text": "What draws you specifically to working on cloud infrastructure?"},
+        {"speaker": "candidate", "text": "I love the scale and the impact. When you're building infrastructure, you're enabling thousands of developers and millions of end users. There's also constant evolution in this space - new services, new patterns, new challenges. I find that intellectually stimulating. Plus, I enjoy the operational aspects - there's something satisfying about building systems that are resilient and self-healing."},
+    ],
 ]
 
 # Sample Q&A details for reports
@@ -308,18 +573,6 @@ async def seed_demo_user():
         db.add(profile)
         await db.flush()
 
-        # Create default resume version
-        resume_version = ResumeVersion(
-            id=generate_uuid(),
-            profile_id=profile.id,
-            name="Original Resume",
-            source=ResumeSource.PASTED.value,
-            is_default=True,
-            raw_text=DEMO_RESUME,
-            extracted_skills=profile.resume_skills,
-        )
-        db.add(resume_version)
-
         print(f"  Created profile: {profile.name} (ID: {profile.id})")
 
         # Create personas
@@ -343,7 +596,7 @@ async def seed_demo_user():
 
         await db.flush()
 
-        # Create job descriptions
+        # Create job descriptions with skill match cache
         print("Creating job descriptions...")
         jobs = []
         for j_data in DEMO_JOBS:
@@ -361,6 +614,7 @@ async def seed_demo_user():
                     "preferred": j_data["key_skills"][4:],
                     "responsibilities": j_data["question_themes"],
                 },
+                skill_match_cache=j_data.get("skill_match"),
             )
             db.add(job)
             jobs.append(job)
@@ -368,15 +622,62 @@ async def seed_demo_user():
 
         await db.flush()
 
-        # Create interview sessions with reports
+        # Create resume versions
+        print("Creating resume versions...")
+
+        # Original resume
+        original_resume = ResumeVersion(
+            id=generate_uuid(),
+            profile_id=profile.id,
+            name="Original Resume",
+            source=ResumeSource.PASTED.value,
+            is_default=False,
+            raw_text=DEMO_RESUME,
+            extracted_skills=profile.resume_skills,
+        )
+        db.add(original_resume)
+        print("  Created: Original Resume")
+
+        # ATS-optimized resume (set as default)
+        ats_resume = ResumeVersion(
+            id=generate_uuid(),
+            profile_id=profile.id,
+            name="ATS Optimized",
+            source=ResumeSource.ATS_OPTIMIZED.value,
+            is_default=True,
+            raw_text=ATS_OPTIMIZED_RESUME,
+            extracted_skills=profile.resume_skills + ["Microservices Architecture", "Event-Driven Architecture", "High Availability"],
+        )
+        db.add(ats_resume)
+        print("  Created: ATS Optimized (default)")
+
+        # Tailored resumes for each job
+        for i, job in enumerate(jobs):
+            j_data = DEMO_JOBS[i]
+            tailored_resume = ResumeVersion(
+                id=generate_uuid(),
+                profile_id=profile.id,
+                name=f"Tailored for {job.company}",
+                source=ResumeSource.TAILORED.value,
+                is_default=False,
+                job_description_id=job.id,
+                raw_text=j_data.get("tailored_resume", DEMO_RESUME),
+                extracted_skills=j_data["key_skills"],
+            )
+            db.add(tailored_resume)
+            print(f"  Created: Tailored for {job.company}")
+
+        await db.flush()
+
+        # Create interview sessions with reports and transcripts
         print("Creating interview sessions with reports...")
 
         session_configs = [
-            {"days_ago": 1, "score": 82, "persona_idx": 0, "job_idx": 0, "duration": 25, "mode": "targeted"},
-            {"days_ago": 3, "score": 75, "persona_idx": 1, "job_idx": 1, "duration": 30, "mode": "targeted"},
-            {"days_ago": 7, "score": 88, "persona_idx": 2, "job_idx": 2, "duration": 20, "mode": "quick_start"},
-            {"days_ago": 14, "score": 71, "persona_idx": 0, "job_idx": None, "duration": 30, "mode": "quick_start"},
-            {"days_ago": 21, "score": 78, "persona_idx": 1, "job_idx": 0, "duration": 25, "mode": "targeted"},
+            {"days_ago": 1, "score": 85, "persona_idx": 0, "job_idx": 0, "duration": 25, "mode": "targeted", "transcript_idx": 0},
+            {"days_ago": 3, "score": 72, "persona_idx": 1, "job_idx": 1, "duration": 30, "mode": "targeted", "transcript_idx": 1},
+            {"days_ago": 7, "score": 91, "persona_idx": 2, "job_idx": 2, "duration": 20, "mode": "quick_start", "transcript_idx": 2},
+            {"days_ago": 14, "score": 65, "persona_idx": 0, "job_idx": None, "duration": 30, "mode": "quick_start", "transcript_idx": 3},
+            {"days_ago": 21, "score": 79, "persona_idx": 1, "job_idx": 0, "duration": 25, "mode": "targeted", "transcript_idx": 4},
         ]
 
         for config in session_configs:
@@ -402,68 +703,102 @@ async def seed_demo_user():
             db.add(session)
             await db.flush()
 
+            # Create transcript
+            transcript_data = SAMPLE_TRANSCRIPTS[config["transcript_idx"]]
+            transcript_entries = []
+            for i, entry in enumerate(transcript_data):
+                entry_time = session_time + timedelta(minutes=i * 3)
+                transcript_entries.append({
+                    "id": generate_uuid(),
+                    "timestamp": entry_time.isoformat() + "Z",
+                    "speaker": entry["speaker"],
+                    "text": entry["text"],
+                    "is_final": True,
+                    "confidence": uniform(0.92, 0.99) if entry["speaker"] == "candidate" else None,
+                })
+
+            transcript = SessionTranscript(
+                id=generate_uuid(),
+                session_id=session.id,
+                entries=transcript_entries,
+            )
+            db.add(transcript)
+
             # Create performance report
             base_score = config["score"]
             report = PerformanceReport(
                 id=generate_uuid(),
                 session_id=session.id,
                 overall_score=base_score,
-                clarity_score=base_score + randint(-5, 5),
-                technical_accuracy_score=base_score + randint(-8, 8),
-                confidence_score=base_score + randint(-10, 5),
-                relevance_score=base_score + randint(-3, 7),
-                communication_score=base_score + randint(-5, 5),
-                problem_solving_score=base_score + randint(-8, 8),
-                leadership_score=base_score + randint(-10, 10),
+                clarity_score=min(100, max(0, base_score + randint(-5, 8))),
+                technical_accuracy_score=min(100, max(0, base_score + randint(-8, 10))),
+                confidence_score=min(100, max(0, base_score + randint(-10, 5))),
+                relevance_score=min(100, max(0, base_score + randint(-3, 7))),
+                communication_score=min(100, max(0, base_score + randint(-5, 8))),
+                problem_solving_score=min(100, max(0, base_score + randint(-8, 10))),
+                leadership_score=min(100, max(0, base_score + randint(-10, 10))),
                 feedback_items=[
                     {
                         "category": "communication",
-                        "score": base_score + randint(-5, 5),
-                        "feedback": "Clear and structured responses with good examples.",
-                        "suggestion": "Consider using more specific metrics when discussing achievements.",
+                        "score": min(100, max(0, base_score + randint(-5, 5))),
+                        "feedback": "Clear and structured responses with good examples." if base_score > 75 else "Responses could be more structured and detailed.",
+                        "suggestion": "Consider using more specific metrics when discussing achievements." if base_score > 75 else "Practice using the STAR method for behavioral questions.",
                     },
                     {
                         "category": "technical",
-                        "score": base_score + randint(-3, 7),
-                        "feedback": "Demonstrated strong technical knowledge in system design.",
-                        "suggestion": "Dive deeper into trade-offs when discussing architecture decisions.",
+                        "score": min(100, max(0, base_score + randint(-3, 7))),
+                        "feedback": "Demonstrated strong technical knowledge in system design." if base_score > 75 else "Technical explanations need more depth.",
+                        "suggestion": "Dive deeper into trade-offs when discussing architecture decisions." if base_score > 75 else "Prepare more detailed technical examples from your experience.",
                     },
                     {
                         "category": "behavioral",
-                        "score": base_score + randint(-8, 5),
-                        "feedback": "Good use of STAR method in behavioral responses.",
-                        "suggestion": "Add more emphasis on team collaboration aspects.",
+                        "score": min(100, max(0, base_score + randint(-8, 5))),
+                        "feedback": "Good use of STAR method in behavioral responses." if base_score > 75 else "Behavioral answers lack specific outcomes.",
+                        "suggestion": "Add more emphasis on team collaboration aspects." if base_score > 75 else "Focus on quantifying the impact of your actions.",
                     },
                 ],
                 recommendations=[
                     "Practice articulating technical trade-offs more concisely",
                     "Prepare more specific metrics for past achievements",
                     "Work on maintaining consistent energy throughout longer interviews",
+                ] if base_score > 75 else [
+                    "Structure answers using the STAR method consistently",
+                    "Prepare 5-7 strong examples from past experience",
+                    "Practice speaking more slowly and deliberately",
+                    "Research the company and role more thoroughly before interviews",
                 ],
                 strengths=[
                     "Strong technical foundation in distributed systems",
                     "Clear communication style",
                     "Good problem-solving approach",
                     "Relevant industry experience",
+                ] if base_score > 75 else [
+                    "Relevant technical background",
+                    "Willing to learn and grow",
                 ],
                 areas_for_improvement=[
                     "Could provide more quantified results",
                     "Occasionally rushed through complex explanations",
                     "Consider pausing before answering to gather thoughts",
+                ] if base_score > 75 else [
+                    "Need more structured responses",
+                    "Should provide more specific examples",
+                    "Work on technical depth in answers",
+                    "Practice answering questions more confidently",
                 ],
                 qa_details=SAMPLE_QA_DETAILS[:randint(3, 5)],
-                transcript_summary=f"The candidate demonstrated strong technical skills and communication abilities throughout the {config['duration']}-minute interview. Key discussion topics included system design, past project experiences, and leadership approaches.",
-                executive_summary=f"Overall score: {base_score}%. Strong performance with particular strength in technical discussions. Recommended areas for improvement include providing more specific metrics and taking time to structure complex answers.",
+                transcript_summary=f"The candidate demonstrated {'strong' if base_score > 75 else 'developing'} technical skills and communication abilities throughout the {config['duration']}-minute interview. Key discussion topics included system design, past project experiences, and {'leadership approaches' if base_score > 75 else 'technical fundamentals'}.",
+                executive_summary=f"Overall score: {base_score}%. {'Strong' if base_score > 75 else 'Moderate'} performance with {'particular strength in technical discussions' if base_score > 75 else 'room for improvement in structured responses'}. Recommended areas for improvement include {'providing more specific metrics and taking time to structure complex answers' if base_score > 75 else 'practicing STAR method and preparing more detailed examples'}.",
                 star_analysis={
-                    "overall_star_score": base_score + randint(-5, 5),
+                    "overall_star_score": min(100, max(0, base_score + randint(-5, 5))),
                     "behavioral_questions_count": 3,
                     "questions": [],
-                    "recommendations": ["Continue using STAR method", "Add more specific outcomes"],
+                    "recommendations": ["Continue using STAR method", "Add more specific outcomes"] if base_score > 75 else ["Practice STAR method consistently", "Focus on quantifiable results"],
                 },
                 phase_scores={
-                    "introduction": {"score": base_score + randint(-5, 10), "feedback": ["Good opening"], "qa_count": 1},
-                    "qa": {"score": base_score + randint(-3, 5), "feedback": ["Strong responses"], "qa_count": 4},
-                    "closing": {"score": base_score + randint(-5, 5), "feedback": ["Professional wrap-up"], "qa_count": 1},
+                    "introduction": {"score": min(100, max(0, base_score + randint(-5, 10))), "feedback": ["Good opening" if base_score > 75 else "Could be more engaging"], "qa_count": 1},
+                    "qa": {"score": min(100, max(0, base_score + randint(-3, 5))), "feedback": ["Strong responses" if base_score > 75 else "Need more depth"], "qa_count": 4},
+                    "closing": {"score": min(100, max(0, base_score + randint(-5, 5))), "feedback": ["Professional wrap-up" if base_score > 75 else "Asked good questions"], "qa_count": 1},
                 },
                 generated_at=end_time,
             )
@@ -475,12 +810,18 @@ async def seed_demo_user():
 
         await db.commit()
 
-        print("\nDemo user seeded successfully!")
-        print(f"  Profile: Demo")
+        print("\n" + "=" * 60)
+        print("Demo user seeded successfully!")
+        print("=" * 60)
+        print(f"\n  Profile: Demo")
         print(f"  Personas: {len(personas)}")
         print(f"  Jobs: {len(jobs)}")
-        print(f"  Sessions: {len(session_configs)}")
-        print("\nYou can now select the 'Demo' profile in the app to explore the sample data.")
+        print(f"  Resume Versions: {2 + len(jobs)} (Original, ATS Optimized, + tailored for each job)")
+        print(f"  Sessions: {len(session_configs)} (with transcripts and reports)")
+        print("\nYou can now select the 'Demo' profile in the app to explore:")
+        print("  - Resume optimization (Jobs page)")
+        print("  - Session feedback and reports (Reports page)")
+        print("  - Interview analytics and progress tracking")
 
 
 async def main():
