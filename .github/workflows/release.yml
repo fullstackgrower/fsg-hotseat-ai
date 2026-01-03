@@ -83,13 +83,21 @@ jobs:
         working-directory: backend
         run: |
           python -m pip install --upgrade pip
+          # Install pywhispercpp from source to avoid pre-built dylib issues on macOS
+          if [ "${{ runner.os }}" == "macOS" ]; then
+            pip install --no-binary pywhispercpp pywhispercpp
+          fi
           pip install -r requirements.txt
           pip install pyinstaller
 
-      - name: Strip code signatures from pywhispercpp dylibs (macOS)
+      - name: Clear PyInstaller cache and fix dylibs (macOS)
         if: runner.os == 'macOS'
         shell: bash
         run: |
+          # Clear PyInstaller cache to avoid stale cached binaries
+          echo "Clearing PyInstaller cache..."
+          rm -rf "$HOME/Library/Application Support/pyinstaller"
+
           # Find pywhispercpp dylibs and strip code signatures
           # This is needed because install_name_tool can't modify signed binaries
           SITE_PACKAGES=$(python -c "import site; print(site.getsitepackages()[0])")
