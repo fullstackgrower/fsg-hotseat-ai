@@ -6,10 +6,15 @@ Endpoints for managing job applications, including URL import functionality.
 
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, HttpUrl
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, Field, HttpUrl
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from ...models import JobApplication, UserProfile, generate_uuid
+from ...storage.database import get_db
 from ...services.url_extractor import URLExtractor
+from ..utils import to_utc_isoformat
 
 
 router = APIRouter(prefix="/profiles/{profile_id}/applications", tags=["applications"])

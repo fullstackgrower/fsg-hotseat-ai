@@ -14,6 +14,9 @@ import type {
   PerformanceReport,
   JobDescription,
   CreateJobDescriptionRequest,
+  JobApplication,
+  CreateJobApplicationRequest,
+  UpdateJobApplicationRequest,
   SystemStatus,
   ModelStatus,
   StorageStatus,
@@ -1089,6 +1092,7 @@ export interface URLImportResponse {
 }
 
 export const applications = {
+  // URL Import
   importFromUrl: (profileId: string, url: string, fallbackText?: string) =>
     request<URLImportResponse>(
       `/profiles/${profileId}/applications/import-url`,
@@ -1106,6 +1110,32 @@ export const applications = {
         body: JSON.stringify({ text }),
       }
     ),
+
+  // CRUD Operations
+  list: (profileId: string, statusFilter?: string) => {
+    const params = statusFilter ? `?status_filter=${encodeURIComponent(statusFilter)}` : '';
+    return request<JobApplication[]>(`/profiles/${profileId}/applications${params}`);
+  },
+
+  get: (profileId: string, applicationId: string) =>
+    request<JobApplication>(`/profiles/${profileId}/applications/${applicationId}`),
+
+  create: (profileId: string, data: CreateJobApplicationRequest) =>
+    request<JobApplication>(`/profiles/${profileId}/applications`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
+  update: (profileId: string, applicationId: string, data: UpdateJobApplicationRequest) =>
+    request<JobApplication>(`/profiles/${profileId}/applications/${applicationId}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+
+  delete: (profileId: string, applicationId: string) =>
+    request<void>(`/profiles/${profileId}/applications/${applicationId}`, {
+      method: 'DELETE',
+    }),
 };
 
 export { ApiError };
