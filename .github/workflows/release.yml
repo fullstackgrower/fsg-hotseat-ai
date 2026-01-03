@@ -43,6 +43,7 @@ jobs:
           echo "Release version: $VERSION"
 
   # Build Python backend for all platforms
+  # Note: macOS uses self-hosted runners (free) while Linux/Windows use GitHub-hosted
   build-backend:
     name: Build Backend (${{ matrix.platform }})
     needs: prepare
@@ -51,45 +52,62 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # macOS builds use self-hosted runners (FREE - no minute usage)
+          # To use GitHub-hosted instead, change os to: macos-13 (x64) or macos-latest (arm64)
           - platform: macos-x64
-            os: macos-15-intel
+            os: [self-hosted, macOS, X64]
             target: x86_64-apple-darwin
             binary_ext: ""
+            self_hosted: true
           - platform: macos-arm64
-            os: macos-latest
+            os: [self-hosted, macOS, ARM64]
             target: aarch64-apple-darwin
             binary_ext: ""
+            self_hosted: true
+          # Linux/Windows use GitHub-hosted runners (cheaper than macOS)
           - platform: linux-x64
             os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
             binary_ext: ""
+            self_hosted: false
           - platform: windows-x64
             os: windows-latest
             target: x86_64-pc-windows-msvc
             binary_ext: ".exe"
+            self_hosted: false
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Python
+      - name: Setup Python (GitHub-hosted)
+        if: ${{ !matrix.self_hosted }}
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
           cache: 'pip'
           cache-dependency-path: 'backend/requirements.txt'
 
+      - name: Verify Python (Self-hosted)
+        if: ${{ matrix.self_hosted }}
+        shell: bash
+        run: |
+          echo "Using system Python:"
+          python3 --version
+          which python3
+
       - name: Install Python Dependencies
         working-directory: backend
         shell: bash
         run: |
-          python -m pip install --upgrade pip
+          # Use python3 explicitly for compatibility with self-hosted runners
+          python3 -m pip install --upgrade pip
           # Install pywhispercpp from source to avoid pre-built dylib issues on macOS
           if [ "${{ runner.os }}" == "macOS" ]; then
-            pip install --no-binary pywhispercpp pywhispercpp
+            python3 -m pip install --no-binary pywhispercpp pywhispercpp
           fi
-          pip install -r requirements.txt
-          pip install pyinstaller
+          python3 -m pip install -r requirements.txt
+          python3 -m pip install pyinstaller
 
       - name: Clear PyInstaller cache and fix dylibs (macOS)
         if: runner.os == 'macOS'
@@ -101,7 +119,7 @@ jobs:
 
           # Find pywhispercpp dylibs and strip code signatures
           # This is needed because install_name_tool can't modify signed binaries
-          SITE_PACKAGES=$(python -c "import site; print(site.getsitepackages()[0])")
+          SITE_PACKAGES=$(python3 -c "import site; print(site.getsitepackages()[0])")
           WHISPER_DYLIBS="$SITE_PACKAGES/pywhispercpp/.dylibs"
           if [ -d "$WHISPER_DYLIBS" ]; then
             echo "Stripping code signatures from pywhispercpp dylibs..."
@@ -142,7 +160,7 @@ jobs:
             PYINSTALLER_ARGS="$PYINSTALLER_ARGS --collect-all whisper"
           fi
 
-          pyinstaller $PYINSTALLER_ARGS run.py
+          python3 -m PyInstaller $PYINSTALLER_ARGS run.py
 
       - name: Prepare Binary for Tauri
         shell: bash
@@ -163,6 +181,7 @@ jobs:
           retention-days: 1
 
   # Build Tauri app for all platforms
+  # Note: macOS uses self-hosted runners (free) while Linux/Windows use GitHub-hosted
   build-tauri:
     name: Build Tauri (${{ matrix.platform }})
     needs: [prepare, build-backend]
@@ -171,44 +190,71 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # macOS builds use self-hosted runners (FREE - no minute usage)
           - platform: macos-x64
-            os: macos-15-intel
+            os: [self-hosted, macOS, X64]
             target: x86_64-apple-darwin
             backend_artifact: backend-macos-x64
             backend_binary: hotseat-backend-x86_64-apple-darwin
+            self_hosted: true
           - platform: macos-arm64
-            os: macos-latest
+            os: [self-hosted, macOS, ARM64]
             target: aarch64-apple-darwin
             backend_artifact: backend-macos-arm64
             backend_binary: hotseat-backend-aarch64-apple-darwin
+            self_hosted: true
+          # Linux/Windows use GitHub-hosted runners
           - platform: linux-x64
             os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
             backend_artifact: backend-linux-x64
             backend_binary: hotseat-backend-x86_64-unknown-linux-gnu
+            self_hosted: false
           - platform: windows-x64
             os: windows-latest
             target: x86_64-pc-windows-msvc
             backend_artifact: backend-windows-x64
             backend_binary: hotseat-backend-x86_64-pc-windows-msvc.exe
+            self_hosted: false
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Node.js (GitHub-hosted)
+        if: ${{ !matrix.self_hosted }}
         uses: actions/setup-node@v4
         with:
           node-version: '20'
           cache: 'npm'
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Setup Rust
+      - name: Verify Node.js (Self-hosted)
+        if: ${{ matrix.self_hosted }}
+        shell: bash
+        run: |
+          echo "Using system Node.js:"
+          node --version
+          npm --version
+
+      - name: Setup Rust (GitHub-hosted)
+        if: ${{ !matrix.self_hosted }}
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
 
-      - name: Rust Cache
+      - name: Verify Rust (Self-hosted)
+        if: ${{ matrix.self_hosted }}
+        shell: bash
+        run: |
+          echo "Using system Rust:"
+          rustc --version
+          cargo --version
+          # Ensure the target is installed
+          rustup target add ${{ matrix.target }} || true
+
+      - name: Rust Cache (GitHub-hosted)
+        if: ${{ !matrix.self_hosted }}
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
@@ -327,6 +373,17 @@ jobs:
             src-tauri/target/${{ matrix.target }}/release/bundle/**/*.msi
             src-tauri/target/${{ matrix.target }}/release/bundle/**/*.exe
           retention-days: 5
+
+      # Clean up build artifacts on self-hosted runners to save disk space
+      - name: Cleanup (Self-hosted)
+        if: ${{ matrix.self_hosted && always() }}
+        shell: bash
+        run: |
+          echo "Cleaning up build artifacts..."
+          rm -rf src-tauri/target/${{ matrix.target }}/release/bundle
+          rm -rf frontend/dist
+          rm -rf node_modules
+          echo "Cleanup complete"
 
   # Create GitHub Release with all artifacts
   create-release:
