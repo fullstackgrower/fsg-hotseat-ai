@@ -373,14 +373,27 @@ jobs:
           echo "Checksums:"
           cat checksums.txt
 
+      - name: Install git-cliff
+        run: |
+          curl -sSfL https://github.com/orhun/git-cliff/releases/download/v2.4.0/git-cliff-2.4.0-x86_64-unknown-linux-gnu.tar.gz | tar xz
+          sudo mv git-cliff-2.4.0/git-cliff /usr/local/bin/
+
       - name: Generate Changelog
         id: changelog
         run: |
-          # Generate simple changelog from git log
-          echo "## Changes" > CHANGELOG.md
-          git log --pretty=format:"- %s" $(git describe --tags --abbrev=0 2>/dev/null || echo "HEAD~10")..HEAD >> CHANGELOG.md 2>/dev/null || echo "- Initial release" >> CHANGELOG.md
+          # Generate changelog for this release using git-cliff
+          PREV_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo "")
+
+          if [ -n "$PREV_TAG" ]; then
+            # Generate changelog for commits since last tag
+            git-cliff --config .github/cliff.toml ${PREV_TAG}..HEAD --strip header --strip footer > RELEASE_NOTES.md
+          else
+            # First release - generate from all commits
+            git-cliff --config .github/cliff.toml --strip header --strip footer > RELEASE_NOTES.md
+          fi
+
           echo "content<<EOF" >> $GITHUB_OUTPUT
-          cat CHANGELOG.md >> $GITHUB_OUTPUT
+          cat RELEASE_NOTES.md >> $GITHUB_OUTPUT
           echo "EOF" >> $GITHUB_OUTPUT
         continue-on-error: true
 

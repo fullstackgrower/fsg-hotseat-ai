@@ -16,8 +16,8 @@ body = """
     ### {{ group | striptags | trim | upper_first }}
     {% for commit in commits %}
         - {% if commit.scope %}**{{ commit.scope }}:** {% endif %}\
-            {{ commit.message | upper_first }}\
-            {% if commit.github.username %} by @{{ commit.github.username }}{% endif %}\
+            {{ commit.message | upper_first }} \
+            ([{{ commit.id | truncate(length=7, end="") }}](https://github.com/fullstackgrower/hotseat-ai/commit/{{ commit.id }}))\
     {% endfor %}
 {% endfor %}\n
 """
@@ -46,6 +46,7 @@ commit_parsers = [
   { message = "^chore\\(deps\\)", group = "Dependencies" },
   { message = "^chore", group = "Miscellaneous" },
   { message = "^ci", group = "CI/CD" },
+  { message = "^[Rr]evert", group = "Reverted" },
   { body = ".*security", group = "Security" },
 ]
 protect_breaking_commits = false
