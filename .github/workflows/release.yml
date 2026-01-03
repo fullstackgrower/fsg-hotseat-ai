@@ -191,10 +191,16 @@ jobs:
         run: |
           cd src-tauri/binaries
           if [ "${{ runner.os }}" == "Windows" ]; then
-            mv ${{ matrix.backend_binary }} hotseat-backend-${{ matrix.target }}.exe
+            # Only rename if source != destination
+            if [ "${{ matrix.backend_binary }}" != "hotseat-backend-${{ matrix.target }}.exe" ]; then
+              mv "${{ matrix.backend_binary }}" "hotseat-backend-${{ matrix.target }}.exe"
+            fi
           else
-            mv ${{ matrix.backend_binary }} hotseat-backend-${{ matrix.target }}
-            chmod +x hotseat-backend-${{ matrix.target }}
+            # Only rename if source != destination
+            if [ "${{ matrix.backend_binary }}" != "hotseat-backend-${{ matrix.target }}" ]; then
+              mv "${{ matrix.backend_binary }}" "hotseat-backend-${{ matrix.target }}"
+            fi
+            chmod +x "hotseat-backend-${{ matrix.target }}"
           fi
           ls -la
 
