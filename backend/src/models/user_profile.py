@@ -8,6 +8,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from .base import Base, TimestampMixin, UUIDMixin
 
 if TYPE_CHECKING:
+    from .job_application import JobApplication
     from .job_description import JobDescription
     from .persona import InterviewerPersona
     from .resume_version import ResumeVersion
@@ -65,6 +66,12 @@ class UserProfile(Base, UUIDMixin, TimestampMixin):
         back_populates="profile",
         cascade="all, delete-orphan",
         order_by="ResumeVersion.created_at.desc()",
+    )
+    job_applications: Mapped[list["JobApplication"]] = relationship(
+        "JobApplication",
+        back_populates="profile",
+        cascade="all, delete-orphan",
+        order_by="JobApplication.updated_at.desc()",
     )
 
     def __repr__(self) -> str:

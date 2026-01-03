@@ -374,6 +374,85 @@ export interface CreateJobDescriptionRequest {
 }
 
 // =============================================================================
+// Job Application
+// =============================================================================
+
+export type ApplicationStatus =
+  | 'saved'
+  | 'applied'
+  | 'screening'
+  | 'interview'
+  | 'offer'
+  | 'rejected'
+  | 'withdrawn'
+  | 'ghosted';
+
+export interface ApplicationActivity {
+  id: string;
+  date: string;
+  type: 'applied' | 'email' | 'call' | 'interview' | 'follow_up' | 'offer' | 'note';
+  description: string;
+}
+
+export interface JobApplication {
+  id: string;
+  profile_id: string;
+  job_description_id?: string | null;
+  company: string;
+  company_url?: string | null;
+  role: string;
+  status: ApplicationStatus;
+  applied_date?: string | null;
+  source?: string | null;
+  location?: string | null;
+  salary_range?: string | null;
+  salary_expectations?: string | null;
+  job_posting_url?: string | null;
+  contact_name?: string | null;
+  contact_email?: string | null;
+  notes?: string | null;
+  activities: ApplicationActivity[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateJobApplicationRequest {
+  company: string;
+  role: string;
+  job_description_id?: string;
+  company_url?: string;
+  status?: ApplicationStatus;
+  applied_date?: string;
+  source?: string;
+  location?: string;
+  salary_range?: string;
+  salary_expectations?: string;
+  job_posting_url?: string;
+  contact_name?: string;
+  contact_email?: string;
+  notes?: string;
+  activities?: ApplicationActivity[];
+}
+
+export interface UpdateJobApplicationRequest {
+  company?: string;
+  role?: string;
+  job_description_id?: string | null;
+  company_url?: string | null;
+  status?: ApplicationStatus;
+  applied_date?: string | null;
+  source?: string | null;
+  location?: string | null;
+  salary_range?: string | null;
+  salary_expectations?: string | null;
+  job_posting_url?: string | null;
+  contact_name?: string | null;
+  contact_email?: string | null;
+  notes?: string | null;
+  activities?: ApplicationActivity[];
+}
+
+// =============================================================================
 // Skill Match Analysis
 // =============================================================================
 

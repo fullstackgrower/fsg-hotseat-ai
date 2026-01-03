@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { useParams } from 'react-router-dom';
-import { jobs, resume, resumeVersions as resumeVersionsApi } from '@/services/api';
+import { jobs, resume, resumeVersions as resumeVersionsApi, applications as applicationsApi } from '@/services/api';
 import type { ResumeVersion } from '@/services/api';
 import { useProfileStore } from '@/services/store';
 import { PageContainer } from '@/components/layout';
@@ -13,7 +13,7 @@ import {
   KeywordAnalysisPanel,
   ResumeVersionsList,
 } from '@/components/resume';
-import type { JobDescription } from '../../shared/types/api';
+import type { JobDescription, JobApplication as ApiJobApplication, ApplicationActivity as ApiApplicationActivity, ApplicationStatus as ApiApplicationStatus } from '../../shared/types/api';
 
 interface WorkExperience {
   title: string;
@@ -78,38 +78,10 @@ interface ResumeData {
   created_at?: string;
 }
 
-// Application status options
-type ApplicationStatus = 'saved' | 'applied' | 'screening' | 'interview' | 'offer' | 'rejected' | 'withdrawn' | 'ghosted';
-
-interface ApplicationActivity {
-  id: string;
-  date: string;
-  type: 'applied' | 'email' | 'call' | 'interview' | 'follow_up' | 'offer' | 'note';
-  description: string;
-}
-
-interface JobApplication {
-  id: string;
-  job_description_id?: string;
-  company: string;
-  company_url?: string;
-  role: string;
-  status: ApplicationStatus;
-  applied_date?: string;
-  source?: string;
-  salary_range?: string;
-  salary_expectations?: string;
-  location?: string;
-  remote?: boolean;
-  job_posting_url?: string;
-  job_posting_pdf?: string;
-  contact_name?: string;
-  contact_email?: string;
-  notes?: string;
-  activities: ApplicationActivity[];
-  created_at: string;
-  updated_at: string;
-}
+// Use API types for applications
+type ApplicationStatus = ApiApplicationStatus;
+type ApplicationActivity = ApiApplicationActivity;
+type JobApplication = ApiJobApplication;
 
 // Salary formatting utility - converts dollar amounts to k format (no rounding)
 function formatSalary(value: string | undefined): string {
@@ -233,21 +205,19 @@ export default function JobsPage() {
     }
   }
 
-  function loadApplications() {
-    // Load from localStorage for now (will be API later)
-    const stored = localStorage.getItem(`applications_${profileId}`);
-    if (stored) {
-      try {
-        setApplications(JSON.parse(stored));
-      } catch (e) {
-        console.error('Failed to load applications:', e);
-      }
+  async function loadApplications() {
+    if (!profileId) return;
+    try {
+      const data = await applicationsApi.list(profileId);
+      setApplications(data);
+    } catch (e) {
+      console.error('Failed to load applications:', e);
     }
   }
 
-  function saveApplications(apps: JobApplication[]) {
-    setApplications(apps);
-    localStorage.setItem(`applications_${profileId}`, JSON.stringify(apps));
+  // Helper to refresh applications list from API
+  async function refreshApplications() {
+    await loadApplications();
   }
 
   // Filtered applications
@@ -345,6 +315,7 @@ export default function JobsPage() {
         {/* Tab Content */}
         {activeTab === 'applications' && (
           <ApplicationsTab
+            profileId={profileId || ''}
             applications={applications}
             filteredApplications={filteredApplications}
             jobList={jobList}
@@ -353,7 +324,7 @@ export default function JobsPage() {
             statusFilter={applicationStatusFilter}
             setStatusFilter={setApplicationStatusFilter}
             onAddClick={() => setShowAddApplicationModal(true)}
-            onSaveApplications={saveApplications}
+            onRefreshApplications={refreshApplications}
             onCreateJob={async (title, company, rawText) => {
               const newJob = await jobs.create(profileId!, {
                 raw_text: rawText,
@@ -400,8 +371,9 @@ export default function JobsPage() {
       <AddApplicationModal
         isOpen={showAddApplicationModal}
         onClose={() => setShowAddApplicationModal(false)}
-        onSave={(app) => {
-          saveApplications([...applications, app]);
+        profileId={profileId || ''}
+        onSave={async () => {
+          await refreshApplications();
           setShowAddApplicationModal(false);
         }}
         onCreateJob={async (title, company, rawText) => {
@@ -590,6 +562,7 @@ function _JobDescriptionsTab({
 // ============================================================================
 
 interface ApplicationsTabProps {
+  profileId: string;
   applications: JobApplication[];
   filteredApplications: JobApplication[];
   jobList: JobDescription[];
@@ -598,7 +571,7 @@ interface ApplicationsTabProps {
   statusFilter: ApplicationStatus | '';
   setStatusFilter: (s: ApplicationStatus | '') => void;
   onAddClick: () => void;
-  onSaveApplications: (apps: JobApplication[]) => void;
+  onRefreshApplications: () => Promise<void>;
   onCreateJob: (title: string, company: string, rawText: string) => Promise<JobDescription>;
 }
 
@@ -614,6 +587,7 @@ const STATUS_CONFIG: Record<ApplicationStatus, { label: string; color: string }>
 };
 
 function ApplicationsTab({
+  profileId,
   applications,
   filteredApplications,
   jobList,
@@ -622,7 +596,7 @@ function ApplicationsTab({
   statusFilter,
   setStatusFilter,
   onAddClick,
-  onSaveApplications,
+  onRefreshApplications,
   onCreateJob,
 }: ApplicationsTabProps) {
   const [showActivityModal, setShowActivityModal] = useState<string | null>(null);
@@ -630,53 +604,79 @@ function ApplicationsTab({
   const [appToDelete, setAppToDelete] = useState<JobApplication | null>(null);
   const [expandedJdId, setExpandedJdId] = useState<string | null>(null);
 
-  function handleAddActivity(appId: string, activity: ApplicationActivity) {
-    const updated = applications.map(app =>
-      app.id === appId
-        ? { ...app, activities: [...app.activities, activity], updated_at: new Date().toISOString() }
-        : app
-    );
-    onSaveApplications(updated);
+  async function handleAddActivity(appId: string, activity: ApplicationActivity) {
+    const app = applications.find(a => a.id === appId);
+    if (!app) return;
+    try {
+      await applicationsApi.update(profileId, appId, {
+        activities: [...app.activities, activity],
+      });
+      await onRefreshApplications();
+    } catch (e) {
+      console.error('Failed to add activity:', e);
+    }
   }
 
-  function handleUpdateActivity(appId: string, activity: ApplicationActivity) {
-    const updated = applications.map(app =>
-      app.id === appId
-        ? {
-            ...app,
-            activities: app.activities.map(a => a.id === activity.id ? activity : a),
-            updated_at: new Date().toISOString()
-          }
-        : app
-    );
-    onSaveApplications(updated);
+  async function handleUpdateActivity(appId: string, activity: ApplicationActivity) {
+    const app = applications.find(a => a.id === appId);
+    if (!app) return;
+    try {
+      await applicationsApi.update(profileId, appId, {
+        activities: app.activities.map(a => a.id === activity.id ? activity : a),
+      });
+      await onRefreshApplications();
+    } catch (e) {
+      console.error('Failed to update activity:', e);
+    }
   }
 
-  function handleDeleteActivity(appId: string, activityId: string) {
-    const updated = applications.map(app =>
-      app.id === appId
-        ? {
-            ...app,
-            activities: app.activities.filter(a => a.id !== activityId),
-            updated_at: new Date().toISOString()
-          }
-        : app
-    );
-    onSaveApplications(updated);
+  async function handleDeleteActivity(appId: string, activityId: string) {
+    const app = applications.find(a => a.id === appId);
+    if (!app) return;
+    try {
+      await applicationsApi.update(profileId, appId, {
+        activities: app.activities.filter(a => a.id !== activityId),
+      });
+      await onRefreshApplications();
+    } catch (e) {
+      console.error('Failed to delete activity:', e);
+    }
   }
 
-  function handleDeleteApplication() {
+  async function handleDeleteApplication() {
     if (!appToDelete) return;
-    const updated = applications.filter(app => app.id !== appToDelete.id);
-    onSaveApplications(updated);
+    try {
+      await applicationsApi.delete(profileId, appToDelete.id);
+      await onRefreshApplications();
+    } catch (e) {
+      console.error('Failed to delete application:', e);
+    }
     setAppToDelete(null);
   }
 
-  function handleUpdateApplication(updatedApp: JobApplication) {
-    const updated = applications.map(app =>
-      app.id === updatedApp.id ? { ...updatedApp, updated_at: new Date().toISOString() } : app
-    );
-    onSaveApplications(updated);
+  async function handleUpdateApplication(updatedApp: JobApplication) {
+    try {
+      await applicationsApi.update(profileId, updatedApp.id, {
+        company: updatedApp.company,
+        role: updatedApp.role,
+        job_description_id: updatedApp.job_description_id,
+        company_url: updatedApp.company_url,
+        status: updatedApp.status,
+        applied_date: updatedApp.applied_date,
+        source: updatedApp.source,
+        location: updatedApp.location,
+        salary_range: updatedApp.salary_range,
+        salary_expectations: updatedApp.salary_expectations,
+        job_posting_url: updatedApp.job_posting_url,
+        contact_name: updatedApp.contact_name,
+        contact_email: updatedApp.contact_email,
+        notes: updatedApp.notes,
+        activities: updatedApp.activities,
+      });
+      await onRefreshApplications();
+    } catch (e) {
+      console.error('Failed to update application:', e);
+    }
     setEditingApp(null);
   }
 
@@ -1887,12 +1887,14 @@ function _ApplicationCard({
 function AddApplicationModal({
   isOpen,
   onClose,
+  profileId,
   onSave,
   onCreateJob,
 }: {
   isOpen: boolean;
   onClose: () => void;
-  onSave: (app: JobApplication) => void;
+  profileId: string;
+  onSave: () => Promise<void>;
   onCreateJob: (title: string, company: string, rawText: string) => Promise<JobDescription>;
 }) {
   const [company, setCompany] = useState('');
@@ -1912,11 +1914,13 @@ function AddApplicationModal({
   const [jdMode, setJdMode] = useState<'none' | 'new'>('none');
   const [newJdText, setNewJdText] = useState('');
   const [isCreatingJd, setIsCreatingJd] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [jdError, setJdError] = useState<string | null>(null);
 
   async function handleSubmit() {
-    if (!company.trim() || !role.trim()) return;
+    if (!company.trim() || !role.trim() || !profileId) return;
 
+    setIsSubmitting(true);
     let jobDescriptionId: string | undefined = undefined;
 
     // If creating new JD, do that first
@@ -1929,34 +1933,38 @@ function AddApplicationModal({
       } catch (err) {
         setJdError(err instanceof Error ? err.message : 'Failed to create job description');
         setIsCreatingJd(false);
+        setIsSubmitting(false);
         return;
       } finally {
         setIsCreatingJd(false);
       }
     }
 
-    const app: JobApplication = {
-      id: crypto.randomUUID(),
-      job_description_id: jobDescriptionId,
-      company: company.trim(),
-      company_url: companyUrl.trim() || undefined,
-      role: role.trim(),
-      status,
-      source: source.trim() || undefined,
-      location: location.trim() || undefined,
-      salary_range: salaryRange.trim() || undefined,
-      salary_expectations: salaryExpectations.trim() || undefined,
-      job_posting_url: jobPostingUrl.trim() || undefined,
-      contact_name: contactName.trim() || undefined,
-      contact_email: contactEmail.trim() || undefined,
-      notes: notes.trim() || undefined,
-      activities: [],
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    };
-
-    onSave(app);
-    resetForm();
+    try {
+      await applicationsApi.create(profileId, {
+        company: company.trim(),
+        role: role.trim(),
+        job_description_id: jobDescriptionId,
+        company_url: companyUrl.trim() || undefined,
+        status,
+        source: source.trim() || undefined,
+        location: location.trim() || undefined,
+        salary_range: salaryRange.trim() || undefined,
+        salary_expectations: salaryExpectations.trim() || undefined,
+        job_posting_url: jobPostingUrl.trim() || undefined,
+        contact_name: contactName.trim() || undefined,
+        contact_email: contactEmail.trim() || undefined,
+        notes: notes.trim() || undefined,
+        activities: [],
+      });
+      await onSave();
+      resetForm();
+    } catch (err) {
+      console.error('Failed to create application:', err);
+      setJdError(err instanceof Error ? err.message : 'Failed to create application');
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   function resetForm() {
@@ -1977,7 +1985,7 @@ function AddApplicationModal({
     setJdError(null);
   }
 
-  const canSubmit = company.trim() && role.trim() && !isCreatingJd &&
+  const canSubmit = company.trim() && role.trim() && !isCreatingJd && !isSubmitting &&
     (jdMode !== 'new' || newJdText.trim().length >= 50);
 
   return (
@@ -1988,9 +1996,9 @@ function AddApplicationModal({
       size="2xl"
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button onClick={handleSubmit} disabled={!canSubmit} isLoading={isCreatingJd}>
-            {isCreatingJd ? 'Creating...' : 'Add Application'}
+          <Button variant="secondary" onClick={onClose} disabled={isSubmitting}>Cancel</Button>
+          <Button onClick={handleSubmit} disabled={!canSubmit} isLoading={isSubmitting || isCreatingJd}>
+            {isSubmitting ? 'Adding...' : isCreatingJd ? 'Creating...' : 'Add Application'}
           </Button>
         </>
       }

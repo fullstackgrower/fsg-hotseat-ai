@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from .routes import profiles, personas, sessions, jobs, reports, media, system, ws_session, target_roles, applications, resume_versions
+from .routes import profiles, personas, sessions, jobs, reports, media, system, ws_session, target_roles, applications, job_applications, resume_versions
 
 # Main API router
 router = APIRouter()
@@ -13,6 +13,7 @@ router.include_router(personas.router, tags=["Personas"])
 router.include_router(sessions.router, tags=["Sessions"])
 router.include_router(jobs.router, tags=["Job Descriptions"])
 router.include_router(applications.router, tags=["Applications"])
+router.include_router(job_applications.router, tags=["Job Applications"])
 router.include_router(reports.router, tags=["Reports"])
 router.include_router(media.router, prefix="/media", tags=["Media"])
 router.include_router(system.router, prefix="/system", tags=["System"])

@@ -10,6 +10,7 @@ This will create:
 - A "Demo" user profile with a sample resume
 - 3 interviewer personas
 - 3 job descriptions with skill match analysis
+- 6 job applications with activity tracking (various statuses)
 - Multiple resume versions (original, ATS-optimized, tailored for each job)
 - 5 completed interview sessions with full performance reports and transcripts
 """
@@ -34,6 +35,7 @@ from src.models import (
     InterviewerPersona,
     InterviewSession,
     JobDescription,
+    JobApplication,
     PerformanceReport,
     ResumeVersion,
     ResumeSource,
@@ -535,6 +537,117 @@ SAMPLE_QA_DETAILS = [
     },
 ]
 
+# Sample job applications data
+SAMPLE_APPLICATIONS = [
+    {
+        "company": "Google",
+        "role": "Senior Software Engineer",
+        "status": "interview",
+        "days_ago": 5,
+        "source": "LinkedIn",
+        "location": "Mountain View, CA",
+        "salary_range": "$180k - $250k",
+        "job_posting_url": "https://careers.google.com/jobs/12345",
+        "contact_name": "Michael Chen",
+        "contact_email": "recruiting@google.com",
+        "notes": "Had initial phone screen, moving to onsite interviews.",
+        "job_idx": 0,  # Link to Google job
+        "activities": [
+            {"type": "applied", "description": "Submitted application through LinkedIn", "days_ago": 5},
+            {"type": "email", "description": "Received confirmation email from recruiter", "days_ago": 4},
+            {"type": "call", "description": "30-minute phone screen with recruiter", "days_ago": 2},
+            {"type": "interview", "description": "Scheduled onsite for next week", "days_ago": 1},
+        ],
+    },
+    {
+        "company": "Stripe",
+        "role": "Staff Engineer",
+        "status": "screening",
+        "days_ago": 10,
+        "source": "Company Website",
+        "location": "San Francisco, CA",
+        "salary_range": "$200k - $300k",
+        "job_posting_url": "https://stripe.com/jobs/staff-engineer",
+        "contact_name": "Sarah Williams",
+        "contact_email": "careers@stripe.com",
+        "notes": "Waiting to hear back about technical screen scheduling.",
+        "job_idx": 1,  # Link to Stripe job
+        "activities": [
+            {"type": "applied", "description": "Applied through Stripe careers page", "days_ago": 10},
+            {"type": "email", "description": "Received acknowledgment, application under review", "days_ago": 8},
+        ],
+    },
+    {
+        "company": "Meta",
+        "role": "Software Engineer II",
+        "status": "applied",
+        "days_ago": 3,
+        "source": "Referral",
+        "location": "Menlo Park, CA",
+        "salary_range": "$170k - $220k",
+        "job_posting_url": "https://metacareers.com/instagram",
+        "contact_name": "David Park",
+        "notes": "Referred by former colleague. Waiting to hear back.",
+        "job_idx": 2,  # Link to Meta job
+        "activities": [
+            {"type": "note", "description": "Got referral from Alex at Meta", "days_ago": 4},
+            {"type": "applied", "description": "Submitted application with referral code", "days_ago": 3},
+        ],
+    },
+    {
+        "company": "Anthropic",
+        "role": "Backend Engineer",
+        "status": "saved",
+        "days_ago": 0,
+        "source": "Hacker News",
+        "location": "San Francisco, CA (Remote OK)",
+        "salary_range": "$180k - $280k",
+        "notes": "Interesting AI safety company. Need to tailor resume before applying.",
+        "job_idx": None,
+        "activities": [],
+    },
+    {
+        "company": "Databricks",
+        "role": "Senior Software Engineer",
+        "status": "offer",
+        "days_ago": 30,
+        "source": "Recruiter Outreach",
+        "location": "San Francisco, CA",
+        "salary_range": "$185k - $230k",
+        "salary_expectations": "$220k base + equity",
+        "contact_name": "Jennifer Lee",
+        "contact_email": "jennifer.lee@databricks.com",
+        "notes": "Received offer! Negotiating salary and start date.",
+        "job_idx": None,
+        "activities": [
+            {"type": "email", "description": "Recruiter reached out on LinkedIn", "days_ago": 30},
+            {"type": "call", "description": "Initial call with recruiter", "days_ago": 28},
+            {"type": "interview", "description": "Technical phone screen", "days_ago": 21},
+            {"type": "interview", "description": "Virtual onsite (4 rounds)", "days_ago": 14},
+            {"type": "offer", "description": "Received verbal offer!", "days_ago": 3},
+            {"type": "note", "description": "Negotiating for higher base salary", "days_ago": 1},
+        ],
+    },
+    {
+        "company": "Coinbase",
+        "role": "Staff Software Engineer",
+        "status": "rejected",
+        "days_ago": 45,
+        "source": "LinkedIn",
+        "location": "Remote",
+        "salary_range": "$200k - $280k",
+        "notes": "Rejected after final round. Feedback: wanted more crypto/web3 experience.",
+        "job_idx": None,
+        "activities": [
+            {"type": "applied", "description": "Applied via LinkedIn Easy Apply", "days_ago": 45},
+            {"type": "interview", "description": "Phone screen with hiring manager", "days_ago": 38},
+            {"type": "interview", "description": "Technical assessment", "days_ago": 31},
+            {"type": "interview", "description": "Final round panel interviews", "days_ago": 24},
+            {"type": "email", "description": "Received rejection email", "days_ago": 20},
+        ],
+    },
+]
+
 
 async def seed_demo_user():
     """Create demo user with sample data."""
@@ -666,6 +779,46 @@ async def seed_demo_user():
             )
             db.add(tailored_resume)
             print(f"  Created: Tailored for {job.company}")
+
+        await db.flush()
+
+        # Create job applications
+        print("Creating job applications...")
+        for app_data in SAMPLE_APPLICATIONS:
+            app_time = datetime.utcnow() - timedelta(days=app_data["days_ago"])
+
+            # Build activities list with proper dates and IDs
+            activities = []
+            for act in app_data.get("activities", []):
+                act_time = datetime.utcnow() - timedelta(days=act["days_ago"])
+                activities.append({
+                    "id": generate_uuid(),
+                    "date": act_time.strftime("%Y-%m-%d"),
+                    "type": act["type"],
+                    "description": act["description"],
+                })
+
+            application = JobApplication(
+                id=generate_uuid(),
+                profile_id=profile.id,
+                job_description_id=jobs[app_data["job_idx"]].id if app_data.get("job_idx") is not None else None,
+                company=app_data["company"],
+                company_url=app_data.get("company_url"),
+                role=app_data["role"],
+                status=app_data["status"],
+                applied_date=app_time.strftime("%Y-%m-%d") if app_data["status"] != "saved" else None,
+                source=app_data.get("source"),
+                location=app_data.get("location"),
+                salary_range=app_data.get("salary_range"),
+                salary_expectations=app_data.get("salary_expectations"),
+                job_posting_url=app_data.get("job_posting_url"),
+                contact_name=app_data.get("contact_name"),
+                contact_email=app_data.get("contact_email"),
+                notes=app_data.get("notes"),
+                activities=activities,
+            )
+            db.add(application)
+            print(f"  Created application: {application.company} - {application.role} ({application.status})")
 
         await db.flush()
 
@@ -816,10 +969,12 @@ async def seed_demo_user():
         print(f"\n  Profile: Demo")
         print(f"  Personas: {len(personas)}")
         print(f"  Jobs: {len(jobs)}")
+        print(f"  Applications: {len(SAMPLE_APPLICATIONS)} (with activity tracking)")
         print(f"  Resume Versions: {2 + len(jobs)} (Original, ATS Optimized, + tailored for each job)")
         print(f"  Sessions: {len(session_configs)} (with transcripts and reports)")
         print("\nYou can now select the 'Demo' profile in the app to explore:")
-        print("  - Resume optimization (Jobs page)")
+        print("  - Job applications tracking (Jobs > Applications)")
+        print("  - Resume optimization (Jobs > Resumes/Optimizations)")
         print("  - Session feedback and reports (Reports page)")
         print("  - Interview analytics and progress tracking")
 
