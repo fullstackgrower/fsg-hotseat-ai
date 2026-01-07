@@ -1,9 +1,12 @@
 """Job Description Analyzer service for parsing and extracting requirements."""
 
+import logging
 import re
 from dataclasses import dataclass, field
 from typing import Optional
 from uuid import uuid4
+
+logger = logging.getLogger(__name__)
 
 from src.ai.llm import LLMService
 
@@ -608,7 +611,7 @@ Respond in JSON format:
                         json_text = re.sub(r'[\x00-\x1f\x7f-\x9f]', '', json_text)
                         return json.loads(json_text)
         except Exception as e:
-            print(f"LLM analysis error: {e}")
+            logger.error(f"LLM analysis error: {e}")
 
         return None
 
@@ -679,10 +682,10 @@ Respond in JSON format:
         # If no JD skills found from pre-computed analysis, re-extract from raw text
         # This handles JDs that were analyzed before TECH_KEYWORDS was expanded
         if not jd_required and not jd_preferred and jd_analysis.raw_text:
-            print("[JDAnalyzer] No pre-computed JD skills found, re-extracting from raw text...")
+            logger.debug("No pre-computed JD skills found, re-extracting from raw text...")
             fresh_technologies = self._extract_technologies(jd_analysis.raw_text)
             jd_required.update(t.lower() for t in fresh_technologies)
-            print(f"[JDAnalyzer] Re-extracted {len(fresh_technologies)} skills from raw text")
+            logger.debug(f"Re-extracted {len(fresh_technologies)} skills from raw text")
 
         all_jd_skills = jd_required | jd_preferred
 
@@ -730,7 +733,7 @@ Respond in JSON format:
         else:
             # No JD skills extracted - cannot calculate meaningful match
             # Return 0% to indicate "unable to match" rather than misleading 100%
-            print("[JDAnalyzer] Warning: No JD skills extracted, cannot calculate match percentage")
+            logger.warning("No JD skills extracted, cannot calculate match percentage")
             match_pct = 0.0
 
         # Use matched_jd (JD skills that found a match) as the matched skills list
@@ -836,7 +839,7 @@ Only include skills that genuinely transfer. If none transfer, return [].
                 if start >= 0 and end > start:
                     return json.loads(text[start:end])
         except Exception as e:
-            print(f"Transferable skills analysis error: {e}")
+            logger.error(f"Transferable skills analysis error: {e}")
 
         return []
 

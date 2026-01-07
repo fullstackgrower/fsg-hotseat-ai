@@ -4,13 +4,16 @@ URL Extractor Service for Job Postings
 Extracts job details from URLs and generates PDF copies of job postings.
 """
 
-import re
-import json
 import hashlib
+import json
+import logging
+import re
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
 from urllib.parse import urlparse
+
+logger = logging.getLogger(__name__)
 
 import httpx
 from bs4 import BeautifulSoup
@@ -264,7 +267,7 @@ class URLExtractor:
             # weasyprint not available
             return None
         except Exception as e:
-            print(f"PDF generation failed: {e}")
+            logger.warning(f"PDF generation failed: {e}")
             return None
 
     def _generate_filename(self, company: str, role: str, url: str) -> str:
