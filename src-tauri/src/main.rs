@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tauri::api::process::{Command, CommandChild, CommandEvent};
-use tauri::State;
+use tauri::{Manager, State};
 use tokio::sync::Mutex;
 use chrono::Local;
 
@@ -75,9 +75,52 @@ fn main() {
             // Logging command
             log_to_file,
         ])
-        .on_window_event(|_event| {
-            // Sidecar processes are automatically killed when the parent process exits
-            // No explicit cleanup needed here
+        .on_window_event(|event| {
+            use tauri::WindowEvent;
+            match event.event() {
+                WindowEvent::CloseRequested { .. } | WindowEvent::Destroyed => {
+                    log_info("app", "Window close detected, initiating graceful shutdown...");
+
+                    // Get the app state to access process handles
+                    let app_handle = event.window().app_handle();
+                    let state: tauri::State<AppState> = app_handle.state();
+
+                    // Clone Arc handles for use in async block
+                    let backend_process = state.backend_process.clone();
+                    let ollama_process = state.ollama_process.clone();
+                    let backend_ready = state.backend_ready.clone();
+                    let ollama_ready = state.ollama_ready.clone();
+
+                    // Stop sidecars gracefully using async runtime
+                    tauri::async_runtime::block_on(async move {
+                        // Stop backend first (it may depend on Ollama)
+                        let mut backend_guard: tokio::sync::MutexGuard<'_, Option<CommandChild>> =
+                            backend_process.lock().await;
+                        if let Some(child) = backend_guard.take() {
+                            log_info("app", "Stopping backend process...");
+                            let _ = child.kill();
+                            backend_ready.store(false, Ordering::SeqCst);
+                        }
+                        drop(backend_guard);
+
+                        // Then stop Ollama
+                        let mut ollama_guard: tokio::sync::MutexGuard<'_, Option<CommandChild>> =
+                            ollama_process.lock().await;
+                        if let Some(child) = ollama_guard.take() {
+                            log_info("app", "Stopping Ollama process...");
+                            let _ = child.kill();
+                            ollama_ready.store(false, Ordering::SeqCst);
+                        }
+                        drop(ollama_guard);
+
+                        // Brief delay to allow processes to terminate
+                        tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;
+                    });
+
+                    log_info("app", "Graceful shutdown complete");
+                }
+                _ => {}
+            }
         })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
