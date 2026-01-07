@@ -5,6 +5,11 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from src.services.report_feedback import (
+    generate_recommendations,
+    generate_summary,
+    identify_strengths_and_improvements,
+)
 from src.services.report_generator import ReportGenerator
 from src.services.report_scoring import (
     aggregate_scores_by_phase,
@@ -313,7 +318,7 @@ class TestScoreAggregation:
         assert "strengths" in result
         assert "areas_for_improvement" in result
 
-    def test_identify_strengths_and_improvements_high_scores(self, generator):
+    def test_identify_strengths_and_improvements_high_scores(self):
         """Identify strengths from high scores."""
         feedback_items = []
         scores = {
@@ -322,7 +327,7 @@ class TestScoreAggregation:
             "confidence": 75,
             "relevance": 82,
         }
-        strengths, improvements = generator._identify_strengths_and_improvements(
+        strengths, improvements = identify_strengths_and_improvements(
             feedback_items, scores, None
         )
         assert "Clear and structured communication" in strengths
@@ -330,7 +335,7 @@ class TestScoreAggregation:
         assert "Relevant and focused responses" in strengths
         assert len(improvements) == 0  # No scores below 60
 
-    def test_identify_strengths_and_improvements_low_scores(self, generator):
+    def test_identify_strengths_and_improvements_low_scores(self):
         """Identify improvements from low scores."""
         feedback_items = []
         scores = {
@@ -339,7 +344,7 @@ class TestScoreAggregation:
             "confidence": 85,
             "relevance": 45,
         }
-        strengths, improvements = generator._identify_strengths_and_improvements(
+        strengths, improvements = identify_strengths_and_improvements(
             feedback_items, scores, None
         )
         assert "Confident delivery" in strengths
@@ -432,27 +437,27 @@ class TestReportGeneration:
         assert len(result["recommendations"]) > 0  # Has microphone tips
 
     @pytest.mark.asyncio
-    async def test_generate_recommendations_low_clarity(self, generator):
+    async def test_generate_recommendations_low_clarity(self, mock_llm):
         """Generate STAR method recommendation for low clarity."""
         feedback_items = []
         scores = {"clarity": 60, "technical_accuracy": 80}
-        recommendations = await generator._generate_recommendations(
-            feedback_items, scores, None
+        recommendations = await generate_recommendations(
+            feedback_items, scores, mock_llm, None
         )
         assert any("STAR" in rec for rec in recommendations)
 
     @pytest.mark.asyncio
-    async def test_generate_recommendations_low_confidence(self, generator):
+    async def test_generate_recommendations_low_confidence(self, mock_llm):
         """Generate practice recommendation for low confidence."""
         feedback_items = []
         scores = {"confidence": 60, "technical_accuracy": 80}
-        recommendations = await generator._generate_recommendations(
-            feedback_items, scores, None
+        recommendations = await generate_recommendations(
+            feedback_items, scores, mock_llm, None
         )
         assert any("Practice" in rec or "practice" in rec for rec in recommendations)
 
     @pytest.mark.asyncio
-    async def test_generate_summary_excellent_performance(self, generator, mock_llm):
+    async def test_generate_summary_excellent_performance(self, mock_llm):
         """Generate summary for excellent performance."""
         mock_llm.set_response(
             "Outstanding interview performance with strong technical skills."
@@ -463,19 +468,19 @@ class TestReportGeneration:
             "confidence": 85,
             "relevance": 85,
         }
-        result = await generator._generate_summary("Sample transcript", scores, None)
+        result = await generate_summary("Sample transcript", scores, mock_llm, None)
         assert "Outstanding" in result or len(result) > 10  # Got a response
 
     @pytest.mark.asyncio
-    async def test_generate_summary_with_jd_analysis(self, generator, mock_llm):
+    async def test_generate_summary_with_jd_analysis(self, mock_llm):
         """Generate summary including JD context."""
         jd_analysis = MockJDAnalysis(job_title="Senior Python Developer")
         mock_llm.set_response(
             "For the Senior Python Developer role, performance was excellent."
         )
         scores = {"clarity": 85, "technical_accuracy": 85}
-        result = await generator._generate_summary(
-            "Sample transcript", scores, jd_analysis
+        result = await generate_summary(
+            "Sample transcript", scores, mock_llm, jd_analysis
         )
         # Either got a mocked response or fell back to base summary
         assert len(result) > 20  # Got some response

@@ -22,6 +22,11 @@ from src.services.body_language_analyzer import (
 )
 from src.services.eye_contact_tracker import EyeContactSummary, EyeContactTracker
 from src.services.jd_analyzer import JDAnalysisResult, JDAnalyzer
+from src.services.report_feedback import (
+    generate_recommendations,
+    generate_summary,
+    identify_strengths_and_improvements,
+)
 from src.services.report_scoring import (
     aggregate_scores_by_phase,
     calculate_benchmark_comparison,
@@ -463,13 +468,15 @@ class ReportGenerator:
             avg_scores["jd_alignment"] = jd_match_score
 
         # Generate summary and recommendations
-        summary = await self._generate_summary(full_transcript, avg_scores, jd_analysis)
-        recommendations = await self._generate_recommendations(
-            feedback_items, avg_scores, jd_analysis
+        summary = await generate_summary(
+            full_transcript, avg_scores, self.llm, jd_analysis
+        )
+        recommendations = await generate_recommendations(
+            feedback_items, avg_scores, self.llm, jd_analysis
         )
 
         # Identify strengths and areas for improvement
-        strengths, improvements = self._identify_strengths_and_improvements(
+        strengths, improvements = identify_strengths_and_improvements(
             feedback_items, avg_scores, jd_analysis
         )
 
@@ -502,179 +509,6 @@ class ReportGenerator:
             "strengths": [],
             "areas_for_improvement": [],
         }
-
-    async def _generate_summary(
-        self,
-        transcript: str,
-        scores: dict[str, int],
-        jd_analysis: Optional[JDAnalysisResult] = None,
-    ) -> str:
-        """Generate a summary of the interview performance."""
-        overall = calculate_overall_score(scores)
-
-        if overall >= 85:
-            performance = "excellent"
-        elif overall >= 70:
-            performance = "good"
-        elif overall >= 55:
-            performance = "satisfactory"
-        else:
-            performance = "needs improvement"
-
-        base_summary = f"Interview performance was {performance} with an overall score of {overall}%."
-        if jd_analysis and jd_analysis.job_title:
-            base_summary = (
-                f"For the {jd_analysis.job_title} position, {base_summary.lower()}"
-            )
-
-        # Generate summary using LLM
-        try:
-            jd_context = ""
-            if jd_analysis:
-                jd_context = f"\nPosition: {jd_analysis.job_title}\nKey skills: {', '.join(jd_analysis.key_technologies[:5])}"
-
-            prompt = f"""Summarize this interview performance in 2-3 sentences.
-
-Interview Transcript:
-{transcript[:2000]}
-
-Scores:
-- Clarity: {scores.get('clarity', 0)}%
-- Technical Accuracy: {scores.get('technical_accuracy', 0)}%
-- Confidence: {scores.get('confidence', 0)}%
-- Relevance: {scores.get('relevance', 0)}%
-- Overall: {overall}% ({performance}){jd_context}
-
-Write a brief, constructive summary focusing on key strengths and areas for improvement."""
-
-            response = await self.llm.generate(
-                prompt=prompt,
-                system_prompt="You are an interview coach providing concise performance summaries.",
-            )
-
-            if response and response.text:
-                return response.text.strip()
-        except Exception as e:
-            logger.warning(f"Failed to generate LLM summary: {e}")
-
-        return base_summary
-
-    async def _generate_recommendations(
-        self,
-        feedback_items: list[dict],
-        scores: dict[str, int],
-        jd_analysis: Optional[JDAnalysisResult] = None,
-    ) -> list[str]:
-        """Generate actionable recommendations based on feedback."""
-        recommendations = []
-
-        # Add recommendations based on low scores
-        if scores.get("clarity", 100) < 70:
-            recommendations.append(
-                "Practice structuring your responses using the STAR method "
-                "(Situation, Task, Action, Result) for clearer answers."
-            )
-
-        if scores.get("technical_accuracy", 100) < 70:
-            recommendations.append(
-                "Review fundamental concepts and practice explaining technical "
-                "topics in simple terms."
-            )
-
-        if scores.get("confidence", 100) < 70:
-            recommendations.append(
-                "Practice answering questions out loud to build confidence. "
-                "Record yourself and review your responses."
-            )
-
-        if scores.get("relevance", 100) < 70:
-            recommendations.append(
-                "Listen carefully to questions and take a moment to ensure "
-                "your answer directly addresses what was asked."
-            )
-
-        # Add JD-specific recommendations
-        if jd_analysis and scores.get("jd_alignment", 100) < 70:
-            missing_skills = jd_analysis.required_skills()[:3]
-            if missing_skills:
-                recommendations.append(
-                    f"Focus on demonstrating experience with key technologies: "
-                    f"{', '.join(missing_skills)}. Prepare specific examples."
-                )
-
-        # Generate additional recommendations from LLM
-        llm_recommendations = await self.llm.generate_recommendations(
-            feedback_items=feedback_items,
-            scores=scores,
-            jd_context=(
-                {
-                    "job_title": jd_analysis.job_title if jd_analysis else None,
-                    "key_skills": (
-                        jd_analysis.key_technologies[:5] if jd_analysis else []
-                    ),
-                }
-                if jd_analysis
-                else None
-            ),
-        )
-
-        if llm_recommendations:
-            recommendations.extend(llm_recommendations[:3])
-
-        return recommendations[:5]  # Limit to 5 recommendations
-
-    def _identify_strengths_and_improvements(
-        self,
-        feedback_items: list[dict],
-        scores: dict[str, int],
-        jd_analysis: Optional[JDAnalysisResult] = None,
-    ) -> tuple[list[str], list[str]]:
-        """Identify key strengths and areas for improvement."""
-        strengths = []
-        improvements = []
-
-        # Analyze scores
-        score_labels = {
-            "clarity": "Clear and structured communication",
-            "technical_accuracy": "Technical accuracy and depth",
-            "confidence": "Confident delivery",
-            "relevance": "Relevant and focused responses",
-        }
-
-        for key, label in score_labels.items():
-            score = scores.get(key, 70)
-            if score >= 80:
-                strengths.append(label)
-            elif score < 60:
-                improvements.append(label)
-
-        # Add JD alignment assessment
-        if jd_analysis:
-            jd_score = scores.get("jd_alignment", 70)
-            if jd_score >= 80:
-                strengths.append(
-                    f"Strong alignment with {jd_analysis.job_title or 'job'} requirements"
-                )
-            elif jd_score < 60:
-                improvements.append(
-                    f"Better demonstrate skills required for {jd_analysis.job_title or 'the role'}"
-                )
-
-        # Analyze feedback patterns
-        high_scoring = [f for f in feedback_items if f.get("score", 0) >= 80]
-        low_scoring = [f for f in feedback_items if f.get("score", 0) < 60]
-
-        # Add specific strengths from high-scoring responses
-        for item in high_scoring[:2]:
-            if item.get("feedback"):
-                strengths.append(item["feedback"][:100])
-
-        # Add specific improvements from low-scoring responses
-        for item in low_scoring[:2]:
-            if item.get("suggestion"):
-                improvements.append(item["suggestion"][:100])
-
-        return strengths[:5], improvements[:5]
 
     async def _has_snapshots(self, session_id: str) -> bool:
         """Check if session has any video snapshots."""
@@ -1309,11 +1143,13 @@ Write a brief, constructive summary focusing on key strengths and areas for impr
             "message": "Generating executive summary...",
         }
 
-        summary = await self._generate_summary(full_transcript, avg_scores, jd_analysis)
-        recommendations = await self._generate_recommendations(
-            feedback_items, avg_scores, jd_analysis
+        summary = await generate_summary(
+            full_transcript, avg_scores, self.llm, jd_analysis
         )
-        strengths, improvements = self._identify_strengths_and_improvements(
+        recommendations = await generate_recommendations(
+            feedback_items, avg_scores, self.llm, jd_analysis
+        )
+        strengths, improvements = identify_strengths_and_improvements(
             feedback_items, avg_scores, jd_analysis
         )
 
