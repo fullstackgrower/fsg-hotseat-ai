@@ -6,6 +6,13 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from src.services.report_generator import ReportGenerator
+from src.services.report_scoring import (
+    aggregate_scores_by_phase,
+    calculate_benchmark_comparison,
+    calculate_jd_match_score,
+    calculate_overall_score,
+    detect_question_phase,
+)
 
 # =============================================================================
 # Mock JD Analysis for Testing
@@ -54,7 +61,7 @@ def generator(mock_db, mock_llm):
 class TestScoringCalculations:
     """Tests for scoring calculation methods."""
 
-    def test_calculate_overall_score_weighted_average(self, generator):
+    def test_calculate_overall_score_weighted_average(self):
         """Calculate weighted average of component scores."""
         scores = {
             "clarity": 80,
@@ -64,10 +71,10 @@ class TestScoringCalculations:
         }
         # Weights: clarity=0.25, tech=0.35, conf=0.20, rel=0.20
         # Expected: (80*0.25 + 90*0.35 + 70*0.20 + 60*0.20) / 1.0 = 77.5 -> 78
-        result = generator._calculate_overall_score(scores)
+        result = calculate_overall_score(scores)
         assert result == 78
 
-    def test_calculate_overall_score_handles_missing_clarity(self, generator):
+    def test_calculate_overall_score_handles_missing_clarity(self):
         """Handle missing clarity score gracefully."""
         scores = {
             "technical_accuracy": 80,
@@ -76,55 +83,55 @@ class TestScoringCalculations:
         }
         # Only 3 weights sum to 0.75
         # Expected: (80*0.35 + 70*0.20 + 60*0.20) / 0.75 = 54 / 0.75 = 72
-        result = generator._calculate_overall_score(scores)
+        result = calculate_overall_score(scores)
         assert result == 72
 
-    def test_calculate_overall_score_handles_empty(self, generator):
+    def test_calculate_overall_score_handles_empty(self):
         """Return 0 when no scores provided."""
-        result = generator._calculate_overall_score({})
+        result = calculate_overall_score({})
         assert result == 0
 
-    def test_calculate_overall_score_single_score(self, generator):
+    def test_calculate_overall_score_single_score(self):
         """Handle single score component."""
         scores = {"clarity": 100}
         # Weight for clarity is 0.25, total = 100
-        result = generator._calculate_overall_score(scores)
+        result = calculate_overall_score(scores)
         assert result == 100  # 100 * 0.25 / 0.25 = 100
 
-    def test_calculate_jd_match_score_exact_matches(self, generator):
+    def test_calculate_jd_match_score_exact_matches(self):
         """Score skills that exactly match JD requirements."""
         skills_demonstrated = ["Python", "JavaScript", "React"]
         jd_analysis = MockJDAnalysis(key_technologies=["Python", "JavaScript", "React"])
-        result = generator._calculate_jd_match_score(skills_demonstrated, jd_analysis)
+        result = calculate_jd_match_score(skills_demonstrated, jd_analysis)
         assert result == 100
 
-    def test_calculate_jd_match_score_partial_matches(self, generator):
+    def test_calculate_jd_match_score_partial_matches(self):
         """Score partially matching skills."""
         skills_demonstrated = ["Python"]
         jd_analysis = MockJDAnalysis(key_technologies=["Python", "JavaScript", "React"])
         # 1 out of 3 = 33%
-        result = generator._calculate_jd_match_score(skills_demonstrated, jd_analysis)
+        result = calculate_jd_match_score(skills_demonstrated, jd_analysis)
         assert result == 33
 
-    def test_calculate_jd_match_score_no_matches(self, generator):
+    def test_calculate_jd_match_score_no_matches(self):
         """Return 0 when no skills match."""
         skills_demonstrated = ["Go", "Rust"]
         jd_analysis = MockJDAnalysis(key_technologies=["Python", "JavaScript", "React"])
-        result = generator._calculate_jd_match_score(skills_demonstrated, jd_analysis)
+        result = calculate_jd_match_score(skills_demonstrated, jd_analysis)
         assert result == 0
 
-    def test_calculate_jd_match_score_empty_required(self, generator):
+    def test_calculate_jd_match_score_empty_required(self):
         """Return 70 (default) when no requirements."""
         skills_demonstrated = ["Python"]
         jd_analysis = MockJDAnalysis(key_technologies=[])
-        result = generator._calculate_jd_match_score(skills_demonstrated, jd_analysis)
+        result = calculate_jd_match_score(skills_demonstrated, jd_analysis)
         assert result == 70
 
-    def test_calculate_jd_match_score_case_insensitive(self, generator):
+    def test_calculate_jd_match_score_case_insensitive(self):
         """Match skills case-insensitively."""
         skills_demonstrated = ["PYTHON", "javascript"]
         jd_analysis = MockJDAnalysis(key_technologies=["python", "JavaScript"])
-        result = generator._calculate_jd_match_score(skills_demonstrated, jd_analysis)
+        result = calculate_jd_match_score(skills_demonstrated, jd_analysis)
         assert result == 100
 
 
@@ -168,34 +175,34 @@ class TestQuestionClassification:
         question = "What is your expected salary?"
         assert generator._is_behavioral_question(question) is False
 
-    def test_detect_question_phase_opening(self, generator):
+    def test_detect_question_phase_opening(self):
         """Detect opening/intro phase questions."""
         question = "Tell me about yourself."
-        phase = generator._detect_question_phase(1, 10, question)
+        phase = detect_question_phase(1, 10, question)
         assert phase == "introduction"
 
-    def test_detect_question_phase_first_question(self, generator):
+    def test_detect_question_phase_first_question(self):
         """First question is always introduction."""
         question = "What are your technical skills?"
-        phase = generator._detect_question_phase(1, 10, question)
+        phase = detect_question_phase(1, 10, question)
         assert phase == "introduction"
 
-    def test_detect_question_phase_technical(self, generator):
+    def test_detect_question_phase_technical(self):
         """Detect technical/qa phase questions."""
         question = "Explain how you would design a distributed cache."
-        phase = generator._detect_question_phase(5, 10, question)
+        phase = detect_question_phase(5, 10, question)
         assert phase == "qa"
 
-    def test_detect_question_phase_closing(self, generator):
+    def test_detect_question_phase_closing(self):
         """Detect closing phase - last question."""
         question = "Thank you for your time."
-        phase = generator._detect_question_phase(10, 10, question)
+        phase = detect_question_phase(10, 10, question)
         assert phase == "closing"
 
-    def test_detect_question_phase_candidate_questions(self, generator):
+    def test_detect_question_phase_candidate_questions(self):
         """Detect candidate questions phase."""
         question = "Do you have any questions for me?"
-        phase = generator._detect_question_phase(8, 10, question)
+        phase = detect_question_phase(8, 10, question)
         assert phase == "candidate_questions"
 
 
@@ -207,7 +214,7 @@ class TestQuestionClassification:
 class TestScoreAggregation:
     """Tests for score aggregation logic."""
 
-    def test_aggregate_scores_by_phase_single(self, generator):
+    def test_aggregate_scores_by_phase_single(self):
         """Aggregate scores for single phase."""
         qa_details = [
             {
@@ -219,12 +226,12 @@ class TestScoreAggregation:
                 "feedback": "Good explanation.",
             }
         ]
-        result = generator._aggregate_scores_by_phase(qa_details, 5)
+        result = aggregate_scores_by_phase(qa_details, 5)
         assert "qa" in result
         assert result["qa"]["score"] == 80
         assert result["qa"]["qa_count"] == 1
 
-    def test_aggregate_scores_by_phase_multiple(self, generator):
+    def test_aggregate_scores_by_phase_multiple(self):
         """Aggregate scores across multiple phases."""
         qa_details = [
             {
@@ -252,14 +259,14 @@ class TestScoreAggregation:
                 "feedback": "Good structure.",
             },
         ]
-        result = generator._aggregate_scores_by_phase(qa_details, 10)
+        result = aggregate_scores_by_phase(qa_details, 10)
         assert "introduction" in result
         assert result["introduction"]["score"] == 90
         assert "qa" in result
         assert result["qa"]["score"] == 75  # Average of 70 and 80
         assert result["qa"]["qa_count"] == 2
 
-    def test_aggregate_scores_by_phase_skipped_ignored(self, generator):
+    def test_aggregate_scores_by_phase_skipped_ignored(self):
         """Skipped questions should be ignored in aggregation."""
         qa_details = [
             {
@@ -279,14 +286,14 @@ class TestScoreAggregation:
                 "feedback": "Good!",
             },
         ]
-        result = generator._aggregate_scores_by_phase(qa_details, 5)
+        result = aggregate_scores_by_phase(qa_details, 5)
         assert "qa" in result
         assert result["qa"]["score"] == 85
         assert result["qa"]["qa_count"] == 1
 
-    def test_aggregate_scores_by_phase_empty(self, generator):
+    def test_aggregate_scores_by_phase_empty(self):
         """Handle empty qa_details."""
-        result = generator._aggregate_scores_by_phase([], 0)
+        result = aggregate_scores_by_phase([], 0)
         assert result == {}
 
     def test_empty_analysis_structure(self, generator):
@@ -340,22 +347,22 @@ class TestScoreAggregation:
         assert "Technical accuracy and depth" in improvements
         assert "Relevant and focused responses" in improvements
 
-    def test_calculate_benchmark_comparison_above(self, generator):
+    def test_calculate_benchmark_comparison_above(self):
         """Return 'above' when score is significantly above average."""
         benchmark_data = {"benchmarks": {"overall": {"average": 70}}}
-        result = generator._calculate_benchmark_comparison(85, benchmark_data)
+        result = calculate_benchmark_comparison(85, benchmark_data)
         assert result == "above"
 
-    def test_calculate_benchmark_comparison_at(self, generator):
+    def test_calculate_benchmark_comparison_at(self):
         """Return 'at' when score is around average."""
         benchmark_data = {"benchmarks": {"overall": {"average": 70}}}
-        result = generator._calculate_benchmark_comparison(72, benchmark_data)
+        result = calculate_benchmark_comparison(72, benchmark_data)
         assert result == "at"
 
-    def test_calculate_benchmark_comparison_below(self, generator):
+    def test_calculate_benchmark_comparison_below(self):
         """Return 'below' when score is below average."""
         benchmark_data = {"benchmarks": {"overall": {"average": 70}}}
-        result = generator._calculate_benchmark_comparison(55, benchmark_data)
+        result = calculate_benchmark_comparison(55, benchmark_data)
         assert result == "below"
 
 
