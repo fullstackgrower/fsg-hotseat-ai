@@ -122,6 +122,7 @@ cd backend
 python3.11 -m venv venv
 source venv/bin/activate  # Windows: venv\Scripts\activate
 pip install -r requirements.txt
+python run_server.py
 
 # Frontend setup (in new terminal)
 cd frontend
