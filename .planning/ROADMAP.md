@@ -119,13 +119,21 @@ Files by print count:
 **Goal**: Add tests for critical services
 **Depends on**: Phase 4 (logging helps debugging)
 **Research**: Unlikely (test infrastructure exists)
-**Plans**: TBD
+**Plans**: 4 plans
+
+Plans:
+
+- [x] 05-01: Test infrastructure setup (conftest.py, mock services)
+- [ ] 05-02: Question generator tests (JSON parsing, templates)
+- [ ] 05-03: Report generator tests (scoring, analysis)
+- [ ] 05-04: Interview engine tests (state machine, controls)
 
 Key work:
 
-- Add unit tests for interview_engine.py (critical)
-- Add unit tests for report_generator.py (high priority)
-- Add unit tests for question_generator.py (JSON parsing)
+- Set up pytest with async support and mock fixtures
+- Add unit tests for question_generator.py (JSON parsing, templates)
+- Add unit tests for report_generator.py (scoring, analysis)
+- Add unit tests for interview_engine.py (state machine, controls)
 - Mock LLM, TTS, STT for isolated testing
 - Target: Core business logic covered
 
@@ -169,6 +177,6 @@ Key work:
 | 2. Model Downloads | 2/2 | Complete | 2026-01-07 |
 | 3. Graceful Shutdown | 1/1 | Complete | 2026-01-07 |
 | 4. Logging & Exceptions | 3/3 | Complete | 2026-01-07 |
-| 5. Test Coverage | 0/TBD | Not started | - |
+| 5. Test Coverage | 1/4 | In progress | - |
 | 6. Code Refactoring | 0/TBD | Not started | - |
 | 7. Docs & Rename | 0/TBD | Not started | - |
