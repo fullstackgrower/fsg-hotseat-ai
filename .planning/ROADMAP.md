@@ -16,7 +16,7 @@ None
 - [x] **Phase 4: Logging & Exceptions** - Replace prints, fix silent catches
 - [x] **Phase 5: Test Coverage** - Add tests for critical services
 - [x] **Phase 6: Code Refactoring** - Break up 1000+ line files
-- [ ] **Phase 7: Docs & Rename** - Update to fsg-hotseat-ai
+- [x] **Phase 7: Docs & Rename** - Update to fsg-hotseat-ai (1 plan)
 
 ## Phase Details
 
@@ -165,7 +165,11 @@ Note: Original targets (<500 lines) were too aggressive. Complex orchestration l
 **Goal**: Update all references to fsg-hotseat-ai, finalize docs
 **Depends on**: All other phases (final polish)
 **Research**: Unlikely (documentation updates)
-**Plans**: TBD
+**Plans**: 1 plan
+
+Plans:
+
+- [x] 07-01: Update repository name and references
 
 Key work:
 
@@ -186,4 +190,4 @@ Key work:
 | 4. Logging & Exceptions | 3/3 | Complete | 2026-01-07 |
 | 5. Test Coverage | 4/4 | Complete | 2026-01-07 |
 | 6. Code Refactoring | 2/2 | Complete | 2026-01-07 |
-| 7. Docs & Rename | 0/TBD | Not started | - |
+| 7. Docs & Rename | 1/1 | Complete | 2026-01-07 |
