@@ -7,7 +7,7 @@ import { Button, Card } from '@/components/ui';
 
 interface ModelProgress {
   model: string;
-  status: 'pending' | 'downloading' | 'verifying' | 'completed' | 'error';
+  status: 'pending' | 'downloading' | 'verifying' | 'completed' | 'error' | 'cancelled';
   progress_percentage: number;
   downloaded_bytes: number;
   total_bytes: number;
@@ -22,6 +22,8 @@ export default function ModelDownloadPage() {
   const [models, setModels] = useState<ModelProgress[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [isCancelling, setIsCancelling] = useState(false);
+  const [cancelMessage, setCancelMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const pollIntervalRef = useRef<number | null>(null);
 
@@ -166,6 +168,7 @@ export default function ModelDownloadPage() {
   async function handleDownload() {
     try {
       setError(null);
+      setCancelMessage(null);
       setIsDownloading(true);
       await system.downloadModels();
       startPolling();
@@ -176,8 +179,36 @@ export default function ModelDownloadPage() {
     }
   }
 
+  async function handleCancelDownloads() {
+    // Confirm before cancelling
+    const confirmed = window.confirm(
+      'Cancel all downloads? Partial progress will be saved and you can resume later.'
+    );
+    if (!confirmed) return;
+
+    try {
+      setIsCancelling(true);
+      setError(null);
+      const result = await system.cancelDownload();
+      if (result.cancelled) {
+        setCancelMessage('Downloads cancelled. You can resume later.');
+        // Reload progress to show updated status
+        await loadProgress();
+      } else {
+        setCancelMessage(result.message);
+      }
+    } catch (err) {
+      console.error('Cancel error:', err);
+      setError('Failed to cancel downloads');
+    } finally {
+      setIsCancelling(false);
+    }
+  }
+
   const allDownloaded = models.every((m) => m.status === 'completed');
   const hasErrors = models.some((m) => m.status === 'error');
+  const hasCancelled = models.some((m) => m.status === 'cancelled');
+  const hasFailedOrCancelled = hasErrors || hasCancelled;
   const totalSize = models.reduce((acc, m) => acc + m.total_bytes, 0);
   const downloadedSize = models.reduce((acc, m) => acc + m.downloaded_bytes, 0);
 
@@ -202,7 +233,16 @@ export default function ModelDownloadPage() {
             <div className="mb-6 p-4 bg-primary-50 dark:bg-primary-900/20 rounded-lg">
               <div className="flex justify-between text-sm text-primary-700 dark:text-primary-300 mb-2">
                 <span>Overall Progress</span>
-                <span>{formatBytes(downloadedSize)} / {formatBytes(totalSize)}</span>
+                <div className="flex items-center gap-4">
+                  <span>{formatBytes(downloadedSize)} / {formatBytes(totalSize)}</span>
+                  <button
+                    onClick={handleCancelDownloads}
+                    disabled={isCancelling}
+                    className="text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-200 text-sm font-medium disabled:opacity-50"
+                  >
+                    {isCancelling ? 'Cancelling...' : 'Cancel Downloads'}
+                  </button>
+                </div>
               </div>
               <div className="w-full h-2 bg-primary-200 dark:bg-primary-800 rounded-full overflow-hidden">
                 <div
@@ -217,6 +257,25 @@ export default function ModelDownloadPage() {
           {error && (
             <div className="mb-6 p-4 bg-red-50 dark:bg-red-900/20 rounded-lg text-red-700 dark:text-red-300">
               {error}
+            </div>
+          )}
+
+          {/* Cancel Message Banner */}
+          {cancelMessage && (
+            <div className="mb-6 p-4 bg-amber-50 dark:bg-amber-900/20 rounded-lg text-amber-700 dark:text-amber-300 flex items-center justify-between">
+              <span>{cancelMessage}</span>
+              <button
+                onClick={() => setCancelMessage(null)}
+                className="text-amber-600 dark:text-amber-400 hover:text-amber-800 dark:hover:text-amber-200"
+              >
+                <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
+                  <path
+                    fillRule="evenodd"
+                    d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z"
+                    clipRule="evenodd"
+                  />
+                </svg>
+              </button>
             </div>
           )}
 
@@ -354,17 +413,33 @@ export default function ModelDownloadPage() {
                   Continue to App
                 </Button>
               </div>
-            ) : hasErrors ? (
+            ) : hasFailedOrCancelled ? (
               <div className="space-y-4">
-                <div className="flex items-center justify-center gap-2 text-red-600 dark:text-red-400 mb-4">
-                  <svg className="w-6 h-6" fill="currentColor" viewBox="0 0 20 20">
-                    <path
-                      fillRule="evenodd"
-                      d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z"
-                      clipRule="evenodd"
-                    />
-                  </svg>
-                  <span className="font-medium">Some downloads failed</span>
+                <div className={`flex items-center justify-center gap-2 mb-4 ${
+                  hasErrors
+                    ? 'text-red-600 dark:text-red-400'
+                    : 'text-amber-600 dark:text-amber-400'
+                }`}>
+                  {hasErrors ? (
+                    <svg className="w-6 h-6" fill="currentColor" viewBox="0 0 20 20">
+                      <path
+                        fillRule="evenodd"
+                        d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z"
+                        clipRule="evenodd"
+                      />
+                    </svg>
+                  ) : (
+                    <svg className="w-6 h-6" fill="currentColor" viewBox="0 0 20 20">
+                      <path
+                        fillRule="evenodd"
+                        d="M10 18a8 8 0 100-16 8 8 0 000 16zM8 7a1 1 0 00-1 1v4a1 1 0 002 0V8a1 1 0 00-1-1zm4 0a1 1 0 00-1 1v4a1 1 0 002 0V8a1 1 0 00-1-1z"
+                        clipRule="evenodd"
+                      />
+                    </svg>
+                  )}
+                  <span className="font-medium">
+                    {hasErrors ? 'Some downloads failed' : 'Downloads cancelled'}
+                  </span>
                 </div>
                 <Button
                   onClick={handleDownload}
@@ -372,7 +447,7 @@ export default function ModelDownloadPage() {
                   className="w-full"
                   size="lg"
                 >
-                  Retry Failed Downloads
+                  {hasCancelled && !hasErrors ? 'Resume Downloads' : 'Retry Failed Downloads'}
                 </Button>
               </div>
             ) : (
@@ -511,6 +586,19 @@ function StatusBadge({ status }: { status: ModelProgress['status'] }) {
             />
           </svg>
           <span className="text-sm font-medium">Failed</span>
+        </span>
+      );
+    case 'cancelled':
+      return (
+        <span className="flex items-center gap-1 text-amber-600 dark:text-amber-400">
+          <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
+            <path
+              fillRule="evenodd"
+              d="M10 18a8 8 0 100-16 8 8 0 000 16zM8 7a1 1 0 00-1 1v4a1 1 0 002 0V8a1 1 0 00-1-1zm4 0a1 1 0 00-1 1v4a1 1 0 002 0V8a1 1 0 00-1-1z"
+              clipRule="evenodd"
+            />
+          </svg>
+          <span className="text-sm font-medium">Cancelled</span>
         </span>
       );
     default:
