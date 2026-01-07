@@ -26,7 +26,12 @@ None
 **Depends on**: Nothing (first phase)
 **Research**: Likely (Tauri config paths, cross-platform storage)
 **Research topics**: Tauri app data directory APIs, ~/.hotseat-ai usage patterns
-**Plans**: TBD
+**Plans**: 2 plans
+
+Plans:
+
+- [ ] 01-01: Update default paths to ~/HotSeatAI, add legacy detection
+- [ ] 01-02: Frontend integration and Settings page update
 
 Key work:
 
@@ -142,7 +147,7 @@ Key work:
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Data Consolidation | 0/TBD | Not started | - |
+| 1. Data Consolidation | 0/2 | Not started | - |
 | 2. Model Downloads | 0/TBD | Not started | - |
 | 3. Graceful Shutdown | 0/TBD | Not started | - |
 | 4. Logging & Exceptions | 0/TBD | Not started | - |
