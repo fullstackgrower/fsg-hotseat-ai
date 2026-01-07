@@ -58,13 +58,14 @@ class DownloadProgressResponse(BaseModel):
     """Model download progress response."""
 
     model: str
-    status: str  # pending, downloading, verifying, completed, error
+    status: str  # pending, downloading, verifying, completed, error, cancelled, resuming
     progress_percentage: float
     downloaded_bytes: int
     total_bytes: int
     speed_bps: float
     eta_seconds: float
     error: Optional[str] = None
+    can_resume: bool = False  # True if partial .tmp file exists
 
 
 class AllDownloadProgressResponse(BaseModel):
@@ -195,6 +196,7 @@ async def get_download_progress():
                 speed_bps=progress.speed_bps,
                 eta_seconds=progress.eta_seconds,
                 error=progress.error,
+                can_resume=progress.can_resume,
             ))
         else:
             # No active progress - check if already downloaded
@@ -207,6 +209,7 @@ async def get_download_progress():
                 speed_bps=0.0,
                 eta_seconds=0.0,
                 error=None,
+                can_resume=False,
             ))
 
     return AllDownloadProgressResponse(
