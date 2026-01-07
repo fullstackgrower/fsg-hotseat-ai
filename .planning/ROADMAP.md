@@ -10,7 +10,7 @@ None
 
 ## Phases
 
-- [ ] **Phase 1: Data Consolidation** - Unify storage to ~/HotSeatAI/
+- [x] **Phase 1: Data Consolidation** - Unify storage to ~/HotSeatAI/
 - [ ] **Phase 2: Model Downloads** - Verify stop/resume for large models
 - [ ] **Phase 3: Graceful Shutdown** - Clean process termination on close
 - [ ] **Phase 4: Logging & Exceptions** - Replace prints, fix silent catches
@@ -30,8 +30,8 @@ None
 
 Plans:
 
-- [ ] 01-01: Update default paths to ~/HotSeatAI, add legacy detection
-- [ ] 01-02: Frontend integration and Settings page update
+- [x] 01-01: Update default paths to ~/HotSeatAI, add legacy detection
+- [x] 01-02: Frontend integration and Settings page update
 
 Key work:
 
@@ -147,7 +147,7 @@ Key work:
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Data Consolidation | 0/2 | Not started | - |
+| 1. Data Consolidation | 2/2 | Complete | 2026-01-07 |
 | 2. Model Downloads | 0/TBD | Not started | - |
 | 3. Graceful Shutdown | 0/TBD | Not started | - |
 | 4. Logging & Exceptions | 0/TBD | Not started | - |
