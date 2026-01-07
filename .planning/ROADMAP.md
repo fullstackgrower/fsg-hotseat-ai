@@ -11,7 +11,7 @@ None
 ## Phases
 
 - [x] **Phase 1: Data Consolidation** - Unify storage to ~/HotSeatAI/
-- [ ] **Phase 2: Model Downloads** - Verify stop/resume for large models
+- [x] **Phase 2: Model Downloads** - Verify stop/resume for large models
 - [ ] **Phase 3: Graceful Shutdown** - Clean process termination on close
 - [ ] **Phase 4: Logging & Exceptions** - Replace prints, fix silent catches
 - [ ] **Phase 5: Test Coverage** - Add tests for critical services
@@ -47,7 +47,12 @@ Key work:
 **Depends on**: Phase 1
 **Research**: Likely (Ollama download API)
 **Research topics**: Ollama model pull interruption, resume capabilities, progress tracking
-**Plans**: TBD
+**Plans**: 2 plans
+
+Plans:
+
+- [x] 02-01: Add download cancellation capability
+- [x] 02-02: Verify and improve resume behavior
 
 Key work:
 
@@ -148,7 +153,7 @@ Key work:
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Data Consolidation | 2/2 | Complete | 2026-01-07 |
-| 2. Model Downloads | 1/2 | In progress | - |
+| 2. Model Downloads | 2/2 | Complete | 2026-01-07 |
 | 3. Graceful Shutdown | 0/TBD | Not started | - |
 | 4. Logging & Exceptions | 0/TBD | Not started | - |
 | 5. Test Coverage | 0/TBD | Not started | - |
