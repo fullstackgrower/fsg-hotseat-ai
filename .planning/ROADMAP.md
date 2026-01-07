@@ -13,7 +13,7 @@ None
 - [x] **Phase 1: Data Consolidation** - Unify storage to ~/HotSeatAI/
 - [x] **Phase 2: Model Downloads** - Verify stop/resume for large models
 - [x] **Phase 3: Graceful Shutdown** - Clean process termination on close
-- [ ] **Phase 4: Logging & Exceptions** - Replace prints, fix silent catches
+- [x] **Phase 4: Logging & Exceptions** - Replace prints, fix silent catches
 - [ ] **Phase 5: Test Coverage** - Add tests for critical services
 - [ ] **Phase 6: Code Refactoring** - Break up 1000+ line files
 - [ ] **Phase 7: Docs & Rename** - Update to fsg-hotseat-ai
@@ -91,9 +91,9 @@ Key work:
 
 Plans:
 
-- [ ] 04-01: Convert core services (interview_engine, report_generator, question_generator)
-- [ ] 04-02: Convert API routes (ws_session, sessions, reports, jobs)
-- [ ] 04-03: Convert remaining files + fix silent exception handlers
+- [x] 04-01: Convert core services (interview_engine, report_generator, question_generator)
+- [x] 04-02: Convert API routes (ws_session, sessions, reports, jobs)
+- [x] 04-03: Convert remaining files + fix silent exception handlers
 
 Key work:
 
@@ -168,7 +168,7 @@ Key work:
 | 1. Data Consolidation | 2/2 | Complete | 2026-01-07 |
 | 2. Model Downloads | 2/2 | Complete | 2026-01-07 |
 | 3. Graceful Shutdown | 1/1 | Complete | 2026-01-07 |
-| 4. Logging & Exceptions | 0/TBD | Not started | - |
+| 4. Logging & Exceptions | 3/3 | Complete | 2026-01-07 |
 | 5. Test Coverage | 0/TBD | Not started | - |
 | 6. Code Refactoring | 0/TBD | Not started | - |
 | 7. Docs & Rename | 0/TBD | Not started | - |
