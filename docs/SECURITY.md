@@ -355,7 +355,7 @@ We provide SHA256 checksums for all releases. To verify:
 
 ```bash
 # Download the checksum file
-curl -LO https://github.com/your-org/hotseat-ai/releases/download/vX.X.X/checksums.txt
+curl -LO https://github.com/fullstackgrower/fsg-hotseat-ai/releases/download/vX.X.X/checksums.txt
 
 # Verify the download
 shasum -a 256 -c checksums.txt
@@ -376,8 +376,8 @@ For maximum security, build the app yourself:
 
 ```bash
 # Clone the repository
-git clone https://github.com/your-org/hotseat-ai.git
-cd hotseat-ai
+git clone https://github.com/fullstackgrower/fsg-hotseat-ai.git
+cd fsg-hotseat-ai
 
 # Review the code
 # ... examine source files ...

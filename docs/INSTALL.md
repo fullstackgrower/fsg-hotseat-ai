@@ -168,8 +168,8 @@ sudo dnf install -y \
 
 ```bash
 # Clone the repository
-git clone https://github.com/your-org/hotseat-ai.git
-cd hotseat-ai
+git clone https://github.com/fullstackgrower/fsg-hotseat-ai.git
+cd fsg-hotseat-ai
 
 # Create Python virtual environment
 cd backend
