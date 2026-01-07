@@ -99,8 +99,8 @@ class WebSocketManager:
                 old_conn = self._connections[session_id]
                 try:
                     await old_conn.websocket.close()
-                except Exception:
-                    pass
+                except Exception as e:
+                    logger.debug(f"Error closing old websocket during reconnect: {e}")
 
             # Create new connection
             connection = SessionConnection(
@@ -184,8 +184,8 @@ class WebSocketManager:
             try:
                 await connection.send(message)
                 sent_count += 1
-            except Exception:
-                pass
+            except Exception as e:
+                logger.debug(f"Error broadcasting to connection: {e}")
 
         return sent_count
 
