@@ -14,7 +14,7 @@ None
 - [x] **Phase 2: Model Downloads** - Verify stop/resume for large models
 - [x] **Phase 3: Graceful Shutdown** - Clean process termination on close
 - [x] **Phase 4: Logging & Exceptions** - Replace prints, fix silent catches
-- [ ] **Phase 5: Test Coverage** - Add tests for critical services
+- [x] **Phase 5: Test Coverage** - Add tests for critical services
 - [ ] **Phase 6: Code Refactoring** - Break up 1000+ line files
 - [ ] **Phase 7: Docs & Rename** - Update to fsg-hotseat-ai
 
@@ -126,7 +126,7 @@ Plans:
 - [x] 05-01: Test infrastructure setup (conftest.py, mock services)
 - [x] 05-02: Question generator tests (JSON parsing, templates)
 - [x] 05-03: Report generator tests (scoring, analysis)
-- [ ] 05-04: Interview engine tests (state machine, controls)
+- [x] 05-04: Interview engine tests (state machine, controls)
 
 Key work:
 
@@ -177,6 +177,6 @@ Key work:
 | 2. Model Downloads | 2/2 | Complete | 2026-01-07 |
 | 3. Graceful Shutdown | 1/1 | Complete | 2026-01-07 |
 | 4. Logging & Exceptions | 3/3 | Complete | 2026-01-07 |
-| 5. Test Coverage | 3/4 | In progress | - |
+| 5. Test Coverage | 4/4 | Complete | 2026-01-07 |
 | 6. Code Refactoring | 0/TBD | Not started | - |
 | 7. Docs & Rename | 0/TBD | Not started | - |
