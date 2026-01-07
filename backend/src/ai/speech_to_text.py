@@ -3,9 +3,10 @@
 import asyncio
 import logging
 import os
+from collections.abc import AsyncGenerator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import AsyncGenerator, Optional
+from typing import Optional
 
 logger = logging.getLogger(__name__)
 
@@ -58,8 +59,8 @@ class SpeechToText:
         if model_dir:
             return Path(model_dir) / "whisper-small.bin"
 
-        # Default location
-        return Path.home() / ".hotseat-ai" / "models" / "whisper-small.bin"
+        # Default location (visible folder in home directory)
+        return Path.home() / "HotSeatAI" / "models" / "whisper-small.bin"
 
     @property
     def is_available(self) -> bool:
@@ -87,15 +88,16 @@ class SpeechToText:
             # Load model in thread pool to avoid blocking
             loop = asyncio.get_event_loop()
             self._model = await loop.run_in_executor(
-                None,
-                lambda: Model(str(self._model_path))
+                None, lambda: Model(str(self._model_path))
             )
             self._initialized = True
             logger.info(f"Whisper model loaded from {self._model_path}")
             return True
 
         except ImportError:
-            logger.error("pywhispercpp not installed. Install with: pip install pywhispercpp")
+            logger.error(
+                "pywhispercpp not installed. Install with: pip install pywhispercpp"
+            )
             return False
         except Exception as e:
             logger.error(f"Failed to load whisper model: {e}")
@@ -144,7 +146,7 @@ class SpeechToText:
                     audio_array,
                     language=self.config.language,
                     n_threads=4,
-                )
+                ),
             )
 
             # Combine segments

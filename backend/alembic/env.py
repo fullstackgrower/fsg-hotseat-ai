@@ -27,7 +27,7 @@ target_metadata = Base.metadata
 
 def get_url() -> str:
     """Get database URL from environment."""
-    data_dir = os.getenv("HOTSEAT_DATA_DIR", str(Path.home() / ".hotseat-ai"))
+    data_dir = os.getenv("HOTSEAT_DATA_DIR", str(Path.home() / "HotSeatAI"))
     Path(data_dir).mkdir(parents=True, exist_ok=True)
     return f"sqlite+aiosqlite:///{data_dir}/hotseat.db"
 
