@@ -211,6 +211,47 @@ pub fn validate_storage_path(path: &str) -> StorageValidation {
     }
 }
 
+/// Get legacy data directory paths that may contain existing data
+/// Returns list of paths to check for migration
+pub fn get_legacy_data_dirs() -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+
+    // Old hidden directory (used in early development)
+    if let Some(home) = dirs::home_dir() {
+        paths.push(home.join(".hotseat-ai"));
+    }
+
+    // Old platform-specific paths
+    #[cfg(target_os = "macos")]
+    if let Some(home) = dirs::home_dir() {
+        paths.push(home.join("Library/Application Support/hotseat-ai"));
+    }
+
+    #[cfg(target_os = "windows")]
+    if let Some(local) = dirs::data_local_dir() {
+        paths.push(local.join("hotseat-ai"));
+    }
+
+    #[cfg(target_os = "linux")]
+    if let Some(data) = dirs::data_local_dir() {
+        paths.push(data.join("hotseat-ai"));
+    }
+
+    paths
+}
+
+/// Check if any legacy data directory contains data that should be migrated
+/// Returns the path to legacy data if found, None otherwise
+pub fn find_legacy_data() -> Option<PathBuf> {
+    for path in get_legacy_data_dirs() {
+        // Check if path exists and contains hotseat.db (main database file)
+        if path.join("hotseat.db").exists() {
+            return Some(path);
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -227,6 +268,6 @@ mod tests {
         let result = get_default_data_dir();
         assert!(result.is_ok());
         let path = result.unwrap();
-        assert!(path.to_string_lossy().contains("hotseat-ai"));
+        assert!(path.to_string_lossy().contains("HotSeatAI"));
     }
 }

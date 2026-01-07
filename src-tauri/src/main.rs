@@ -66,6 +66,7 @@ fn main() {
             set_configured_data_dir,
             validate_storage_path,
             is_setup_required,
+            check_legacy_data,
             // Existing commands
             get_storage_path,
             set_storage_path,
@@ -409,6 +410,13 @@ fn validate_storage_path(path: String) -> Result<config::StorageValidation, Stri
 #[tauri::command]
 fn is_setup_required() -> Result<bool, String> {
     config::is_setup_required()
+}
+
+/// Check if any legacy data directory contains data that should be migrated
+/// Returns the path to legacy data if found, None otherwise
+#[tauri::command]
+fn check_legacy_data() -> Option<String> {
+    config::find_legacy_data().map(|p| p.to_string_lossy().to_string())
 }
 
 // ============================================================================
