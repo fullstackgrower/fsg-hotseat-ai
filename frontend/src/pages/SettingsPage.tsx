@@ -9,12 +9,15 @@ import {
   Info,
   Smile,
   Zap,
-  FileText
+  FileText,
+  HardDrive,
+  AlertTriangle
 } from 'lucide-react';
 import { PageContainer } from '@/components/layout';
 import { Button } from '@/components/ui';
 import { useSettingsStore, useProfileStore } from '@/services/store';
 import { profiles as api } from '@/services/api';
+import { getConfiguredDataDir, checkLegacyData } from '@/services/storage';
 
 export default function SettingsPage() {
   const settings = useSettingsStore();
@@ -40,6 +43,10 @@ export default function SettingsPage() {
   const [resumeTitleTag, setResumeTitleTag] = useState('');
   const [resumeMaxPages, setResumeMaxPages] = useState(2);
 
+  // Storage info
+  const [dataDir, setDataDir] = useState<string>('');
+  const [legacyDataPath, setLegacyDataPath] = useState<string | null>(null);
+
   const [hasChanges, setHasChanges] = useState(false);
   const [saved, setSaved] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -56,6 +63,21 @@ export default function SettingsPage() {
       if (prefs.resume_max_pages) setResumeMaxPages(prefs.resume_max_pages);
     }
   }, [currentProfile]);
+
+  // Load storage info
+  useEffect(() => {
+    const loadStorageInfo = async () => {
+      try {
+        const dir = await getConfiguredDataDir();
+        setDataDir(dir);
+        const legacy = await checkLegacyData();
+        setLegacyDataPath(legacy);
+      } catch (err) {
+        console.error('Failed to load storage info:', err);
+      }
+    };
+    loadStorageInfo();
+  }, []);
 
   const handleChange = () => {
     setHasChanges(true);
@@ -245,6 +267,62 @@ export default function SettingsPage() {
                   </span>
                 </p>
               </div>
+            </div>
+          </section>
+
+          {/* Storage Location */}
+          <section className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="p-2 bg-slate-100 dark:bg-slate-900/30 rounded-lg">
+                <HardDrive className="w-5 h-5 text-slate-600 dark:text-slate-400" />
+              </div>
+              <div>
+                <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+                  Storage Location
+                </h2>
+                <p className="text-sm text-gray-500 dark:text-gray-400">
+                  Where HotSeatAI stores data and models
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  Data Directory
+                </label>
+                <div className="flex items-center gap-2">
+                  <code className="flex-1 px-4 py-2 bg-gray-100 dark:bg-gray-700 rounded-lg text-sm font-mono text-gray-800 dark:text-gray-200 overflow-x-auto">
+                    {dataDir || 'Loading...'}
+                  </code>
+                </div>
+                <p className="mt-2 text-sm text-gray-500 dark:text-gray-400 flex items-start gap-2">
+                  <Info className="w-4 h-4 mt-0.5 flex-shrink-0" />
+                  <span>
+                    Default: ~/HotSeatAI/ on all platforms. Contains database, models, and interview recordings.
+                  </span>
+                </p>
+              </div>
+
+              {/* Legacy data warning */}
+              {legacyDataPath && (
+                <div className="p-4 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg">
+                  <div className="flex items-start gap-3">
+                    <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-sm font-medium text-amber-800 dark:text-amber-200">
+                        Data found at old location
+                      </p>
+                      <p className="mt-1 text-sm text-amber-700 dark:text-amber-300">
+                        Legacy data detected at: <code className="font-mono bg-amber-100 dark:bg-amber-900/30 px-1 rounded">{legacyDataPath}</code>
+                      </p>
+                      <p className="mt-2 text-sm text-amber-600 dark:text-amber-400">
+                        Consider migrating your data to ~/HotSeatAI/ for easier access.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           </section>
 
