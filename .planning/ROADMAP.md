@@ -148,7 +148,7 @@ Key work:
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Data Consolidation | 2/2 | Complete | 2026-01-07 |
-| 2. Model Downloads | 0/TBD | Not started | - |
+| 2. Model Downloads | 1/2 | In progress | - |
 | 3. Graceful Shutdown | 0/TBD | Not started | - |
 | 4. Logging & Exceptions | 0/TBD | Not started | - |
 | 5. Test Coverage | 0/TBD | Not started | - |
