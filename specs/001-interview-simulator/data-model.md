@@ -332,7 +332,7 @@ Periodic video captures for body language analysis.
 ## Filesystem Structure
 
 ```
-{storage_path}/                          # User-configurable, default: ~/.hotseat-ai
+{storage_path}/                          # User-configurable, default: ~/HotSeatAI
 ├── hotseat.db                           # SQLite database
 ├── models/                              # Downloaded AI models
 │   ├── whisper-small.bin

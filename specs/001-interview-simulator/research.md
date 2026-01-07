@@ -189,7 +189,7 @@ hotseat-ai/
 ### Storage Structure
 
 ```
-~/.hotseat-ai/                    # Default location (configurable)
+~/HotSeatAI/                      # Default location (configurable)
 ├── hotseat.db                    # SQLite database
 ├── models/                       # Downloaded AI models
 │   ├── whisper-small.bin

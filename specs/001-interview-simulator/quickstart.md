@@ -203,14 +203,14 @@ By default, data is stored in:
 
 | Platform | Default Location |
 |----------|------------------|
-| macOS | `~/.hotseat-ai/` |
-| Windows | `%APPDATA%\hotseat-ai\` |
-| Linux | `~/.hotseat-ai/` |
+| macOS | `~/HotSeatAI/` |
+| Windows | `%USERPROFILE%\HotSeatAI\` |
+| Linux | `~/HotSeatAI/` |
 
 **Structure**:
 
-```
-~/.hotseat-ai/
+```text
+~/HotSeatAI/
 ├── hotseat.db              # SQLite database
 ├── models/                 # Downloaded AI models
 └── profiles/
