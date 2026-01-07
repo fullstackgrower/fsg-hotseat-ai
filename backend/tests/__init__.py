@@ -1,0 +1,1 @@
+"""HotSeat AI test suite."""
