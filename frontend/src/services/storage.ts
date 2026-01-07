@@ -3,6 +3,9 @@
  *
  * Provides functions to manage the application's data directory,
  * integrating with the Tauri backend for persistent configuration.
+ *
+ * Default data directory: ~/HotSeatAI/ (same on all platforms)
+ * This visible folder allows easy user access to data and models.
  */
 
 import { invoke } from '@tauri-apps/api/tauri';
@@ -27,10 +30,8 @@ export async function getConfiguredDataDir(): Promise<string> {
 }
 
 /**
- * Get the platform-standard default data directory
- * - macOS: ~/Library/Application Support/hotseat-ai/
- * - Windows: %LOCALAPPDATA%\hotseat-ai\
- * - Linux: ~/.local/share/hotseat-ai/
+ * Get the default data directory
+ * Returns ~/HotSeatAI/ on all platforms (visible folder in home directory)
  */
 export async function getDefaultDataDir(): Promise<string> {
   return invoke<string>('get_default_data_dir');
@@ -58,6 +59,20 @@ export async function validateStoragePath(path: string): Promise<StorageValidati
  */
 export async function isSetupRequired(): Promise<boolean> {
   return invoke<boolean>('is_setup_required');
+}
+
+/**
+ * Check if legacy data exists at old storage locations
+ * Returns the path of legacy data if found, null otherwise
+ *
+ * Legacy locations checked:
+ * - ~/.hotseat-ai (old hidden directory)
+ * - ~/Library/Application Support/hotseat-ai (old macOS default)
+ * - %LOCALAPPDATA%\hotseat-ai (old Windows default)
+ * - ~/.local/share/hotseat-ai (old Linux default)
+ */
+export async function checkLegacyData(): Promise<string | null> {
+  return invoke<string | null>('check_legacy_data');
 }
 
 /**
