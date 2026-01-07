@@ -97,7 +97,7 @@ fn main() {
                         let mut backend_guard: tokio::sync::MutexGuard<'_, Option<CommandChild>> =
                             backend_process.lock().await;
                         if let Some(child) = backend_guard.take() {
-                            log_info("app", "Stopping backend process...");
+                            log_info("app", "Stopping backend process via handle...");
                             let _ = child.kill();
                             backend_ready.store(false, Ordering::SeqCst);
                         }
@@ -107,15 +107,21 @@ fn main() {
                         let mut ollama_guard: tokio::sync::MutexGuard<'_, Option<CommandChild>> =
                             ollama_process.lock().await;
                         if let Some(child) = ollama_guard.take() {
-                            log_info("app", "Stopping Ollama process...");
+                            log_info("app", "Stopping Ollama process via handle...");
                             let _ = child.kill();
                             ollama_ready.store(false, Ordering::SeqCst);
                         }
                         drop(ollama_guard);
 
                         // Brief delay to allow processes to terminate
-                        tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;
+                        tokio::time::sleep(tokio::time::Duration::from_millis(300)).await;
                     });
+
+                    // Fallback: Force kill any processes still on ports
+                    // This catches child processes that might have been orphaned
+                    log_info("app", "Ensuring ports are released...");
+                    kill_process_on_port(8000);
+                    kill_process_on_port(11434);
 
                     log_info("app", "Graceful shutdown complete");
                 }
