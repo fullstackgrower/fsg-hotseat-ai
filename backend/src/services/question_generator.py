@@ -1,15 +1,18 @@
 """Question Generator service for creating JD-tailored interview questions."""
 
 import json
+import logging
 import random
 import re
 from dataclasses import dataclass, field
-from typing import Optional
 from enum import Enum
+from typing import Optional
 
 from src.ai.llm import LLMService
 from src.services.jd_analyzer import JDAnalysisResult, SkillMatchAnalysis
 from src.services.resume_parser import ResumeData
+
+logger = logging.getLogger(__name__)
 
 
 def _robust_json_parse(text: str) -> Optional[dict]:
@@ -37,24 +40,24 @@ def _robust_json_parse(text: str) -> Optional[dict]:
     text = text.strip()
 
     # Find JSON object
-    start = text.find('{')
-    end = text.rfind('}')
+    start = text.find("{")
+    end = text.rfind("}")
 
     if start < 0:
         return None
 
     # If no closing brace, try to complete it
     if end < start:
-        text = text[start:] + '}'
+        text = text[start:] + "}"
         end = len(text) - 1
     else:
-        text = text[start:end + 1]
+        text = text[start : end + 1]
 
     # Remove trailing commas before } or ]
-    text = re.sub(r',\s*([}\]])', r'\1', text)
+    text = re.sub(r",\s*([}\]])", r"\1", text)
 
     # Remove control characters
-    text = re.sub(r'[\x00-\x1f\x7f-\x9f]', '', text)
+    text = re.sub(r"[\x00-\x1f\x7f-\x9f]", "", text)
 
     # Try parsing
     try:
@@ -74,11 +77,11 @@ def _robust_json_parse(text: str) -> Optional[dict]:
             fixed = fixed + '"'
 
         # Ensure proper closing braces
-        open_braces = fixed.count('{') - fixed.count('}')
-        open_brackets = fixed.count('[') - fixed.count(']')
+        open_braces = fixed.count("{") - fixed.count("}")
+        open_brackets = fixed.count("[") - fixed.count("]")
 
         # Close any open arrays first, then objects
-        fixed = fixed + (']' * open_brackets) + ('}' * open_braces)
+        fixed = fixed + ("]" * open_brackets) + ("}" * open_braces)
 
         # Try parsing the fixed version
         return json.loads(fixed)
@@ -96,12 +99,12 @@ def _robust_json_parse(text: str) -> Optional[dict]:
         # Match "question": " followed by any content until end or next field
         match = re.search(r'"question"\s*:\s*"([^"]*)', text)
         if match and len(match.group(1)) > 10:  # At least 10 chars for a valid question
-            question = match.group(1).rstrip('\\').strip()
+            question = match.group(1).rstrip("\\").strip()
             # Clean up any trailing braces/brackets that got included
-            question = question.rstrip('{}[]').strip()
+            question = question.rstrip("{}[]").strip()
             if question:
                 # Add ? if truncated and doesn't already end with punctuation
-                if not question[-1] in '.?!':
+                if question[-1] not in ".?!":
                     question += "?"
                 return {"question": question}
 
@@ -117,6 +120,7 @@ def _robust_json_parse(text: str) -> Optional[dict]:
 
 class QuestionType(Enum):
     """Types of interview questions."""
+
     TECHNICAL = "technical"
     BEHAVIORAL = "behavioral"
     SITUATIONAL = "situational"
@@ -124,13 +128,14 @@ class QuestionType(Enum):
     CULTURAL_FIT = "cultural_fit"
     PROBLEM_SOLVING = "problem_solving"
     # Skill-match specific types
-    DEPTH_VERIFICATION = "depth_verification"   # Verify matched skills
-    GAP_ASSESSMENT = "gap_assessment"           # Probe adaptability for gaps
-    RESUME_DEEP_DIVE = "resume_deep_dive"       # Explore specific experiences
+    DEPTH_VERIFICATION = "depth_verification"  # Verify matched skills
+    GAP_ASSESSMENT = "gap_assessment"  # Probe adaptability for gaps
+    RESUME_DEEP_DIVE = "resume_deep_dive"  # Explore specific experiences
 
 
 class QuestionDifficulty(Enum):
     """Question difficulty levels."""
+
     EASY = "easy"
     MEDIUM = "medium"
     HARD = "hard"
@@ -139,6 +144,7 @@ class QuestionDifficulty(Enum):
 @dataclass
 class InterviewQuestion:
     """A generated interview question."""
+
     question: str
     question_type: QuestionType
     difficulty: QuestionDifficulty
@@ -160,7 +166,7 @@ class QuestionGenerator:
         """Replace placeholders like [Company Name] with actual values."""
         if not text:
             return ""
-        
+
         # If no company name, try to use a generic one but avoid placeholders
         final_company = company_name or "our company"
         if final_company.lower() == "acme":
@@ -168,16 +174,21 @@ class QuestionGenerator:
 
         # Common placeholders to replace
         placeholders = [
-            r"\[Company Name\]", r"\[Company\]", r"\[Organization\]",
-            r"\{Company Name\}", r"\{Company\}",
-            r"\(Company Name\)", r"\(Company\)",
-            r"<Company Name>", r"<Company>"
+            r"\[Company Name\]",
+            r"\[Company\]",
+            r"\[Organization\]",
+            r"\{Company Name\}",
+            r"\{Company\}",
+            r"\(Company Name\)",
+            r"\(Company\)",
+            r"<Company Name>",
+            r"<Company>",
         ]
-        
+
         cleaned = text
         for p in placeholders:
             cleaned = re.sub(p, final_company, cleaned, flags=re.IGNORECASE)
-            
+
         return cleaned
 
     # Template questions by type
@@ -483,59 +494,219 @@ class QuestionGenerator:
         role_lower = role.lower()
 
         # HR/People - friendly, relationship-focused
-        if any(word in role_lower for word in ["hr", "people", "culture", "talent", "recruiter", "recruiting"]):
+        if any(
+            word in role_lower
+            for word in ["hr", "people", "culture", "talent", "recruiter", "recruiting"]
+        ):
             return "friendly"
 
         # Technical/Engineering - deep technical probing
-        if any(word in role_lower for word in ["engineer", "technical", "developer", "architect", "programmer", "software", "devops", "sre", "qa", "data scientist", "machine learning", "ai "]):
+        if any(
+            word in role_lower
+            for word in [
+                "engineer",
+                "technical",
+                "developer",
+                "architect",
+                "programmer",
+                "software",
+                "devops",
+                "sre",
+                "qa",
+                "data scientist",
+                "machine learning",
+                "ai ",
+            ]
+        ):
             return "technical"
 
         # Executive/Leadership - challenging, strategic
-        if any(word in role_lower for word in ["director", "vp", "cto", "ceo", "cfo", "coo", "chief", "president", "executive", "head of"]):
+        if any(
+            word in role_lower
+            for word in [
+                "director",
+                "vp",
+                "cto",
+                "ceo",
+                "cfo",
+                "coo",
+                "chief",
+                "president",
+                "executive",
+                "head of",
+            ]
+        ):
             return "challenging"
 
         # Sales/Business Development - relationship and results focused
-        if any(word in role_lower for word in ["sales", "business development", "account", "revenue", "partnerships", "bd "]):
+        if any(
+            word in role_lower
+            for word in [
+                "sales",
+                "business development",
+                "account",
+                "revenue",
+                "partnerships",
+                "bd ",
+            ]
+        ):
             return "sales"
 
         # Marketing - creative and analytical
-        if any(word in role_lower for word in ["marketing", "brand", "content", "digital", "growth", "communications", "pr ", "public relations", "social media"]):
+        if any(
+            word in role_lower
+            for word in [
+                "marketing",
+                "brand",
+                "content",
+                "digital",
+                "growth",
+                "communications",
+                "pr ",
+                "public relations",
+                "social media",
+            ]
+        ):
             return "marketing"
 
         # Finance/Accounting - analytical and detail-oriented
-        if any(word in role_lower for word in ["finance", "accounting", "financial", "banking", "investment", "analyst", "controller", "auditor", "treasury"]):
+        if any(
+            word in role_lower
+            for word in [
+                "finance",
+                "accounting",
+                "financial",
+                "banking",
+                "investment",
+                "analyst",
+                "controller",
+                "auditor",
+                "treasury",
+            ]
+        ):
             return "finance"
 
         # Healthcare - patient-focused and compliance-aware
-        if any(word in role_lower for word in ["medical", "nurse", "doctor", "healthcare", "clinical", "patient", "hospital", "pharmacy", "therapist", "physician", "caregiver"]):
+        if any(
+            word in role_lower
+            for word in [
+                "medical",
+                "nurse",
+                "doctor",
+                "healthcare",
+                "clinical",
+                "patient",
+                "hospital",
+                "pharmacy",
+                "therapist",
+                "physician",
+                "caregiver",
+            ]
+        ):
             return "healthcare"
 
         # Retail - customer service and sales oriented
-        if any(word in role_lower for word in ["retail", "store", "merchandis", "buyer", "visual", "loss prevention", "inventory"]):
+        if any(
+            word in role_lower
+            for word in [
+                "retail",
+                "store",
+                "merchandis",
+                "buyer",
+                "visual",
+                "loss prevention",
+                "inventory",
+            ]
+        ):
             return "retail"
 
         # Hospitality - service excellence focused
-        if any(word in role_lower for word in ["hospitality", "hotel", "restaurant", "food service", "front desk", "concierge", "catering", "event", "guest"]):
+        if any(
+            word in role_lower
+            for word in [
+                "hospitality",
+                "hotel",
+                "restaurant",
+                "food service",
+                "front desk",
+                "concierge",
+                "catering",
+                "event",
+                "guest",
+            ]
+        ):
             return "hospitality"
 
         # Operations/Logistics - process and efficiency focused
-        if any(word in role_lower for word in ["operations", "logistics", "supply chain", "manufacturing", "warehouse", "production", "quality", "process", "facilities"]):
+        if any(
+            word in role_lower
+            for word in [
+                "operations",
+                "logistics",
+                "supply chain",
+                "manufacturing",
+                "warehouse",
+                "production",
+                "quality",
+                "process",
+                "facilities",
+            ]
+        ):
             return "operations"
 
         # Creative/Design - portfolio and process focused
-        if any(word in role_lower for word in ["design", "creative", "art", "ux", "ui", "graphic", "visual", "product design", "media", "video", "animation"]):
+        if any(
+            word in role_lower
+            for word in [
+                "design",
+                "creative",
+                "art",
+                "ux",
+                "ui",
+                "graphic",
+                "visual",
+                "product design",
+                "media",
+                "video",
+                "animation",
+            ]
+        ):
             return "creative"
 
         # Legal - precision and analytical
-        if any(word in role_lower for word in ["legal", "attorney", "lawyer", "paralegal", "compliance", "regulatory", "counsel", "contract"]):
+        if any(
+            word in role_lower
+            for word in [
+                "legal",
+                "attorney",
+                "lawyer",
+                "paralegal",
+                "compliance",
+                "regulatory",
+                "counsel",
+                "contract",
+            ]
+        ):
             return "legal"
 
         # Product - balanced technical and business
-        if any(word in role_lower for word in ["product", "pm ", "product manager", "product owner"]):
+        if any(
+            word in role_lower
+            for word in ["product", "pm ", "product manager", "product owner"]
+        ):
             return "product"
 
         # Customer Success/Support - service and relationship focused
-        if any(word in role_lower for word in ["customer success", "customer support", "support", "help desk", "service"]):
+        if any(
+            word in role_lower
+            for word in [
+                "customer success",
+                "customer support",
+                "support",
+                "help desk",
+                "service",
+            ]
+        ):
             return "customer_success"
 
         # Default to balanced
@@ -597,7 +768,9 @@ class QuestionGenerator:
         difficulty_weights = {"easy": 0.3, "medium": 0.5, "hard": 0.2}
 
         # If we have skill analysis, use enhanced question distribution
-        if skill_analysis and (skill_analysis.matched_skills or skill_analysis.gap_skills):
+        if skill_analysis and (
+            skill_analysis.matched_skills or skill_analysis.gap_skills
+        ):
             type_weights = self._get_skill_aware_weights(
                 skill_analysis, gap_question_tone, question_distribution
             )
@@ -615,7 +788,7 @@ class QuestionGenerator:
 
         def _normalize_question(q: str) -> str:
             """Normalize question for comparison (lowercase, strip punctuation)."""
-            return re.sub(r'[^\w\s]', '', q.lower()).strip()
+            return re.sub(r"[^\w\s]", "", q.lower()).strip()
 
         def _get_question_theme(q: str) -> set[str]:
             """Extract thematic keywords from a question for similarity checking."""
@@ -623,17 +796,53 @@ class QuestionGenerator:
             themes = set()
 
             # Career timeline themes
-            if any(phrase in q_lower for phrase in ["5 year", "5-year", "five year", "10 year", "10-year", "ten year", "3-5 year", "5-10 year"]):
+            if any(
+                phrase in q_lower
+                for phrase in [
+                    "5 year",
+                    "5-year",
+                    "five year",
+                    "10 year",
+                    "10-year",
+                    "ten year",
+                    "3-5 year",
+                    "5-10 year",
+                ]
+            ):
                 themes.add("career_timeline")
-            if any(phrase in q_lower for phrase in ["where do you see yourself", "future goals", "career goals", "long-term", "short-term goals"]):
+            if any(
+                phrase in q_lower
+                for phrase in [
+                    "where do you see yourself",
+                    "future goals",
+                    "career goals",
+                    "long-term",
+                    "short-term goals",
+                ]
+            ):
                 themes.add("career_timeline")
 
             # Strengths/weaknesses
-            if any(phrase in q_lower for phrase in ["strength", "weakness", "greatest strength", "biggest weakness"]):
+            if any(
+                phrase in q_lower
+                for phrase in [
+                    "strength",
+                    "weakness",
+                    "greatest strength",
+                    "biggest weakness",
+                ]
+            ):
                 themes.add("strengths_weaknesses")
 
             # Why this company
-            if any(phrase in q_lower for phrase in ["why do you want", "why are you interested", "what attracts you"]):
+            if any(
+                phrase in q_lower
+                for phrase in [
+                    "why do you want",
+                    "why are you interested",
+                    "what attracts you",
+                ]
+            ):
                 themes.add("motivation")
 
             return themes
@@ -642,7 +851,7 @@ class QuestionGenerator:
             """Add question if not a duplicate (text or theme). Returns True if added."""
             normalized = _normalize_question(q.question)
             if normalized in seen_questions:
-                print(f"[QuestionGenerator] Skipping duplicate question: {q.question[:50]}...")
+                logger.debug(f"Skipping duplicate question: {q.question[:50]}...")
                 return False
 
             # Check for thematic similarity
@@ -651,7 +860,9 @@ class QuestionGenerator:
                 existing_themes = _get_question_theme(existing_q.question)
                 overlap = new_themes & existing_themes
                 if overlap:
-                    print(f"[QuestionGenerator] Skipping thematically similar question (theme: {overlap}): {q.question[:50]}...")
+                    logger.debug(
+                        f"Skipping thematically similar question (theme: {overlap}): {q.question[:50]}..."
+                    )
                     return False
 
             seen_questions.add(normalized)
@@ -673,21 +884,34 @@ class QuestionGenerator:
             # Handle skill-specific question types
             if q_type == "depth_verification" and skill_analysis:
                 question = await self._generate_depth_verification_question(
-                    skill_analysis, resume_data, jd_analysis,
-                    used_deep_dive_topics, QuestionDifficulty(difficulty),
-                    company_name=company_name
+                    skill_analysis,
+                    resume_data,
+                    jd_analysis,
+                    used_deep_dive_topics,
+                    QuestionDifficulty(difficulty),
+                    company_name=company_name,
                 )
-            elif q_type == "gap_assessment" and skill_analysis and gap_question_tone != "skip":
+            elif (
+                q_type == "gap_assessment"
+                and skill_analysis
+                and gap_question_tone != "skip"
+            ):
                 question = await self._generate_gap_assessment_question(
-                    skill_analysis, resume_data, gap_question_tone,
-                    used_gap_topics, QuestionDifficulty(difficulty),
-                    company_name=company_name
+                    skill_analysis,
+                    resume_data,
+                    gap_question_tone,
+                    used_gap_topics,
+                    QuestionDifficulty(difficulty),
+                    company_name=company_name,
                 )
             elif q_type == "resume_deep_dive" and skill_analysis:
                 question = await self._generate_resume_deep_dive_question(
-                    skill_analysis, resume_data, jd_analysis,
-                    used_experience_stories, QuestionDifficulty(difficulty),
-                    company_name=company_name
+                    skill_analysis,
+                    resume_data,
+                    jd_analysis,
+                    used_experience_stories,
+                    QuestionDifficulty(difficulty),
+                    company_name=company_name,
                 )
             else:
                 # Standard question generation
@@ -705,7 +929,9 @@ class QuestionGenerator:
                 _add_if_unique(question)
 
         if len(questions) < num_questions:
-            print(f"[QuestionGenerator] Warning: Only generated {len(questions)}/{num_questions} unique questions after {attempts} attempts")
+            logger.warning(
+                f"Only generated {len(questions)}/{num_questions} unique questions after {attempts} attempts"
+            )
 
         return questions
 
@@ -954,7 +1180,11 @@ class QuestionGenerator:
         company_name: Optional[str] = None,
     ) -> InterviewQuestion:
         """Generate a single interview question."""
-        q_type = QuestionType(question_type) if question_type in [e.value for e in QuestionType] else QuestionType.BEHAVIORAL
+        q_type = (
+            QuestionType(question_type)
+            if question_type in [e.value for e in QuestionType]
+            else QuestionType.BEHAVIORAL
+        )
 
         # Try LLM generation first
         llm_question = await self._llm_generate_question(
@@ -988,14 +1218,18 @@ class QuestionGenerator:
 
         if effective_company:
             context.append(f"Company: {effective_company}")
-        
+
         # ... rest of context building ...
         if jd_analysis and jd_analysis.job_title:
             context.append(f"Role: {jd_analysis.job_title}")
         if jd_analysis and jd_analysis.key_technologies:
-            context.append(f"Technologies: {', '.join(jd_analysis.key_technologies[:5])}")
+            context.append(
+                f"Technologies: {', '.join(jd_analysis.key_technologies[:5])}"
+            )
         if resume_data and resume_data.technical_skills:
-            context.append(f"Candidate skills: {', '.join(resume_data.technical_skills[:5])}")
+            context.append(
+                f"Candidate skills: {', '.join(resume_data.technical_skills[:5])}"
+            )
 
         context_str = "\n".join(context) if context else "General professional role"
 
@@ -1034,11 +1268,13 @@ Return JSON:
                 data = _robust_json_parse(response.text)
                 if data and data.get("question"):
                     raw_question = data.get("question", "")
-                    cleaned_question = self._clean_question_text(raw_question, effective_company)
-                    
+                    cleaned_question = self._clean_question_text(
+                        raw_question, effective_company
+                    )
+
                     # Also clean follow ups
                     cleaned_follow_ups = [
-                        self._clean_question_text(f, effective_company) 
+                        self._clean_question_text(f, effective_company)
                         for f in data.get("follow_ups", [])
                     ]
 
@@ -1053,10 +1289,10 @@ Return JSON:
                         related_skills=data.get("related_skills", []),
                     )
         except Exception as e:
-            print(f"LLM question generation error: {e}")
+            logger.error(f"LLM question generation error: {e}")
 
         # Fall back to template-based generation
-        print(f"Falling back to template-based question for topic: {topic}")
+        logger.debug(f"Falling back to template-based question for topic: {topic}")
         return self._template_generate_question(question_type, difficulty, topic)
 
     def _get_scenarios_for_style(self, persona_style: str) -> dict[str, list[str]]:
@@ -1115,7 +1351,12 @@ Return JSON:
             question = template.format(scenario=scenario)
         elif question_type == QuestionType.TECHNICAL:
             template = random.choice(self.TECHNICAL_TEMPLATES)
-            question = template.format(concept=topic, concept_a=topic, concept_b=f"alternative to {topic}", scenario=f"issues with {topic}")
+            question = template.format(
+                concept=topic,
+                concept_a=topic,
+                concept_b=f"alternative to {topic}",
+                scenario=f"issues with {topic}",
+            )
         else:
             question = f"Tell me about your experience with {topic}."
 
@@ -1236,7 +1477,9 @@ Return only the follow-up question, no explanation."""
     ) -> Optional[InterviewQuestion]:
         """Generate a question to verify depth of expertise in a matched skill."""
         # Find an unused topic
-        available_topics = [t for t in skill_analysis.deep_dive_topics if t not in used_topics]
+        available_topics = [
+            t for t in skill_analysis.deep_dive_topics if t not in used_topics
+        ]
         if not available_topics:
             return None
 
@@ -1289,9 +1532,14 @@ Return JSON:
             if response and response.text:
                 data = _robust_json_parse(response.text)
                 if data and data.get("question"):
-                    question_text = self._clean_question_text(data.get("question", ""), company_name)
-                    follow_ups = [self._clean_question_text(f, company_name) for f in data.get("follow_ups", [])]
-                    
+                    question_text = self._clean_question_text(
+                        data.get("question", ""), company_name
+                    )
+                    follow_ups = [
+                        self._clean_question_text(f, company_name)
+                        for f in data.get("follow_ups", [])
+                    ]
+
                     return InterviewQuestion(
                         question=question_text,
                         question_type=QuestionType.DEPTH_VERIFICATION,
@@ -1303,7 +1551,7 @@ Return JSON:
                         related_skills=data.get("related_skills", [topic]),
                     )
         except Exception as e:
-            print(f"Depth verification question generation error: {e}")
+            logger.error(f"Depth verification question generation error: {e}")
 
         # Fallback
         return InterviewQuestion(
@@ -1311,9 +1559,20 @@ Return JSON:
             question_type=QuestionType.DEPTH_VERIFICATION,
             difficulty=difficulty,
             topic=topic,
-            follow_ups=["What alternatives did you consider?", "How did you validate your solution?"],
-            evaluation_criteria=["Specific details and depth", "Problem-solving process", "Results achieved"],
-            sample_answer_points=["Clear problem description", "Approach taken", "Measurable outcome"],
+            follow_ups=[
+                "What alternatives did you consider?",
+                "How did you validate your solution?",
+            ],
+            evaluation_criteria=[
+                "Specific details and depth",
+                "Problem-solving process",
+                "Results achieved",
+            ],
+            sample_answer_points=[
+                "Clear problem description",
+                "Approach taken",
+                "Measurable outcome",
+            ],
             related_skills=[topic],
         )
 
@@ -1328,7 +1587,9 @@ Return JSON:
     ) -> Optional[InterviewQuestion]:
         """Generate a question to assess adaptability for a skill gap."""
         # Find an unused gap topic
-        available_gaps = [t for t in skill_analysis.gap_assessment_topics if t not in used_topics]
+        available_gaps = [
+            t for t in skill_analysis.gap_assessment_topics if t not in used_topics
+        ]
         if not available_gaps:
             return None
 
@@ -1336,7 +1597,9 @@ Return JSON:
         used_topics.add(gap_skill)
 
         # Get candidate's existing skills for context
-        candidate_skills = skill_analysis.matched_skills[:5] + skill_analysis.extra_skills[:3]
+        candidate_skills = (
+            skill_analysis.matched_skills[:5] + skill_analysis.extra_skills[:3]
+        )
 
         # Determine tone-specific prompt style
         if gap_tone == "growth":
@@ -1372,9 +1635,14 @@ Return JSON:
             if response and response.text:
                 data = _robust_json_parse(response.text)
                 if data and data.get("question"):
-                    question_text = self._clean_question_text(data.get("question", ""), company_name)
-                    follow_ups = [self._clean_question_text(f, company_name) for f in data.get("follow_ups", [])]
-                    
+                    question_text = self._clean_question_text(
+                        data.get("question", ""), company_name
+                    )
+                    follow_ups = [
+                        self._clean_question_text(f, company_name)
+                        for f in data.get("follow_ups", [])
+                    ]
+
                     return InterviewQuestion(
                         question=question_text,
                         question_type=QuestionType.GAP_ASSESSMENT,
@@ -1386,7 +1654,7 @@ Return JSON:
                         related_skills=data.get("related_skills", [gap_skill]),
                     )
         except Exception as e:
-            print(f"Gap assessment question generation error: {e}")
+            logger.error(f"Gap assessment question generation error: {e}")
 
         # Fallback based on tone
         if gap_tone == "growth":
@@ -1399,9 +1667,20 @@ Return JSON:
             question_type=QuestionType.GAP_ASSESSMENT,
             difficulty=difficulty,
             topic=gap_skill,
-            follow_ups=["What resources would you use?", "How long do you think it would take to be productive?"],
-            evaluation_criteria=["Learning approach", "Self-awareness", "Transferable knowledge"],
-            sample_answer_points=["Concrete learning plan", "Recognition of similarities", "Realistic timeline"],
+            follow_ups=[
+                "What resources would you use?",
+                "How long do you think it would take to be productive?",
+            ],
+            evaluation_criteria=[
+                "Learning approach",
+                "Self-awareness",
+                "Transferable knowledge",
+            ],
+            sample_answer_points=[
+                "Concrete learning plan",
+                "Recognition of similarities",
+                "Realistic timeline",
+            ],
             related_skills=[gap_skill],
         )
 
@@ -1417,7 +1696,8 @@ Return JSON:
         """Generate a question exploring a specific resume experience."""
         # Find an unused experience story
         available_stories = [
-            s for i, s in enumerate(skill_analysis.experience_stories)
+            s
+            for i, s in enumerate(skill_analysis.experience_stories)
             if i not in used_stories
         ]
         if not available_stories:
@@ -1463,8 +1743,13 @@ Return JSON:
             if response and response.text:
                 data = _robust_json_parse(response.text)
                 if data and data.get("question"):
-                    question_text = self._clean_question_text(data.get("question", ""), company_name)
-                    follow_ups = [self._clean_question_text(f, company_name) for f in data.get("follow_ups", [])]
+                    question_text = self._clean_question_text(
+                        data.get("question", ""), company_name
+                    )
+                    follow_ups = [
+                        self._clean_question_text(f, company_name)
+                        for f in data.get("follow_ups", [])
+                    ]
 
                     return InterviewQuestion(
                         question=question_text,
@@ -1474,10 +1759,12 @@ Return JSON:
                         follow_ups=follow_ups[:2],
                         evaluation_criteria=data.get("evaluation_criteria", [])[:3],
                         sample_answer_points=data.get("sample_answer_points", [])[:3],
-                        related_skills=data.get("related_skills", technologies[:3] or ["experience"]),
+                        related_skills=data.get(
+                            "related_skills", technologies[:3] or ["experience"]
+                        ),
                     )
         except Exception as e:
-            print(f"Resume deep dive question generation error: {e}")
+            logger.error(f"Resume deep dive question generation error: {e}")
 
         # Fallback
         question = f"I see you worked at {company} as {title}"
@@ -1490,8 +1777,19 @@ Return JSON:
             question_type=QuestionType.RESUME_DEEP_DIVE,
             difficulty=difficulty,
             topic=company,
-            follow_ups=["What was your specific contribution?", "What did you learn from that experience?"],
-            evaluation_criteria=["Specific details", "Problem-solving", "Self-reflection"],
-            sample_answer_points=["Clear project description", "Personal contribution", "Outcome and learnings"],
+            follow_ups=[
+                "What was your specific contribution?",
+                "What did you learn from that experience?",
+            ],
+            evaluation_criteria=[
+                "Specific details",
+                "Problem-solving",
+                "Self-reflection",
+            ],
+            sample_answer_points=[
+                "Clear project description",
+                "Personal contribution",
+                "Outcome and learnings",
+            ],
             related_skills=technologies[:3] or ["experience"],
         )

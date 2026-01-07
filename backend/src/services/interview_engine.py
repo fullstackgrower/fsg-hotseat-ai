@@ -1,24 +1,32 @@
 """Interview engine for orchestrating Q&A flow."""
 
 import asyncio
+import logging
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import Enum
-from typing import Optional, Callable, Any
-from uuid import uuid4
+from typing import Any, Optional
 
 from src.ai.llm import LLMService, strip_quotes
 from src.ai.speech_to_text import SpeechToText
 from src.ai.text_to_speech import TextToSpeech
-from src.models.session import SessionPhase
 from src.models.persona import InterviewerPersona
-from src.services.jd_analyzer import JDAnalyzer, JDAnalysisResult
-from src.services.resume_parser import ResumeParser, ResumeData
-from src.services.question_generator import QuestionGenerator, InterviewQuestion, QuestionType, QuestionDifficulty
+from src.services.jd_analyzer import JDAnalysisResult, JDAnalyzer
+from src.services.question_generator import (
+    InterviewQuestion,
+    QuestionDifficulty,
+    QuestionGenerator,
+    QuestionType,
+)
+from src.services.resume_parser import ResumeData, ResumeParser
+
+logger = logging.getLogger(__name__)
 
 
 class InterviewState(Enum):
     """Current state of the interview engine."""
+
     IDLE = "idle"
     GREETING = "greeting"
     INTERVIEWER_INTRO = "interviewer_intro"  # Interviewer introduces themselves
@@ -38,6 +46,7 @@ PHASE_TRANSITION_DELAY = 2.5
 @dataclass
 class InterviewContext:
     """Context for the current interview."""
+
     session_id: str
     persona: InterviewerPersona
     job_description: Optional[str] = None
@@ -69,6 +78,7 @@ class InterviewContext:
 @dataclass
 class InterviewEvent:
     """Event emitted by the interview engine."""
+
     type: str
     timestamp: datetime
     data: dict[str, Any]
@@ -77,7 +87,7 @@ class InterviewEvent:
     def create(cls, event_type: str, **data) -> "InterviewEvent":
         return cls(
             type=event_type,
-            timestamp=datetime.now(timezone.utc),
+            timestamp=datetime.now(UTC),
             data=data,
         )
 
@@ -109,9 +119,15 @@ class InterviewEngine:
         self._audio_buffer: bytearray = bytearray()
         self._interviewer_task: Optional[asyncio.Task] = None
         self._is_speaking: bool = False
-        self._awaiting_follow_up_response: bool = False  # Track if waiting for follow-up answer
-        self._awaiting_closing_thanks: bool = False  # Track if waiting for candidate's final thanks
-        self._closing_timeout_task: Optional[asyncio.Task] = None  # Timeout for closing response
+        self._awaiting_follow_up_response: bool = (
+            False  # Track if waiting for follow-up answer
+        )
+        self._awaiting_closing_thanks: bool = (
+            False  # Track if waiting for candidate's final thanks
+        )
+        self._closing_timeout_task: Optional[asyncio.Task] = (
+            None  # Timeout for closing response
+        )
 
     def on_event(self, handler: Callable[[InterviewEvent], None]) -> None:
         """Register an event handler."""
@@ -123,24 +139,24 @@ class InterviewEngine:
             try:
                 handler(event)
             except Exception as e:
-                print(f"Event handler error: {e}")
+                logger.error(f"Event handler error: {e}")
 
     async def _interviewer_action(self, coro) -> None:
         """Run an interviewer action as a trackable task."""
         # Cancel any existing action
         if self._interviewer_task and not self._interviewer_task.done():
-            print("[InterviewEngine] Cancelling existing interviewer task")
+            logger.debug("Cancelling existing interviewer task")
             self._interviewer_task.cancel()
             try:
                 await self._interviewer_task
             except asyncio.CancelledError:
                 pass
-        
+
         self._interviewer_task = asyncio.create_task(coro)
         try:
             await self._interviewer_task
         except asyncio.CancelledError:
-            print("[InterviewEngine] Interviewer task was cancelled")
+            logger.debug("Interviewer task was cancelled")
             raise
         finally:
             self._interviewer_task = None
@@ -152,12 +168,20 @@ class InterviewEngine:
         prepared_content: dict,
     ) -> None:
         """Start an interview using pre-prepared content (no regeneration)."""
-        print(f"[InterviewEngine] Starting interview with prepared content for session: {session_id}")
-        print(f"[InterviewEngine] Persona: {persona.name} ({persona.role})")
-        print(f"[InterviewEngine] Questions: {len(prepared_content.get('questions', []))}")
-        print(f"[InterviewEngine] Has intro question: {prepared_content.get('intro_question') is not None}")
-        print(f"[InterviewEngine] Has interviewer intro: {prepared_content.get('interviewer_intro') is not None}")
-        print(f"[InterviewEngine] Has candidate questions transition: {prepared_content.get('candidate_questions_transition') is not None}")
+        logger.info(
+            f"Starting interview with prepared content for session: {session_id}"
+        )
+        logger.debug(f"Persona: {persona.name} ({persona.role})")
+        logger.debug(f"Questions: {len(prepared_content.get('questions', []))}")
+        logger.debug(
+            f"Has intro question: {prepared_content.get('intro_question') is not None}"
+        )
+        logger.debug(
+            f"Has interviewer intro: {prepared_content.get('interviewer_intro') is not None}"
+        )
+        logger.debug(
+            f"Has candidate questions transition: {prepared_content.get('candidate_questions_transition') is not None}"
+        )
 
         # Initialize context
         self.context = InterviewContext(
@@ -170,18 +194,28 @@ class InterviewEngine:
         questions = prepared_content.get("questions", [])
         # Load interviewer self-introduction if available
         if prepared_content.get("interviewer_intro"):
-            self.context.prepared_interviewer_intro = prepared_content["interviewer_intro"]
-            print(f"[InterviewEngine] Loaded interviewer intro: {self.context.prepared_interviewer_intro[:50]}...")
+            self.context.prepared_interviewer_intro = prepared_content[
+                "interviewer_intro"
+            ]
+            logger.debug(
+                f"Loaded interviewer intro: {self.context.prepared_interviewer_intro[:50]}..."
+            )
 
         # Load intro question if available
         if prepared_content.get("intro_question"):
             self.context.prepared_intro_question = prepared_content["intro_question"]
-            print(f"[InterviewEngine] Loaded intro question: {self.context.prepared_intro_question[:50]}...")
+            logger.debug(
+                f"Loaded intro question: {self.context.prepared_intro_question[:50]}..."
+            )
 
         # Load candidate questions transition if available
         if prepared_content.get("candidate_questions_transition"):
-            self.context.prepared_candidate_questions_transition = prepared_content["candidate_questions_transition"]
-            print(f"[InterviewEngine] Loaded transition: {self.context.prepared_candidate_questions_transition[:50]}...")
+            self.context.prepared_candidate_questions_transition = prepared_content[
+                "candidate_questions_transition"
+            ]
+            logger.debug(
+                f"Loaded transition: {self.context.prepared_candidate_questions_transition[:50]}..."
+            )
 
         # Store pre-prepared questions
         for i, q_text in enumerate(questions):
@@ -200,57 +234,73 @@ class InterviewEngine:
 
         self.state = InterviewState.GREETING
 
-        self._emit(InterviewEvent.create(
-            "interview_started",
-            session_id=session_id,
-            persona_name=persona.name,
-        ))
+        self._emit(
+            InterviewEvent.create(
+                "interview_started",
+                session_id=session_id,
+                persona_name=persona.name,
+            )
+        )
 
         # Emit phase change event
         self._emit(InterviewEvent.create("phase_changed", phase="greeting"))
 
         # Play the prepared greeting (no generation needed)
-        print("[InterviewEngine] Playing prepared greeting...")
+        logger.debug("Playing prepared greeting...")
         await self._interviewer_action(self._play_prepared_greeting(prepared_content))
 
     async def _play_prepared_greeting(self, prepared_content: dict) -> None:
         """Play the pre-prepared greeting."""
         if not self.context:
-            print("[InterviewEngine] No context, skipping greeting")
+            logger.warning("No context, skipping greeting")
             return
 
         greeting = prepared_content.get("greeting", "")
         greeting = prepared_content.get("greeting", "")
 
-        print(f"[InterviewEngine] Playing greeting: {greeting[:100] if greeting else 'EMPTY'}...")
+        logger.debug(f"Playing greeting: {greeting[:100] if greeting else 'EMPTY'}...")
 
         if greeting:
-            self._emit(InterviewEvent.create(
-                "interviewer_speaking",
-                text=greeting,
-                phase="greeting",
-            ))
+            self._emit(
+                InterviewEvent.create(
+                    "interviewer_speaking",
+                    text=greeting,
+                    phase="greeting",
+                )
+            )
 
-        print("[InterviewEngine] Generating TTS for greeting on the fly...")
-        voice_model = self.context.persona.voice_model if hasattr(self.context.persona, 'voice_model') else None
-        tts_result = await self.tts.synthesize(greeting or "Hello, welcome to this interview.", voice_model=voice_model)
+        logger.debug("Generating TTS for greeting on the fly...")
+        voice_model = (
+            self.context.persona.voice_model
+            if hasattr(self.context.persona, "voice_model")
+            else None
+        )
+        tts_result = await self.tts.synthesize(
+            greeting or "Hello, welcome to this interview.", voice_model=voice_model
+        )
         if tts_result and tts_result.audio_data:
-            print(f"[InterviewEngine] Generated fallback greeting audio, size: {len(tts_result.audio_data)} bytes")
-            self._emit(InterviewEvent.create(
-                "audio_generated",
-                audio=tts_result.audio_data,
-            ))
+            logger.debug(
+                f"Generated fallback greeting audio, size: {len(tts_result.audio_data)} bytes"
+            )
+            self._emit(
+                InterviewEvent.create(
+                    "audio_generated",
+                    audio=tts_result.audio_data,
+                )
+            )
             wait_time = (tts_result.duration_ms + 500) / 1000.0
             await asyncio.sleep(wait_time)
         else:
-            print("[InterviewEngine] WARNING: Could not generate any greeting audio!")
+            logger.warning("Could not generate any greeting audio!")
 
         # Transition to listening for greeting response
         # Clear audio buffer to prevent echo from interviewer's audio
         self._audio_buffer.clear()
-        print("[InterviewEngine] Transitioning to LISTENING state for greeting response")
+        logger.debug("Transitioning to LISTENING state for greeting response")
         self.state = InterviewState.LISTENING
-        self._emit(InterviewEvent.create("listening_started", phase="greeting_response"))
+        self._emit(
+            InterviewEvent.create("listening_started", phase="greeting_response")
+        )
 
     async def start_interview(
         self,
@@ -261,10 +311,10 @@ class InterviewEngine:
         max_questions: int = 10,
     ) -> None:
         """Start a new interview session (generates content on the fly)."""
-        print(f"[InterviewEngine] Starting interview for session: {session_id}")
-        print(f"[InterviewEngine] Persona: {persona.name} ({persona.role})")
-        print(f"[InterviewEngine] Has JD: {job_description is not None}")
-        print(f"[InterviewEngine] Has Resume: {resume_summary is not None}")
+        logger.info(f"Starting interview for session: {session_id}")
+        logger.debug(f"Persona: {persona.name} ({persona.role})")
+        logger.debug(f"Has JD: {job_description is not None}")
+        logger.debug(f"Has Resume: {resume_summary is not None}")
 
         self.context = InterviewContext(
             session_id=session_id,
@@ -275,19 +325,21 @@ class InterviewEngine:
         )
         self.state = InterviewState.GREETING
 
-        self._emit(InterviewEvent.create(
-            "interview_started",
-            session_id=session_id,
-            persona_name=persona.name,
-        ))
+        self._emit(
+            InterviewEvent.create(
+                "interview_started",
+                session_id=session_id,
+                persona_name=persona.name,
+            )
+        )
 
         # Analyze JD and resume if provided, then pre-generate tailored questions
         if job_description:
-            print("[InterviewEngine] Preparing tailored questions...")
+            logger.debug("Preparing tailored questions...")
             await self._prepare_tailored_questions(job_description, resume_summary)
 
         # Generate and speak greeting
-        print("[InterviewEngine] Generating greeting...")
+        logger.debug("Generating greeting...")
         await self._interviewer_action(self._speak_greeting())
 
     async def _prepare_tailored_questions(
@@ -320,58 +372,74 @@ class InterviewEngine:
             duration_minutes=self.context.max_questions * 3,  # ~3 min per question
         )
 
-        self._emit(InterviewEvent.create(
-            "questions_prepared",
-            count=len(self.context.prepared_questions),
-            has_jd_analysis=self.context.jd_analysis is not None,
-            has_resume=self.context.resume_data is not None,
-            pregenerated_tts=0,
-        ))
+        self._emit(
+            InterviewEvent.create(
+                "questions_prepared",
+                count=len(self.context.prepared_questions),
+                has_jd_analysis=self.context.jd_analysis is not None,
+                has_resume=self.context.resume_data is not None,
+                pregenerated_tts=0,
+            )
+        )
 
     async def _speak_greeting(self) -> None:
         """Generate and speak the interviewer greeting."""
         if not self.context:
-            print("[InterviewEngine] No context, skipping greeting")
+            logger.warning("No context, skipping greeting")
             return
 
-        print("[InterviewEngine] Calling LLM to generate greeting...")
+        logger.debug("Calling LLM to generate greeting...")
         greeting = await self.llm.generate_greeting(
             persona_name=self.context.persona.name,
             persona_role=self.context.persona.role,
             candidate_context=self.context.resume_summary,
         )
-        print(f"[InterviewEngine] Generated greeting: {greeting[:100]}...")
+        logger.debug(f"Generated greeting: {greeting[:100]}...")
 
-        self._emit(InterviewEvent.create(
-            "interviewer_speaking",
-            text=greeting,
-            phase="greeting",
-        ))
+        self._emit(
+            InterviewEvent.create(
+                "interviewer_speaking",
+                text=greeting,
+                phase="greeting",
+            )
+        )
 
         # Generate audio using persona's voice model
-        voice_model = self.context.persona.voice_model if hasattr(self.context.persona, 'voice_model') else None
-        print(f"[InterviewEngine] Calling TTS to synthesize audio with voice: {voice_model or 'default'}...")
+        voice_model = (
+            self.context.persona.voice_model
+            if hasattr(self.context.persona, "voice_model")
+            else None
+        )
+        logger.debug(
+            f"Calling TTS to synthesize audio with voice: {voice_model or 'default'}..."
+        )
         tts_result = await self.tts.synthesize(greeting, voice_model=voice_model)
         if tts_result and tts_result.audio_data:
-            print(f"[InterviewEngine] Generated audio, size: {len(tts_result.audio_data)} bytes, duration: {tts_result.duration_ms}ms")
-            self._emit(InterviewEvent.create(
-                "audio_generated",
-                audio=tts_result.audio_data,
-            ))
+            logger.debug(
+                f"Generated audio, size: {len(tts_result.audio_data)} bytes, duration: {tts_result.duration_ms}ms"
+            )
+            self._emit(
+                InterviewEvent.create(
+                    "audio_generated",
+                    audio=tts_result.audio_data,
+                )
+            )
             # Wait for greeting audio to finish before asking first question
             # Add a small buffer (500ms) for playback latency
             wait_time = (tts_result.duration_ms + 1000) / 1000.0
-            print(f"[InterviewEngine] Waiting {wait_time:.1f}s for greeting to finish...")
+            logger.debug(f"Waiting {wait_time:.1f}s for greeting to finish...")
             await asyncio.sleep(wait_time)
         else:
-            print("[InterviewEngine] TTS returned no audio data!")
+            logger.warning("TTS returned no audio data!")
 
         # Transition to listening for greeting response (consistent with prepared content path)
         # Clear audio buffer to prevent echo from interviewer's audio
         self._audio_buffer.clear()
-        print("[InterviewEngine] Transitioning to LISTENING state for greeting response")
+        logger.debug("Transitioning to LISTENING state for greeting response")
         self.state = InterviewState.LISTENING
-        self._emit(InterviewEvent.create("listening_started", phase="greeting_response"))
+        self._emit(
+            InterviewEvent.create("listening_started", phase="greeting_response")
+        )
 
     async def _ask_next_question(self) -> None:
         """Generate and ask the next interview question."""
@@ -394,20 +462,28 @@ class InterviewEngine:
         interview_question: Optional[InterviewQuestion] = None
 
         # Use prepared questions if available
-        if self.context.prepared_questions and self.context.question_count < len(self.context.prepared_questions):
-            print(f"[InterviewEngine] Getting prepared question at index {self.context.question_count} of {len(self.context.prepared_questions)}")
-            interview_question = self.context.prepared_questions[self.context.question_count]
+        if self.context.prepared_questions and self.context.question_count < len(
+            self.context.prepared_questions
+        ):
+            logger.debug(
+                f"Getting prepared question at index {self.context.question_count} of {len(self.context.prepared_questions)}"
+            )
+            interview_question = self.context.prepared_questions[
+                self.context.question_count
+            ]
             question = interview_question.question
-            print(f"[InterviewEngine] Question text: {question[:80]}...")
+            logger.debug(f"Question text: {question[:80]}...")
             self.context.current_interview_question = interview_question
         else:
             # Fall back to LLM generation
             # Emit event immediately so UI knows we're generating a question
-            self._emit(InterviewEvent.create(
-                "generating_question",
-                question_number=self.context.question_count + 1,
-                message="Generating next question...",
-            ))
+            self._emit(
+                InterviewEvent.create(
+                    "generating_question",
+                    question_number=self.context.question_count + 1,
+                    message="Generating next question...",
+                )
+            )
 
             context = f"Role: {self.context.persona.role}"
             if self.context.job_description:
@@ -429,7 +505,9 @@ class InterviewEngine:
         self.context.current_question = question
         self.context.question_count += 1
         self.context.questions_asked.append(question)
-        print(f"[InterviewEngine] Incremented question_count to {self.context.question_count}, total asked: {len(self.context.questions_asked)}")
+        logger.debug(
+            f"Incremented question_count to {self.context.question_count}, total asked: {len(self.context.questions_asked)}"
+        )
 
         # Emit question event with additional metadata if from prepared questions
         event_data = {
@@ -437,34 +515,44 @@ class InterviewEngine:
             "question_number": self.context.question_count,
         }
         if interview_question:
-            event_data.update({
-                "question_type": interview_question.question_type.value,
-                "difficulty": interview_question.difficulty.value,
-                "topic": interview_question.topic,
-                "follow_ups": interview_question.follow_ups,
-            })
+            event_data.update(
+                {
+                    "question_type": interview_question.question_type.value,
+                    "difficulty": interview_question.difficulty.value,
+                    "topic": interview_question.topic,
+                    "follow_ups": interview_question.follow_ups,
+                }
+            )
 
         self._emit(InterviewEvent.create("question_asked", **event_data))
 
         # Emit interviewer_speaking IMMEDIATELY so transcript shows the question right away
-        self._emit(InterviewEvent.create(
-            "interviewer_speaking",
-            text=question,
-            phase="qa",
-        ))
+        self._emit(
+            InterviewEvent.create(
+                "interviewer_speaking",
+                text=question,
+                phase="qa",
+            )
+        )
 
         # Generate audio using persona's voice model (on the fly)
-        print(f"[InterviewEngine] Generating TTS for Q{self.context.question_count} on the fly...")
-        voice_model = self.context.persona.voice_model if hasattr(self.context.persona, 'voice_model') else None
+        logger.debug(f"Generating TTS for Q{self.context.question_count} on the fly...")
+        voice_model = (
+            self.context.persona.voice_model
+            if hasattr(self.context.persona, "voice_model")
+            else None
+        )
         tts_result = await self.tts.synthesize(question, voice_model=voice_model)
         if tts_result and tts_result.audio_data:
-            self._emit(InterviewEvent.create(
-                "audio_generated",
-                audio=tts_result.audio_data,
-            ))
+            self._emit(
+                InterviewEvent.create(
+                    "audio_generated",
+                    audio=tts_result.audio_data,
+                )
+            )
             # Wait for question audio to finish before listening
             wait_time = (tts_result.duration_ms + 1000) / 1000.0
-            print(f"[InterviewEngine] Waiting {wait_time:.1f}s for question to finish...")
+            logger.debug(f"Waiting {wait_time:.1f}s for question to finish...")
             await asyncio.sleep(wait_time)
 
         # Transition to listening
@@ -477,47 +565,57 @@ class InterviewEngine:
         """Process incoming audio chunk from the candidate."""
         if self.state != InterviewState.LISTENING:
             # Log occasionally when ignoring audio (every 2 seconds worth)
-            if not hasattr(self, '_ignored_audio_bytes'):
+            if not hasattr(self, "_ignored_audio_bytes"):
                 self._ignored_audio_bytes = 0
             self._ignored_audio_bytes += len(audio_data)
             if self._ignored_audio_bytes % 64000 < len(audio_data):
-                print(f"[InterviewEngine] Ignoring audio - wrong state: {self.state.value}, total ignored: {self._ignored_audio_bytes} bytes")
+                logger.debug(
+                    f"Ignoring audio - wrong state: {self.state.value}, total ignored: {self._ignored_audio_bytes} bytes"
+                )
             return
 
         self._audio_buffer.extend(audio_data)
 
     async def process_speech_end(self) -> None:
         """Called when speech detection indicates end of utterance."""
-        print(f"[InterviewEngine] process_speech_end called, current state: {self.state}")
+        logger.debug(f"process_speech_end called, current state: {self.state}")
         if self.state != InterviewState.LISTENING:
-            print(f"[InterviewEngine] Cannot process speech_end - wrong state: {self.state}")
+            logger.debug(f"Cannot process speech_end - wrong state: {self.state}")
             return
 
         if not self._audio_buffer:
-            print("[InterviewEngine] No audio buffer to process")
+            logger.debug("No audio buffer to process")
             # No audio, handle based on current phase
             if self.context:
                 if not self.context.greeting_response_received:
                     # Skip greeting response, ask intro question
-                    print("[InterviewEngine] Skipping greeting response, asking intro question")
+                    logger.debug("Skipping greeting response, asking intro question")
                     self.context.greeting_response_received = True
                     await self._interviewer_action(self._ask_intro_question())
                     return
                 elif not self.context.intro_response_received:
                     # Skip intro response, start main questions
-                    print("[InterviewEngine] Skipping intro response, starting main questions")
+                    logger.debug("Skipping intro response, starting main questions")
                     self.context.intro_response_received = True
                     await self._interviewer_action(self._ask_next_question())
                     return
             # Check if we're waiting for a follow-up response
-            if getattr(self, '_awaiting_follow_up_response', False):
-                print("[InterviewEngine] No audio for follow-up response, remaining in LISTENING state")
+            if getattr(self, "_awaiting_follow_up_response", False):
+                logger.debug(
+                    "No audio for follow-up response, remaining in LISTENING state"
+                )
                 self.state = InterviewState.LISTENING
-                self._emit(InterviewEvent.create("listening_started", phase="follow_up_response"))
+                self._emit(
+                    InterviewEvent.create(
+                        "listening_started", phase="follow_up_response"
+                    )
+                )
                 return
-            
-            if self.state == InterviewState.CLOSING and getattr(self, '_awaiting_closing_thanks', False):
-                print("[InterviewEngine] No audio for closing thanks, ending interview.")
+
+            if self.state == InterviewState.CLOSING and getattr(
+                self, "_awaiting_closing_thanks", False
+            ):
+                logger.debug("No audio for closing thanks, ending interview.")
                 # No closing thanks, just end the interview
                 self.state = InterviewState.ENDED
                 self._emit(InterviewEvent.create("interview_ended"))
@@ -538,20 +636,28 @@ class InterviewEngine:
 
         # Filter out empty transcriptions and Whisper's [BLANK_AUDIO] marker
         transcribed_text = transcription.text.strip() if transcription else ""
-        if not transcribed_text or transcribed_text.upper() in ["[BLANK_AUDIO]", "(BLANK_AUDIO)", "[BLANK AUDIO]"]:
+        if not transcribed_text or transcribed_text.upper() in [
+            "[BLANK_AUDIO]",
+            "(BLANK_AUDIO)",
+            "[BLANK AUDIO]",
+        ]:
             # No speech detected, go back to listening
-            print(f"[InterviewEngine] No valid speech detected (got: '{transcribed_text}'), returning to listening")
+            logger.debug(
+                f"No valid speech detected (got: '{transcribed_text}'), returning to listening"
+            )
             self._audio_buffer.clear()
             self.state = InterviewState.LISTENING
             self._emit(InterviewEvent.create("listening_started"))
             return
 
-        self._emit(InterviewEvent.create(
-            "transcription_complete",
-            text=transcribed_text,
-            confidence=transcription.confidence,
-            phase=self.state.value if hasattr(self, 'state') else "unknown",
-        ))
+        self._emit(
+            InterviewEvent.create(
+                "transcription_complete",
+                text=transcribed_text,
+                confidence=transcription.confidence,
+                phase=self.state.value if hasattr(self, "state") else "unknown",
+            )
+        )
 
         # Move to response processing
         await self._interviewer_action(self._respond_to_answer(transcribed_text))
@@ -562,8 +668,8 @@ class InterviewEngine:
             return
 
         # Check if we are in closing response phase BEFORE changing state
-        if getattr(self, '_awaiting_closing_thanks', False):
-            print(f"[InterviewEngine] Received closing thanks from candidate: {answer[:50]}...")
+        if getattr(self, "_awaiting_closing_thanks", False):
+            logger.debug(f"Received closing thanks from candidate: {answer[:50]}...")
 
             # Cancel the timeout task if it exists
             if self._closing_timeout_task and not self._closing_timeout_task.done():
@@ -595,13 +701,15 @@ class InterviewEngine:
             answer,
             persona_name=self.context.persona.name,
             persona_role=self.context.persona.role,
-            company_name=getattr(self.context.persona, 'company', None),
+            company_name=getattr(self.context.persona, "company", None),
         )
-        
+
         if classification.get("classification") in ["clarification", "other"]:
             suggested = classification.get("suggested_response")
             if suggested:
-                print(f"[InterviewEngine] Detected {classification['classification']} request, responding accordingly")
+                logger.debug(
+                    f"Detected {classification['classification']} request, responding accordingly"
+                )
                 await self._interviewer_action(self._speak_clarification(suggested))
                 return  # Stay on the current question/phase
 
@@ -613,12 +721,16 @@ class InterviewEngine:
         # Check which phase we're in
         if not self.context.greeting_response_received:
             # This is the response to the greeting - speak interviewer intro next
-            print("[InterviewEngine] Received greeting response, will speak interviewer intro")
+            logger.debug("Received greeting response, will speak interviewer intro")
             self.context.greeting_response_received = True
 
             # Add phase transition delay
-            print(f"[InterviewEngine] Phase transition delay: {PHASE_TRANSITION_DELAY}s")
-            self._emit(InterviewEvent.create("phase_transition", from_phase="greeting", to_phase="introduction"))
+            logger.debug(f"Phase transition delay: {PHASE_TRANSITION_DELAY}s")
+            self._emit(
+                InterviewEvent.create(
+                    "phase_transition", from_phase="greeting", to_phase="introduction"
+                )
+            )
             await asyncio.sleep(PHASE_TRANSITION_DELAY)
 
             # Speak interviewer self-introduction, then ask intro question
@@ -628,34 +740,49 @@ class InterviewEngine:
 
         if not self.context.intro_response_received:
             # This is the response to the intro question - start with generated questions
-            print("[InterviewEngine] Received intro response, will start main questions")
+            logger.debug("Received intro response, will start main questions")
             self.context.intro_response_received = True
 
             # Generate a brief acknowledgment for the intro response
             response = await self.llm.generate_response(
                 persona_role=self.context.persona.role,
-                question=self.context.prepared_intro_question or "Tell me about yourself",
+                question=self.context.prepared_intro_question
+                or "Tell me about yourself",
                 answer=answer,
             )
             if response:
-                self._emit(InterviewEvent.create(
-                    "interviewer_speaking",
-                    text=response,
-                    phase="response",
-                ))
-                voice_model = self.context.persona.voice_model if hasattr(self.context.persona, 'voice_model') else None
-                tts_result = await self.tts.synthesize(response, voice_model=voice_model)
+                self._emit(
+                    InterviewEvent.create(
+                        "interviewer_speaking",
+                        text=response,
+                        phase="response",
+                    )
+                )
+                voice_model = (
+                    self.context.persona.voice_model
+                    if hasattr(self.context.persona, "voice_model")
+                    else None
+                )
+                tts_result = await self.tts.synthesize(
+                    response, voice_model=voice_model
+                )
                 if tts_result and tts_result.audio_data:
-                    self._emit(InterviewEvent.create(
-                        "audio_generated",
-                        audio=tts_result.audio_data,
-                    ))
+                    self._emit(
+                        InterviewEvent.create(
+                            "audio_generated",
+                            audio=tts_result.audio_data,
+                        )
+                    )
                     wait_time = (tts_result.duration_ms + 1000) / 1000.0
                     await asyncio.sleep(wait_time)
 
             # Add phase transition delay
-            print(f"[InterviewEngine] Phase transition delay: {PHASE_TRANSITION_DELAY}s")
-            self._emit(InterviewEvent.create("phase_transition", from_phase="introduction", to_phase="qa"))
+            logger.debug(f"Phase transition delay: {PHASE_TRANSITION_DELAY}s")
+            self._emit(
+                InterviewEvent.create(
+                    "phase_transition", from_phase="introduction", to_phase="qa"
+                )
+            )
             await asyncio.sleep(PHASE_TRANSITION_DELAY)
 
             # Now ask the first generated question
@@ -670,7 +797,7 @@ class InterviewEngine:
 
         # Normal question response handling
         # Track if we've already done a follow-up for this question
-        is_follow_up_response = getattr(self, '_awaiting_follow_up_response', False)
+        is_follow_up_response = getattr(self, "_awaiting_follow_up_response", False)
 
         # Check if we should ask a follow-up based on the current question
         # Only ask follow-up if:
@@ -678,10 +805,10 @@ class InterviewEngine:
         # 2. Answer is substantive (>50 chars)
         # 3. We haven't already asked a follow-up for this question
         should_follow_up = (
-            not is_follow_up_response and
-            self.context.current_interview_question and
-            self.context.current_interview_question.follow_ups and
-            len(answer) > 50  # Only follow up on substantive answers
+            not is_follow_up_response
+            and self.context.current_interview_question
+            and self.context.current_interview_question.follow_ups
+            and len(answer) > 50  # Only follow up on substantive answers
         )
 
         if should_follow_up:
@@ -693,23 +820,35 @@ class InterviewEngine:
             )
 
             if follow_up:
-                print(f"[InterviewEngine] Asking follow-up question: {follow_up[:50]}...")
-                self.context.current_question = follow_up  # Update context for classification and analysis
-                self._emit(InterviewEvent.create(
-                    "interviewer_speaking",
-                    text=follow_up,
-                    phase="follow_up",
-                    is_follow_up=True,
-                ))
+                logger.debug(f"Asking follow-up question: {follow_up[:50]}...")
+                self.context.current_question = (
+                    follow_up  # Update context for classification and analysis
+                )
+                self._emit(
+                    InterviewEvent.create(
+                        "interviewer_speaking",
+                        text=follow_up,
+                        phase="follow_up",
+                        is_follow_up=True,
+                    )
+                )
 
                 # Generate audio using persona's voice model
-                voice_model = self.context.persona.voice_model if hasattr(self.context.persona, 'voice_model') else None
-                tts_result = await self.tts.synthesize(follow_up, voice_model=voice_model)
+                voice_model = (
+                    self.context.persona.voice_model
+                    if hasattr(self.context.persona, "voice_model")
+                    else None
+                )
+                tts_result = await self.tts.synthesize(
+                    follow_up, voice_model=voice_model
+                )
                 if tts_result and tts_result.audio_data:
-                    self._emit(InterviewEvent.create(
-                        "audio_generated",
-                        audio=tts_result.audio_data,
-                    ))
+                    self._emit(
+                        InterviewEvent.create(
+                            "audio_generated",
+                            audio=tts_result.audio_data,
+                        )
+                    )
                     # Wait for follow-up question to finish
                     wait_time = (tts_result.duration_ms + 1000) / 1000.0
                     await asyncio.sleep(wait_time)
@@ -721,7 +860,11 @@ class InterviewEngine:
                 # Don't immediately move to next question!
                 self._audio_buffer.clear()
                 self.state = InterviewState.LISTENING
-                self._emit(InterviewEvent.create("listening_started", phase="follow_up_response"))
+                self._emit(
+                    InterviewEvent.create(
+                        "listening_started", phase="follow_up_response"
+                    )
+                )
                 return  # Wait for user to respond to follow-up
 
         # Clear follow-up flag since we're moving to next question
@@ -735,20 +878,28 @@ class InterviewEngine:
         )
 
         if response:
-            self._emit(InterviewEvent.create(
-                "interviewer_speaking",
-                text=response,
-                phase="response",
-            ))
+            self._emit(
+                InterviewEvent.create(
+                    "interviewer_speaking",
+                    text=response,
+                    phase="response",
+                )
+            )
 
             # Generate audio using persona's voice model
-            voice_model = self.context.persona.voice_model if hasattr(self.context.persona, 'voice_model') else None
+            voice_model = (
+                self.context.persona.voice_model
+                if hasattr(self.context.persona, "voice_model")
+                else None
+            )
             tts_result = await self.tts.synthesize(response, voice_model=voice_model)
             if tts_result and tts_result.audio_data:
-                self._emit(InterviewEvent.create(
-                    "audio_generated",
-                    audio=tts_result.audio_data,
-                ))
+                self._emit(
+                    InterviewEvent.create(
+                        "audio_generated",
+                        audio=tts_result.audio_data,
+                    )
+                )
                 # Wait for response audio to finish before asking next question
                 wait_time = (tts_result.duration_ms + 1500) / 1000.0
                 await asyncio.sleep(wait_time)
@@ -767,25 +918,36 @@ class InterviewEngine:
         # Emit phase change event NOW that we're actually in the introduction phase
         self._emit(InterviewEvent.create("phase_changed", phase="introduction"))
 
-        intro_text = self.context.prepared_interviewer_intro or f"Great to meet you! I'm {self.context.persona.name}, and I work as a {self.context.persona.role}. Today we'll go through some questions about your experience, and you'll have a chance to ask me questions at the end."
+        intro_text = (
+            self.context.prepared_interviewer_intro
+            or f"Great to meet you! I'm {self.context.persona.name}, and I work as a {self.context.persona.role}. Today we'll go through some questions about your experience, and you'll have a chance to ask me questions at the end."
+        )
 
-        print(f"[InterviewEngine] Speaking interviewer introduction: {intro_text[:50]}...")
+        logger.debug(f"Speaking interviewer introduction: {intro_text[:50]}...")
 
-        self._emit(InterviewEvent.create(
-            "interviewer_speaking",
-            text=intro_text,
-            phase="interviewer_intro",
-        ))
+        self._emit(
+            InterviewEvent.create(
+                "interviewer_speaking",
+                text=intro_text,
+                phase="interviewer_intro",
+            )
+        )
 
         # Generate audio on the fly
-        print("[InterviewEngine] Generating TTS for interviewer intro on the fly...")
-        voice_model = self.context.persona.voice_model if hasattr(self.context.persona, 'voice_model') else None
+        logger.debug("Generating TTS for interviewer intro on the fly...")
+        voice_model = (
+            self.context.persona.voice_model
+            if hasattr(self.context.persona, "voice_model")
+            else None
+        )
         tts_result = await self.tts.synthesize(intro_text, voice_model=voice_model)
         if tts_result and tts_result.audio_data:
-            self._emit(InterviewEvent.create(
-                "audio_generated",
-                audio=tts_result.audio_data,
-            ))
+            self._emit(
+                InterviewEvent.create(
+                    "audio_generated",
+                    audio=tts_result.audio_data,
+                )
+            )
             wait_time = (tts_result.duration_ms + 1000) / 1000.0
             await asyncio.sleep(wait_time)
 
@@ -800,32 +962,45 @@ class InterviewEngine:
         self.state = InterviewState.ASKING
         self.context.intro_question_asked = True
 
-        intro_question = self.context.prepared_intro_question or "So, tell me a little about yourself and what brings you here today."
+        intro_question = (
+            self.context.prepared_intro_question
+            or "So, tell me a little about yourself and what brings you here today."
+        )
 
-        self._emit(InterviewEvent.create(
-            "question_asked",
-            question=intro_question,
-            question_number=0,  # Intro question is question 0
-            question_type="intro",
-            is_intro=True,
-        ))
+        self._emit(
+            InterviewEvent.create(
+                "question_asked",
+                question=intro_question,
+                question_number=0,  # Intro question is question 0
+                question_type="intro",
+                is_intro=True,
+            )
+        )
 
         # Emit interviewer_speaking IMMEDIATELY so transcript shows the question right away
-        self._emit(InterviewEvent.create(
-            "interviewer_speaking",
-            text=intro_question,
-            phase="intro",
-        ))
+        self._emit(
+            InterviewEvent.create(
+                "interviewer_speaking",
+                text=intro_question,
+                phase="intro",
+            )
+        )
 
         # Generate audio on the fly
-        print("[InterviewEngine] Generating TTS for intro question on the fly...")
-        voice_model = self.context.persona.voice_model if hasattr(self.context.persona, 'voice_model') else None
+        logger.debug("Generating TTS for intro question on the fly...")
+        voice_model = (
+            self.context.persona.voice_model
+            if hasattr(self.context.persona, "voice_model")
+            else None
+        )
         tts_result = await self.tts.synthesize(intro_question, voice_model=voice_model)
         if tts_result and tts_result.audio_data:
-            self._emit(InterviewEvent.create(
-                "audio_generated",
-                audio=tts_result.audio_data,
-            ))
+            self._emit(
+                InterviewEvent.create(
+                    "audio_generated",
+                    audio=tts_result.audio_data,
+                )
+            )
             wait_time = (tts_result.duration_ms + 1000) / 1000.0
             await asyncio.sleep(wait_time)
 
@@ -840,22 +1015,30 @@ class InterviewEngine:
         if not self.context:
             return
 
-        print(f"[InterviewEngine] Speaking clarification: {text[:50]}...")
+        logger.debug(f"Speaking clarification: {text[:50]}...")
 
-        self._emit(InterviewEvent.create(
-            "interviewer_speaking",
-            text=text,
-            phase="clarification",
-        ))
+        self._emit(
+            InterviewEvent.create(
+                "interviewer_speaking",
+                text=text,
+                phase="clarification",
+            )
+        )
 
         # Generate audio using persona's voice model
-        voice_model = self.context.persona.voice_model if hasattr(self.context.persona, 'voice_model') else None
+        voice_model = (
+            self.context.persona.voice_model
+            if hasattr(self.context.persona, "voice_model")
+            else None
+        )
         tts_result = await self.tts.synthesize(text, voice_model=voice_model)
         if tts_result and tts_result.audio_data:
-            self._emit(InterviewEvent.create(
-                "audio_generated",
-                audio=tts_result.audio_data,
-            ))
+            self._emit(
+                InterviewEvent.create(
+                    "audio_generated",
+                    audio=tts_result.audio_data,
+                )
+            )
             # Wait for clarification audio to finish before listening
             wait_time = (tts_result.duration_ms + 1000) / 1000.0
             await asyncio.sleep(wait_time)
@@ -864,7 +1047,9 @@ class InterviewEngine:
         # Clear audio buffer to prevent echo
         self._audio_buffer.clear()
         self.state = InterviewState.LISTENING
-        self._emit(InterviewEvent.create("listening_started", phase="clarification_response"))
+        self._emit(
+            InterviewEvent.create("listening_started", phase="clarification_response")
+        )
 
     async def _analyze_response(self, answer: str) -> None:
         """Analyze the candidate's response in the background."""
@@ -882,7 +1067,7 @@ class InterviewEngine:
             response=answer,
             job_description=job_description,
         )
-        
+
         # Re-check context just in case engine was cleaned up, though we used local vars for analysis
         if not self.context:
             return
@@ -895,7 +1080,9 @@ class InterviewEngine:
 
         # Include structured evaluation if available
         if current_interview_question:
-            event_data["evaluation_criteria"] = current_interview_question.evaluation_criteria
+            event_data["evaluation_criteria"] = (
+                current_interview_question.evaluation_criteria
+            )
             event_data["question_type"] = current_interview_question.question_type.value
 
         self._emit(InterviewEvent.create("response_analyzed", **event_data))
@@ -905,11 +1092,15 @@ class InterviewEngine:
         if not self.context:
             return
 
-        print("[InterviewEngine] Transitioning to candidate questions phase")
+        logger.info("Transitioning to candidate questions phase")
 
         # Add phase transition delay
-        print(f"[InterviewEngine] Phase transition delay: {PHASE_TRANSITION_DELAY}s")
-        self._emit(InterviewEvent.create("phase_transition", from_phase="qa", to_phase="candidate_questions"))
+        logger.debug(f"Phase transition delay: {PHASE_TRANSITION_DELAY}s")
+        self._emit(
+            InterviewEvent.create(
+                "phase_transition", from_phase="qa", to_phase="candidate_questions"
+            )
+        )
         await asyncio.sleep(PHASE_TRANSITION_DELAY)
 
         self.state = InterviewState.CANDIDATE_QUESTIONS
@@ -919,23 +1110,34 @@ class InterviewEngine:
         self._emit(InterviewEvent.create("phase_changed", phase="candidate_questions"))
 
         # Speak the transition remark
-        transition_text = self.context.prepared_candidate_questions_transition or "That's all the questions I have for you today. Do you have any questions for me about the role or the team?"
+        transition_text = (
+            self.context.prepared_candidate_questions_transition
+            or "That's all the questions I have for you today. Do you have any questions for me about the role or the team?"
+        )
 
-        self._emit(InterviewEvent.create(
-            "interviewer_speaking",
-            text=transition_text,
-            phase="candidate_questions_transition",
-        ))
+        self._emit(
+            InterviewEvent.create(
+                "interviewer_speaking",
+                text=transition_text,
+                phase="candidate_questions_transition",
+            )
+        )
 
         # Generate audio on the fly
-        print("[InterviewEngine] Generating TTS for transition on the fly...")
-        voice_model = self.context.persona.voice_model if hasattr(self.context.persona, 'voice_model') else None
+        logger.debug("Generating TTS for transition on the fly...")
+        voice_model = (
+            self.context.persona.voice_model
+            if hasattr(self.context.persona, "voice_model")
+            else None
+        )
         tts_result = await self.tts.synthesize(transition_text, voice_model=voice_model)
         if tts_result and tts_result.audio_data:
-            self._emit(InterviewEvent.create(
-                "audio_generated",
-                audio=tts_result.audio_data,
-            ))
+            self._emit(
+                InterviewEvent.create(
+                    "audio_generated",
+                    audio=tts_result.audio_data,
+                )
+            )
             wait_time = (tts_result.duration_ms + 1000) / 1000.0
             await asyncio.sleep(wait_time)
 
@@ -948,7 +1150,9 @@ class InterviewEngine:
         # Transition to listening for candidate questions
         self._audio_buffer.clear()
         self.state = InterviewState.LISTENING
-        self._emit(InterviewEvent.create("listening_started", phase="candidate_questions"))
+        self._emit(
+            InterviewEvent.create("listening_started", phase="candidate_questions")
+        )
 
     async def _handle_candidate_question(self, question: str) -> None:
         """Handle a question asked by the candidate."""
@@ -957,15 +1161,29 @@ class InterviewEngine:
 
         # Validate question - filter out invalid inputs
         question_clean = question.strip()
-        invalid_markers = ["[BLANK_AUDIO]", "(BLANK_AUDIO)", "[BLANK AUDIO]", "[SILENCE]", "(SILENCE)"]
-        if not question_clean or len(question_clean) < 5 or question_clean.upper() in invalid_markers:
-            print(f"[InterviewEngine] Invalid candidate question ('{question_clean}'), returning to listening")
+        invalid_markers = [
+            "[BLANK_AUDIO]",
+            "(BLANK_AUDIO)",
+            "[BLANK AUDIO]",
+            "[SILENCE]",
+            "(SILENCE)",
+        ]
+        if (
+            not question_clean
+            or len(question_clean) < 5
+            or question_clean.upper() in invalid_markers
+        ):
+            logger.debug(
+                f"Invalid candidate question ('{question_clean}'), returning to listening"
+            )
             self._audio_buffer.clear()
             self.state = InterviewState.LISTENING
-            self._emit(InterviewEvent.create("listening_started", phase="candidate_questions"))
+            self._emit(
+                InterviewEvent.create("listening_started", phase="candidate_questions")
+            )
             return
 
-        print(f"[InterviewEngine] Handling candidate question: {question_clean[:50]}...")
+        logger.debug(f"Handling candidate question: {question_clean[:50]}...")
         self.context.candidate_questions_asked.append(question_clean)
 
         self.state = InterviewState.RESPONDING
@@ -983,48 +1201,64 @@ IMPORTANT: Output ONLY your response. No meta-commentary, no quotes around your 
         response_obj = await self.llm.generate(response_prompt)
         response = strip_quotes(response_obj.text)
 
-        self._emit(InterviewEvent.create(
-            "interviewer_speaking",
-            text=response,
-            phase="candidate_question_response",
-        ))
+        self._emit(
+            InterviewEvent.create(
+                "interviewer_speaking",
+                text=response,
+                phase="candidate_question_response",
+            )
+        )
 
         # Generate audio for the response
-        voice_model = self.context.persona.voice_model if hasattr(self.context.persona, 'voice_model') else None
+        voice_model = (
+            self.context.persona.voice_model
+            if hasattr(self.context.persona, "voice_model")
+            else None
+        )
         tts_result = await self.tts.synthesize(response, voice_model=voice_model)
         if tts_result and tts_result.audio_data:
-            self._emit(InterviewEvent.create(
-                "audio_generated",
-                audio=tts_result.audio_data,
-            ))
+            self._emit(
+                InterviewEvent.create(
+                    "audio_generated",
+                    audio=tts_result.audio_data,
+                )
+            )
             wait_time = (tts_result.duration_ms + 1000) / 1000.0
             await asyncio.sleep(wait_time)
 
         # Emit event for UI to decide next action (another question or finish)
-        self._emit(InterviewEvent.create(
-            "candidate_question_answered",
-            question=question,
-            answer=response,
-            question_number=len(self.context.candidate_questions_asked),
-        ))
+        self._emit(
+            InterviewEvent.create(
+                "candidate_question_answered",
+                question=question,
+                answer=response,
+                question_number=len(self.context.candidate_questions_asked),
+            )
+        )
 
         # Go back to listening for more candidate questions
         # The UI will call finish_candidate_questions() when done
         self._audio_buffer.clear()
         self.state = InterviewState.LISTENING
-        self._emit(InterviewEvent.create("listening_started", phase="candidate_questions"))
+        self._emit(
+            InterviewEvent.create("listening_started", phase="candidate_questions")
+        )
 
     async def finish_candidate_questions(self) -> None:
         """Called when the candidate is done asking questions. Proceed to closing."""
         if not self.context:
             return
 
-        print("[InterviewEngine] Candidate finished asking questions, proceeding to closing")
+        logger.info("Candidate finished asking questions, proceeding to closing")
         self.context.candidate_questions_finished = True
 
         # Add phase transition delay
-        print(f"[InterviewEngine] Phase transition delay: {PHASE_TRANSITION_DELAY}s")
-        self._emit(InterviewEvent.create("phase_transition", from_phase="candidate_questions", to_phase="closing"))
+        logger.debug(f"Phase transition delay: {PHASE_TRANSITION_DELAY}s")
+        self._emit(
+            InterviewEvent.create(
+                "phase_transition", from_phase="candidate_questions", to_phase="closing"
+            )
+        )
         await asyncio.sleep(PHASE_TRANSITION_DELAY)
 
         # Emit phase change event
@@ -1035,7 +1269,11 @@ IMPORTANT: Output ONLY your response. No meta-commentary, no quotes around your 
 
     async def _end_interview(self) -> None:
         """End the interview and generate closing remarks."""
-        if not self.context or self.state == InterviewState.ENDED or self.state == InterviewState.CLOSING:
+        if (
+            not self.context
+            or self.state == InterviewState.ENDED
+            or self.state == InterviewState.CLOSING
+        ):
             return
 
         self.state = InterviewState.CLOSING
@@ -1046,27 +1284,35 @@ IMPORTANT: Output ONLY your response. No meta-commentary, no quotes around your 
             questions_asked=len(self.context.questions_asked),
         )
 
-        self._emit(InterviewEvent.create(
-            "interviewer_speaking",
-            text=closing,
-            phase="closing",
-        ))
+        self._emit(
+            InterviewEvent.create(
+                "interviewer_speaking",
+                text=closing,
+                phase="closing",
+            )
+        )
 
         # Generate audio using persona's voice model
-        voice_model = self.context.persona.voice_model if hasattr(self.context.persona, 'voice_model') else None
+        voice_model = (
+            self.context.persona.voice_model
+            if hasattr(self.context.persona, "voice_model")
+            else None
+        )
         tts_result = await self.tts.synthesize(closing, voice_model=voice_model)
         if tts_result and tts_result.audio_data:
-            self._emit(InterviewEvent.create(
-                "audio_generated",
-                audio=tts_result.audio_data,
-            ))
+            self._emit(
+                InterviewEvent.create(
+                    "audio_generated",
+                    audio=tts_result.audio_data,
+                )
+            )
             # Wait for closing audio to finish
             wait_time = (tts_result.duration_ms + 1500) / 1000.0
-            print(f"[InterviewEngine] Waiting {wait_time:.1f}s for closing audio to finish...")
+            logger.debug(f"Waiting {wait_time:.1f}s for closing audio to finish...")
             await asyncio.sleep(wait_time)
 
         # Transition to final listening state for candidate's closing thanks
-        print("[InterviewEngine] Transitioning to final listening for candidate closing")
+        logger.debug("Transitioning to final listening for candidate closing")
         self._audio_buffer.clear()
         self.state = InterviewState.LISTENING
         self._awaiting_closing_thanks = True
@@ -1085,18 +1331,22 @@ IMPORTANT: Output ONLY your response. No meta-commentary, no quotes around your 
 
             # Only auto-end if we're still waiting for closing thanks
             if self._awaiting_closing_thanks and self.state == InterviewState.LISTENING:
-                print("[InterviewEngine] Closing timeout reached, auto-ending interview")
+                logger.info("Closing timeout reached, auto-ending interview")
                 self._awaiting_closing_thanks = False
                 self.state = InterviewState.ENDED
-                self._emit(InterviewEvent.create(
-                    "interview_ended",
-                    session_id=self.context.session_id if self.context else None,
-                    total_questions=self.context.question_count if self.context else 0,
-                    auto_ended=True,
-                ))
+                self._emit(
+                    InterviewEvent.create(
+                        "interview_ended",
+                        session_id=self.context.session_id if self.context else None,
+                        total_questions=(
+                            self.context.question_count if self.context else 0
+                        ),
+                        auto_ended=True,
+                    )
+                )
         except asyncio.CancelledError:
             # Timeout was cancelled because candidate responded
-            print("[InterviewEngine] Closing timeout cancelled - candidate responded")
+            logger.debug("Closing timeout cancelled - candidate responded")
 
     async def _speak_closing_acknowledgment(self, candidate_response: str) -> None:
         """Generate and speak a brief acknowledgment to candidate's closing response."""
@@ -1121,53 +1371,70 @@ Keep it natural and concise. Output ONLY the acknowledgment, no quotes."""
             response_obj = await self.llm.generate(acknowledgment_prompt)
             acknowledgment = strip_quotes(response_obj.text)
         except Exception as e:
-            print(f"[InterviewEngine] Error generating acknowledgment: {e}")
+            logger.error(f"Error generating acknowledgment: {e}")
             acknowledgment = "Thank you for your time today. Best of luck!"
 
-        self._emit(InterviewEvent.create(
-            "interviewer_speaking",
-            text=acknowledgment,
-            phase="closing_acknowledgment",
-        ))
+        self._emit(
+            InterviewEvent.create(
+                "interviewer_speaking",
+                text=acknowledgment,
+                phase="closing_acknowledgment",
+            )
+        )
 
         # Generate audio for the acknowledgment
-        voice_model = self.context.persona.voice_model if hasattr(self.context.persona, 'voice_model') else None
+        voice_model = (
+            self.context.persona.voice_model
+            if hasattr(self.context.persona, "voice_model")
+            else None
+        )
         tts_result = await self.tts.synthesize(acknowledgment, voice_model=voice_model)
         if tts_result and tts_result.audio_data:
-            self._emit(InterviewEvent.create(
-                "audio_generated",
-                audio=tts_result.audio_data,
-            ))
+            self._emit(
+                InterviewEvent.create(
+                    "audio_generated",
+                    audio=tts_result.audio_data,
+                )
+            )
             wait_time = (tts_result.duration_ms + 500) / 1000.0
             await asyncio.sleep(wait_time)
 
         # Now end the interview
         self.state = InterviewState.ENDED
-        self._emit(InterviewEvent.create(
-            "interview_ended",
-            session_id=self.context.session_id,
-            total_questions=self.context.question_count,
-        ))
+        self._emit(
+            InterviewEvent.create(
+                "interview_ended",
+                session_id=self.context.session_id,
+                total_questions=self.context.question_count,
+            )
+        )
 
     async def skip_question(self) -> None:
         """Skip the current question and move to the next."""
-        print(f"[InterviewEngine] skip_question called, current state: {self.state}")
-        
+        logger.debug(f"skip_question called, current state: {self.state}")
+
         # CRITICAL: Cancel any active interviewer action immediately
         if self._interviewer_task and not self._interviewer_task.done():
-            print("[InterviewEngine] Cancelling active task during skip")
+            logger.debug("Cancelling active task during skip")
             self._interviewer_task.cancel()
             try:
                 await self._interviewer_task
             except asyncio.CancelledError:
                 pass
-            self._interviewer_task = None # Ensure task is cleared
+            self._interviewer_task = None  # Ensure task is cleared
 
-        if self.state not in (InterviewState.LISTENING, InterviewState.ASKING, InterviewState.CANDIDATE_QUESTIONS, InterviewState.RESPONDING):
-            print(f"[InterviewEngine] Cannot skip - wrong state: {self.state}")
+        if self.state not in (
+            InterviewState.LISTENING,
+            InterviewState.ASKING,
+            InterviewState.CANDIDATE_QUESTIONS,
+            InterviewState.RESPONDING,
+        ):
+            logger.debug(f"Cannot skip - wrong state: {self.state}")
             return
 
-        print(f"[InterviewEngine] Skipping current question, question_count: {self.context.question_count if self.context else 0}")
+        logger.debug(
+            f"Skipping current question, question_count: {self.context.question_count if self.context else 0}"
+        )
         self._audio_buffer.clear()
 
         # Clear follow-up state when skipping
@@ -1177,24 +1444,36 @@ Keep it natural and concise. Output ONLY the acknowledgment, no quotes."""
             # Handle based on current phase
             if not self.context.greeting_response_received:
                 # Skip greeting response, proceed to interviewer intro
-                print("[InterviewEngine] Skipping greeting response, proceeding to interviewer intro")
+                logger.debug(
+                    "Skipping greeting response, proceeding to interviewer intro"
+                )
                 self.context.greeting_response_received = True
                 self._emit(InterviewEvent.create("question_skipped", phase="greeting"))
 
                 # Add phase transition delay
-                self._emit(InterviewEvent.create("phase_transition", from_phase="greeting", to_phase="introduction"))
+                self._emit(
+                    InterviewEvent.create(
+                        "phase_transition",
+                        from_phase="greeting",
+                        to_phase="introduction",
+                    )
+                )
                 await asyncio.sleep(PHASE_TRANSITION_DELAY)
 
                 await self._interviewer_action(self._speak_interviewer_introduction())
                 return
             elif not self.context.intro_response_received:
                 # Skip intro response, start main questions
-                print("[InterviewEngine] Skipping intro response, starting main questions")
+                logger.debug("Skipping intro response, starting main questions")
                 self.context.intro_response_received = True
                 self._emit(InterviewEvent.create("question_skipped", phase="intro"))
 
                 # Add phase transition delay
-                self._emit(InterviewEvent.create("phase_transition", from_phase="introduction", to_phase="qa"))
+                self._emit(
+                    InterviewEvent.create(
+                        "phase_transition", from_phase="introduction", to_phase="qa"
+                    )
+                )
                 await asyncio.sleep(PHASE_TRANSITION_DELAY)
                 self._emit(InterviewEvent.create("phase_changed", phase="qa"))
 
@@ -1202,16 +1481,25 @@ Keep it natural and concise. Output ONLY the acknowledgment, no quotes."""
                 return
             elif self.context.in_candidate_questions_phase:
                 # Skip candidate question, finish candidate questions phase
-                print("[InterviewEngine] Skipping candidate question, proceeding to closing")
-                self._emit(InterviewEvent.create("question_skipped", phase="candidate_questions"))
+                logger.debug("Skipping candidate question, proceeding to closing")
+                self._emit(
+                    InterviewEvent.create(
+                        "question_skipped", phase="candidate_questions"
+                    )
+                )
                 await self._interviewer_action(self.finish_candidate_questions())
                 return
 
             # Record empty answer for skipped question (only if not already recorded for follow-up skip)
             # Check if we need to record a skip - if last answer isn't already a skip
-            if not self.context.answers_given or self.context.answers_given[-1] != "[skipped]":
+            if (
+                not self.context.answers_given
+                or self.context.answers_given[-1] != "[skipped]"
+            ):
                 self.context.answers_given.append("[skipped]")
-            print(f"[InterviewEngine] After skip, answers_given count: {len(self.context.answers_given)}, question_count: {self.context.question_count}")
+            logger.debug(
+                f"After skip, answers_given count: {len(self.context.answers_given)}, question_count: {self.context.question_count}"
+            )
 
         self._emit(InterviewEvent.create("question_skipped"))
         await self._interviewer_action(self._ask_next_question())
@@ -1245,15 +1533,19 @@ Keep it natural and concise. Output ONLY the acknowledgment, no quotes."""
             self._closing_timeout_task = None
 
         # If we are already in closing phase, just finish it up
-        if self.state == InterviewState.CLOSING or getattr(self, '_awaiting_closing_thanks', False):
-            print("[InterviewEngine] Finishing interview from closing/awaiting_thanks state")
+        if self.state == InterviewState.CLOSING or getattr(
+            self, "_awaiting_closing_thanks", False
+        ):
+            logger.debug("Finishing interview from closing/awaiting_thanks state")
             self._awaiting_closing_thanks = False
             self.state = InterviewState.ENDED
-            self._emit(InterviewEvent.create(
-                "interview_ended",
-                session_id=self.context.session_id if self.context else None,
-                total_questions=self.context.question_count if self.context else 0,
-            ))
+            self._emit(
+                InterviewEvent.create(
+                    "interview_ended",
+                    session_id=self.context.session_id if self.context else None,
+                    total_questions=self.context.question_count if self.context else 0,
+                )
+            )
             return
 
         await self._end_interview()
