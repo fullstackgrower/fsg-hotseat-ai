@@ -1,11 +1,14 @@
 """Audio recorder service for managing session recordings."""
 
 import asyncio
+import logging
 import wave
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Optional, BinaryIO
+from typing import BinaryIO, Optional
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass

@@ -1,11 +1,14 @@
 """PDF exporter for generating performance reports."""
 
 import io
+import logging
 from datetime import datetime
 from typing import Optional
 
 from src.models.report import PerformanceReport
 from src.models.session import InterviewSession
+
+logger = logging.getLogger(__name__)
 
 
 class PDFExporter:
@@ -26,14 +29,14 @@ class PDFExporter:
 
             return True
         except ImportError:
-            pass
+            logger.debug("weasyprint not available for PDF generation")
 
         try:
             from reportlab.pdfgen import canvas  # noqa
 
             return True
         except ImportError:
-            pass
+            logger.debug("reportlab not available for PDF generation")
 
         return False
 
@@ -395,7 +398,7 @@ class PDFExporter:
             pdf = weasyprint.HTML(string=html).write_pdf()
             return pdf
         except ImportError:
-            pass
+            logger.debug("weasyprint not available, trying reportlab")
 
         try:
             from reportlab.lib.pagesizes import letter
@@ -412,7 +415,7 @@ class PDFExporter:
             buffer.seek(0)
             return buffer.read()
         except ImportError:
-            pass
+            logger.debug("reportlab not available, returning raw HTML")
 
         # Fallback: return HTML
         return html.encode("utf-8")

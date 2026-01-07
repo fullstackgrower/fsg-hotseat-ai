@@ -62,8 +62,8 @@ def _robust_json_parse(text: str) -> Optional[dict]:
     # Try parsing
     try:
         return json.loads(text)
-    except json.JSONDecodeError:
-        pass
+    except json.JSONDecodeError as e:
+        logger.debug(f"Initial JSON parse failed: {e}")
 
     # Try to fix unterminated strings by finding and closing them
     # Look for patterns like "key": "value without closing quote
@@ -85,8 +85,8 @@ def _robust_json_parse(text: str) -> Optional[dict]:
 
         # Try parsing the fixed version
         return json.loads(fixed)
-    except json.JSONDecodeError:
-        pass
+    except json.JSONDecodeError as e:
+        logger.debug(f"Fixed JSON parse failed: {e}")
 
     # Last resort: try to extract just the question field
     try:
@@ -112,8 +112,8 @@ def _robust_json_parse(text: str) -> Optional[dict]:
         match = re.search(r'"question"\s*:\s*\'([^\']+)\'', text)
         if match:
             return {"question": match.group(1)}
-    except Exception:
-        pass
+    except Exception as e:
+        logger.debug(f"Question field extraction failed: {e}")
 
     return None
 

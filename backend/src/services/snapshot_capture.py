@@ -241,7 +241,8 @@ class SnapshotCapture:
             snapshot_dir = storage_path / "snapshots" / session_id
             if snapshot_dir.exists() and not any(snapshot_dir.iterdir()):
                 snapshot_dir.rmdir()
-        except Exception:
+        except Exception as e:
+            logger.debug(f"Cleanup error removing empty snapshot dir: {e}")
             pass
 
         return len(snapshots)
