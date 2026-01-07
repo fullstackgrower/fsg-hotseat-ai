@@ -1,5 +1,6 @@
 """FastAPI application entry point for HotSeatAI."""
 
+import asyncio
 import logging
 import os
 from contextlib import asynccontextmanager
@@ -9,6 +10,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
+from .ai import model_manager
 from .api import router as api_router
 from .api import ws_router
 from .api.middleware.error_handler import error_handler_middleware
@@ -37,9 +39,17 @@ async def lifespan(app: FastAPI):
     # Shutdown
     logger.info("Shutting down HotSeatAI...")
 
+    # Cancel any active model downloads
+    cancelled_count = model_manager.cancel_all()
+    if cancelled_count > 0:
+        logger.info(f"Cancelled {cancelled_count} active download(s)")
+        # Brief delay to allow cancellation to propagate
+        await asyncio.sleep(0.2)
+
     # Close database
     await database.disconnect()
     logger.info("Database disconnected")
+    logger.info("Shutdown complete")
 
 
 # Create FastAPI app
