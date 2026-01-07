@@ -6,116 +6,13 @@ import random
 import re
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Optional
 
 from src.ai.llm import LLMService
 from src.services.jd_analyzer import JDAnalysisResult, SkillMatchAnalysis
+from src.services.json_utils import robust_json_parse
 from src.services.resume_parser import ResumeData
 
 logger = logging.getLogger(__name__)
-
-
-def _robust_json_parse(text: str) -> Optional[dict]:
-    """
-    Robustly parse JSON from LLM output, handling common issues.
-
-    Handles:
-    - Markdown code blocks
-    - Trailing commas
-    - Unterminated strings
-    - Incomplete JSON
-    - Control characters
-    """
-    if not text:
-        return None
-
-    # Strip markdown code blocks
-    text = text.strip()
-    if text.startswith("```json"):
-        text = text[7:]
-    elif text.startswith("```"):
-        text = text[3:]
-    if text.endswith("```"):
-        text = text[:-3]
-    text = text.strip()
-
-    # Find JSON object
-    start = text.find("{")
-    end = text.rfind("}")
-
-    if start < 0:
-        return None
-
-    # If no closing brace, try to complete it
-    if end < start:
-        text = text[start:] + "}"
-        end = len(text) - 1
-    else:
-        text = text[start : end + 1]
-
-    # Remove trailing commas before } or ]
-    text = re.sub(r",\s*([}\]])", r"\1", text)
-
-    # Remove control characters
-    text = re.sub(r"[\x00-\x1f\x7f-\x9f]", "", text)
-
-    # Try parsing
-    try:
-        return json.loads(text)
-    except json.JSONDecodeError as e:
-        logger.debug(f"Initial JSON parse failed: {e}")
-
-    # Try to fix unterminated strings by finding and closing them
-    # Look for patterns like "key": "value without closing quote
-    try:
-        # Simple fix: add closing quotes and braces
-        fixed = text.rstrip()
-        # Count quotes to see if we need to close one
-        quote_count = fixed.count('"') - fixed.count('\\"')
-        if quote_count % 2 == 1:
-            # Odd number of quotes - add a closing quote
-            fixed = fixed + '"'
-
-        # Ensure proper closing braces
-        open_braces = fixed.count("{") - fixed.count("}")
-        open_brackets = fixed.count("[") - fixed.count("]")
-
-        # Close any open arrays first, then objects
-        fixed = fixed + ("]" * open_brackets) + ("}" * open_braces)
-
-        # Try parsing the fixed version
-        return json.loads(fixed)
-    except json.JSONDecodeError as e:
-        logger.debug(f"Fixed JSON parse failed: {e}")
-
-    # Last resort: try to extract just the question field
-    try:
-        # Look for "question": "..." pattern (complete string)
-        match = re.search(r'"question"\s*:\s*"([^"]+)"', text)
-        if match:
-            return {"question": match.group(1)}
-
-        # Try to extract partial/unterminated question string
-        # Match "question": " followed by any content until end or next field
-        match = re.search(r'"question"\s*:\s*"([^"]*)', text)
-        if match and len(match.group(1)) > 10:  # At least 10 chars for a valid question
-            question = match.group(1).rstrip("\\").strip()
-            # Clean up any trailing braces/brackets that got included
-            question = question.rstrip("{}[]").strip()
-            if question:
-                # Add ? if truncated and doesn't already end with punctuation
-                if question[-1] not in ".?!":
-                    question += "?"
-                return {"question": question}
-
-        # Or with single quotes
-        match = re.search(r'"question"\s*:\s*\'([^\']+)\'', text)
-        if match:
-            return {"question": match.group(1)}
-    except Exception as e:
-        logger.debug(f"Question field extraction failed: {e}")
-
-    return None
 
 
 class QuestionType(Enum):
@@ -162,7 +59,7 @@ class QuestionGenerator:
     Creates questions based on job description analysis and candidate profile.
     """
 
-    def _clean_question_text(self, text: str, company_name: Optional[str]) -> str:
+    def _clean_question_text(self, text: str, company_name: str | None) -> str:
         """Replace placeholders like [Company Name] with actual values."""
         if not text:
             return ""
@@ -482,7 +379,7 @@ class QuestionGenerator:
         },
     }
 
-    def __init__(self, llm: Optional[LLMService] = None):
+    def __init__(self, llm: LLMService | None = None):
         self.llm = llm or LLMService()
 
     def _detect_persona_style(self, role: str) -> str:
@@ -714,10 +611,10 @@ class QuestionGenerator:
 
     async def generate_single_question(
         self,
-        jd_analysis: Optional[JDAnalysisResult] = None,
-        resume_data: Optional[ResumeData] = None,
+        jd_analysis: JDAnalysisResult | None = None,
+        resume_data: ResumeData | None = None,
         persona_role: str = "Interviewer",
-    ) -> Optional[InterviewQuestion]:
+    ) -> InterviewQuestion | None:
         """Generate a single interview question (public API for progress tracking)."""
         # Determine style from role using comprehensive detection
         persona_style = self._detect_persona_style(persona_role)
@@ -741,11 +638,11 @@ class QuestionGenerator:
 
     async def generate_questions(
         self,
-        jd_analysis: Optional[JDAnalysisResult] = None,
-        resume_data: Optional[ResumeData] = None,
-        skill_analysis: Optional[SkillMatchAnalysis] = None,
+        jd_analysis: JDAnalysisResult | None = None,
+        resume_data: ResumeData | None = None,
+        skill_analysis: SkillMatchAnalysis | None = None,
         persona_role: str = "Interviewer",
-        company_name: Optional[str] = None,
+        company_name: str | None = None,
         num_questions: int = 10,
         gap_question_tone: str = "growth",  # "growth" | "situational" | "skip"
         question_distribution: str = "balanced",  # "balanced" | "match_heavy" | "resume_heavy"
@@ -879,7 +776,7 @@ class QuestionGenerator:
             q_type = self._weighted_choice(type_weights)
             difficulty = self._weighted_choice(difficulty_weights)
 
-            question: Optional[InterviewQuestion] = None
+            question: InterviewQuestion | None = None
 
             # Handle skill-specific question types
             if q_type == "depth_verification" and skill_analysis:
@@ -1005,7 +902,7 @@ class QuestionGenerator:
     def _get_type_weights(
         self,
         persona_style: str,
-        custom_weights: Optional[dict[str, float]] = None,
+        custom_weights: dict[str, float] | None = None,
     ) -> dict[str, float]:
         """Get question type weights based on persona style.
 
@@ -1155,8 +1052,8 @@ class QuestionGenerator:
 
     def _extract_topics(
         self,
-        jd_analysis: Optional[JDAnalysisResult],
-        resume_data: Optional[ResumeData],
+        jd_analysis: JDAnalysisResult | None,
+        resume_data: ResumeData | None,
     ) -> list[str]:
         """Extract topics from JD and resume."""
         topics = ["general skills", "career goals", "work style"]
@@ -1175,9 +1072,9 @@ class QuestionGenerator:
         question_type: str,
         difficulty: QuestionDifficulty,
         topic: str,
-        jd_analysis: Optional[JDAnalysisResult],
-        resume_data: Optional[ResumeData],
-        company_name: Optional[str] = None,
+        jd_analysis: JDAnalysisResult | None,
+        resume_data: ResumeData | None,
+        company_name: str | None = None,
     ) -> InterviewQuestion:
         """Generate a single interview question."""
         q_type = (
@@ -1202,10 +1099,10 @@ class QuestionGenerator:
         question_type: QuestionType,
         difficulty: QuestionDifficulty,
         topic: str,
-        jd_analysis: Optional[JDAnalysisResult],
-        resume_data: Optional[ResumeData],
-        company_name: Optional[str] = None,
-    ) -> Optional[InterviewQuestion]:
+        jd_analysis: JDAnalysisResult | None,
+        resume_data: ResumeData | None,
+        company_name: str | None = None,
+    ) -> InterviewQuestion | None:
         """Generate a question using LLM."""
         context = []
 
@@ -1265,7 +1162,7 @@ Return JSON:
         try:
             response = await self.llm.generate(prompt)
             if response and response.text:
-                data = _robust_json_parse(response.text)
+                data = robust_json_parse(response.text)
                 if data and data.get("question"):
                     raw_question = data.get("question", "")
                     cleaned_question = self._clean_question_text(
@@ -1469,12 +1366,12 @@ Return only the follow-up question, no explanation."""
     async def _generate_depth_verification_question(
         self,
         skill_analysis: SkillMatchAnalysis,
-        resume_data: Optional[ResumeData],
-        jd_analysis: Optional[JDAnalysisResult],
+        resume_data: ResumeData | None,
+        jd_analysis: JDAnalysisResult | None,
         used_topics: set,
         difficulty: QuestionDifficulty,
-        company_name: Optional[str] = None,
-    ) -> Optional[InterviewQuestion]:
+        company_name: str | None = None,
+    ) -> InterviewQuestion | None:
         """Generate a question to verify depth of expertise in a matched skill."""
         # Find an unused topic
         available_topics = [
@@ -1530,7 +1427,7 @@ Return JSON:
         try:
             response = await self.llm.generate(prompt)
             if response and response.text:
-                data = _robust_json_parse(response.text)
+                data = robust_json_parse(response.text)
                 if data and data.get("question"):
                     question_text = self._clean_question_text(
                         data.get("question", ""), company_name
@@ -1579,12 +1476,12 @@ Return JSON:
     async def _generate_gap_assessment_question(
         self,
         skill_analysis: SkillMatchAnalysis,
-        resume_data: Optional[ResumeData],
+        resume_data: ResumeData | None,
         gap_tone: str,
         used_topics: set,
         difficulty: QuestionDifficulty,
-        company_name: Optional[str] = None,
-    ) -> Optional[InterviewQuestion]:
+        company_name: str | None = None,
+    ) -> InterviewQuestion | None:
         """Generate a question to assess adaptability for a skill gap."""
         # Find an unused gap topic
         available_gaps = [
@@ -1633,7 +1530,7 @@ Return JSON:
         try:
             response = await self.llm.generate(prompt)
             if response and response.text:
-                data = _robust_json_parse(response.text)
+                data = robust_json_parse(response.text)
                 if data and data.get("question"):
                     question_text = self._clean_question_text(
                         data.get("question", ""), company_name
@@ -1687,12 +1584,12 @@ Return JSON:
     async def _generate_resume_deep_dive_question(
         self,
         skill_analysis: SkillMatchAnalysis,
-        resume_data: Optional[ResumeData],
-        jd_analysis: Optional[JDAnalysisResult],
+        resume_data: ResumeData | None,
+        jd_analysis: JDAnalysisResult | None,
         used_stories: set,
         difficulty: QuestionDifficulty,
-        company_name: Optional[str] = None,
-    ) -> Optional[InterviewQuestion]:
+        company_name: str | None = None,
+    ) -> InterviewQuestion | None:
         """Generate a question exploring a specific resume experience."""
         # Find an unused experience story
         available_stories = [
@@ -1741,7 +1638,7 @@ Return JSON:
         try:
             response = await self.llm.generate(prompt)
             if response and response.text:
-                data = _robust_json_parse(response.text)
+                data = robust_json_parse(response.text)
                 if data and data.get("question"):
                     question_text = self._clean_question_text(
                         data.get("question", ""), company_name

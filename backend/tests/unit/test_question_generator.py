@@ -2,22 +2,22 @@
 
 import pytest
 
+from src.services.json_utils import robust_json_parse
 from src.services.question_generator import (
     InterviewQuestion,
     QuestionDifficulty,
     QuestionGenerator,
     QuestionType,
-    _robust_json_parse,
 )
 
 
 class TestRobustJsonParse:
-    """Tests for _robust_json_parse function."""
+    """Tests for robust_json_parse function."""
 
     def test_valid_json(self):
         """Parse clean JSON."""
         text = '{"question": "What is your experience?", "type": "behavioral"}'
-        result = _robust_json_parse(text)
+        result = robust_json_parse(text)
         assert result is not None
         assert result["question"] == "What is your experience?"
         assert result["type"] == "behavioral"
@@ -25,58 +25,58 @@ class TestRobustJsonParse:
     def test_json_with_markdown_block(self):
         """Parse JSON wrapped in ```json blocks."""
         text = '```json\n{"question": "Tell me about yourself."}\n```'
-        result = _robust_json_parse(text)
+        result = robust_json_parse(text)
         assert result is not None
         assert result["question"] == "Tell me about yourself."
 
     def test_json_with_plain_markdown(self):
         """Parse JSON wrapped in ``` blocks without json specifier."""
         text = '```\n{"question": "Describe your skills."}\n```'
-        result = _robust_json_parse(text)
+        result = robust_json_parse(text)
         assert result is not None
         assert result["question"] == "Describe your skills."
 
     def test_json_with_surrounding_text(self):
         """Parse JSON embedded in explanatory text."""
         text = 'Here is your question:\n{"question": "What motivates you?"}\nThis is a good behavioral question.'
-        result = _robust_json_parse(text)
+        result = robust_json_parse(text)
         assert result is not None
         assert result["question"] == "What motivates you?"
 
     def test_json_with_trailing_comma(self):
         """Handle trailing commas in JSON."""
         text = '{"question": "Test question", "type": "technical",}'
-        result = _robust_json_parse(text)
+        result = robust_json_parse(text)
         assert result is not None
         assert result["question"] == "Test question"
 
     def test_malformed_json_returns_none(self):
         """Return None for completely unparseable content."""
         text = "This is just plain text with no JSON at all"
-        result = _robust_json_parse(text)
+        result = robust_json_parse(text)
         assert result is None
 
     def test_empty_string_returns_none(self):
         """Return None for empty string."""
-        result = _robust_json_parse("")
+        result = robust_json_parse("")
         assert result is None
 
     def test_whitespace_only_returns_none(self):
         """Return None for whitespace-only string."""
-        result = _robust_json_parse("   \n\t  ")
+        result = robust_json_parse("   \n\t  ")
         assert result is None
 
     def test_incomplete_json_fixed(self):
         """Handle incomplete JSON with missing closing brace."""
         text = '{"question": "Tell me about Python"'
-        result = _robust_json_parse(text)
+        result = robust_json_parse(text)
         assert result is not None
         assert "question" in result
 
     def test_extracts_question_field_from_partial(self):
         """Extract question field from partially valid JSON."""
         text = '{"question": "What are your strengths?", "other_field": "truncated...'
-        result = _robust_json_parse(text)
+        result = robust_json_parse(text)
         assert result is not None
         assert "strengths" in result.get("question", "")
 
@@ -204,7 +204,10 @@ class TestTemplateGeneration:
             QuestionType.EXPERIENCE, QuestionDifficulty.MEDIUM, "general"
         )
         assert isinstance(question, InterviewQuestion)
-        assert "experience" in question.question.lower() or "general" in question.question.lower()
+        assert (
+            "experience" in question.question.lower()
+            or "general" in question.question.lower()
+        )
 
 
 class TestQuestionGeneration:
