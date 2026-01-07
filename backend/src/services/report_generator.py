@@ -22,6 +22,12 @@ from src.services.body_language_analyzer import (
 )
 from src.services.eye_contact_tracker import EyeContactSummary, EyeContactTracker
 from src.services.jd_analyzer import JDAnalysisResult, JDAnalyzer
+from src.services.report_scoring import (
+    aggregate_scores_by_phase,
+    calculate_benchmark_comparison,
+    calculate_jd_match_score,
+    calculate_overall_score,
+)
 from src.services.transcript_service import TranscriptService
 
 logger = logging.getLogger(__name__)
@@ -149,7 +155,7 @@ class ReportGenerator:
 
         # Calculate scores
         scores = analysis.get("scores", {})
-        overall_score = self._calculate_overall_score(scores)
+        overall_score = calculate_overall_score(scores)
 
         # Create feedback items
         feedback_items = []
@@ -226,14 +232,14 @@ class ReportGenerator:
             ]
 
         # Calculate phase scores
-        phase_scores = self._aggregate_scores_by_phase(
+        phase_scores = aggregate_scores_by_phase(
             analysis.get("qa_details", []),
             len(qa_pairs),
         )
         logger.debug(f"Phase scores: {list(phase_scores.keys())}")
 
         # Generate executive summary
-        benchmark_comparison = self._calculate_benchmark_comparison(
+        benchmark_comparison = calculate_benchmark_comparison(
             overall_score, benchmark_data
         )
         top_strength = (
@@ -453,9 +459,7 @@ class ReportGenerator:
 
         # Add JD-specific scoring if analysis available
         if jd_analysis:
-            jd_match_score = self._calculate_jd_match_score(
-                skills_demonstrated, jd_analysis
-            )
+            jd_match_score = calculate_jd_match_score(skills_demonstrated, jd_analysis)
             avg_scores["jd_alignment"] = jd_match_score
 
         # Generate summary and recommendations
@@ -480,24 +484,6 @@ class ReportGenerator:
             "skills_demonstrated": list(set(skills_demonstrated)),
         }
 
-    def _calculate_jd_match_score(
-        self,
-        skills_demonstrated: list[str],
-        jd_analysis: JDAnalysisResult,
-    ) -> int:
-        """Calculate how well responses aligned with JD requirements."""
-        required = set(s.lower() for s in jd_analysis.required_skills())
-        demonstrated = set(s.lower() for s in skills_demonstrated)
-
-        if not required:
-            return 70  # Default if no requirements
-
-        matched = required & demonstrated
-        match_ratio = len(matched) / len(required) if required else 0
-
-        # Scale to 0-100
-        return min(100, round(match_ratio * 100))
-
     def _empty_analysis(self) -> dict:
         """Return empty analysis when no data available."""
         return {
@@ -517,28 +503,6 @@ class ReportGenerator:
             "areas_for_improvement": [],
         }
 
-    def _calculate_overall_score(self, scores: dict[str, int]) -> int:
-        """Calculate weighted overall score."""
-        weights = {
-            "clarity": 0.25,
-            "technical_accuracy": 0.35,
-            "confidence": 0.20,
-            "relevance": 0.20,
-        }
-
-        total = 0
-        weight_sum = 0
-
-        for key, weight in weights.items():
-            if key in scores:
-                total += scores[key] * weight
-                weight_sum += weight
-
-        if weight_sum == 0:
-            return 0
-
-        return round(total / weight_sum)
-
     async def _generate_summary(
         self,
         transcript: str,
@@ -546,7 +510,7 @@ class ReportGenerator:
         jd_analysis: Optional[JDAnalysisResult] = None,
     ) -> str:
         """Generate a summary of the interview performance."""
-        overall = self._calculate_overall_score(scores)
+        overall = calculate_overall_score(scores)
 
         if overall >= 85:
             performance = "excellent"
@@ -1161,12 +1125,10 @@ Write a brief, constructive summary focusing on key strengths and areas for impr
             avg_scores[key] = round(sum(values) / len(values)) if values else 0
 
         if jd_analysis:
-            jd_match_score = self._calculate_jd_match_score(
-                skills_demonstrated, jd_analysis
-            )
+            jd_match_score = calculate_jd_match_score(skills_demonstrated, jd_analysis)
             avg_scores["jd_alignment"] = jd_match_score
 
-        overall_score = self._calculate_overall_score(avg_scores)
+        overall_score = calculate_overall_score(avg_scores)
 
         # Phase 5-8: Enhanced Analysis (Unified)
         yield {
@@ -1338,7 +1300,7 @@ Write a brief, constructive summary focusing on key strengths and areas for impr
             benchmark_data["benchmarks"]["leadership"]["candidate"] = avg_lead
 
         # Calculate phase scores
-        phase_scores = self._aggregate_scores_by_phase(qa_details, len(qa_pairs))
+        phase_scores = aggregate_scores_by_phase(qa_details, len(qa_pairs))
 
         # Phase 10: Generate summary and recommendations
         yield {
@@ -1356,7 +1318,7 @@ Write a brief, constructive summary focusing on key strengths and areas for impr
         )
 
         # Generate executive summary
-        benchmark_comparison = self._calculate_benchmark_comparison(
+        benchmark_comparison = calculate_benchmark_comparison(
             overall_score, benchmark_data
         )
         top_strength = strengths[0] if strengths else "Consistent responses"
@@ -1508,131 +1470,6 @@ Write a brief, constructive summary focusing on key strengths and areas for impr
         return any(
             re.search(pattern, question_lower) for pattern in self.BEHAVIORAL_PATTERNS
         )
-
-    def _detect_question_phase(
-        self, question_number: int, total_questions: int, question: str
-    ) -> str:
-        """Detect the phase of an interview question.
-
-        Args:
-            question_number: 1-indexed question number
-            total_questions: Total number of questions
-            question: The question text
-
-        Returns:
-            Phase string: "introduction", "qa", "candidate_questions", or "closing"
-        """
-        question_lower = question.lower()
-
-        # Introduction phase detection (first questions or greeting patterns)
-        if question_number <= 1:
-            return "introduction"
-        if any(
-            p in question_lower
-            for p in [
-                "tell me about yourself",
-                "introduce yourself",
-                "walk me through your background",
-                "how are you",
-            ]
-        ):
-            return "introduction"
-
-        # Closing phase detection (last questions or closing patterns)
-        if question_number >= total_questions:
-            return "closing"
-        if any(
-            p in question_lower
-            for p in [
-                "any questions for me",
-                "questions for us",
-                "anything else",
-                "before we wrap up",
-            ]
-        ):
-            return "candidate_questions"
-
-        # Main Q&A phase
-        return "qa"
-
-    def _aggregate_scores_by_phase(
-        self,
-        qa_details: list[dict],
-        total_questions: int,
-    ) -> dict:
-        """Aggregate Q&A details into phase-based scores.
-
-        Returns:
-            Dictionary with phase -> {score, feedback, qa_count}
-        """
-        phases = {
-            "introduction": {"scores": [], "feedback": [], "qa_count": 0},
-            "qa": {"scores": [], "feedback": [], "qa_count": 0},
-            "candidate_questions": {"scores": [], "feedback": [], "qa_count": 0},
-            "closing": {"scores": [], "feedback": [], "qa_count": 0},
-        }
-
-        for qa in qa_details:
-            if qa.get("skipped"):
-                continue
-
-            q_num = qa.get("question_number", 1)
-            question = qa.get("question", "")
-
-            # Use stored phase if available, otherwise detect
-            raw_phase = qa.get("phase")
-            if raw_phase:
-                # Normalize engine states to report phases
-                if raw_phase in ["greeting", "interviewer_intro", "introduction"]:
-                    phase = "introduction"
-                elif raw_phase in ["candidate_questions"]:
-                    phase = "candidate_questions"
-                elif raw_phase in ["closing"]:
-                    phase = "closing"
-                else:
-                    phase = "qa"
-            else:
-                phase = self._detect_question_phase(q_num, total_questions, question)
-
-            scores = qa.get("scores", {})
-            if scores and scores.get("overall"):
-                phases[phase]["scores"].append(scores["overall"])
-                phases[phase]["qa_count"] += 1
-                if qa.get("feedback"):
-                    phases[phase]["feedback"].append(qa["feedback"][:100])
-
-        # Calculate averages
-        result = {}
-        for phase, data in phases.items():
-            if data["scores"]:
-                result[phase] = {
-                    "score": round(sum(data["scores"]) / len(data["scores"])),
-                    "feedback": data["feedback"][:3],  # Top 3 feedback items
-                    "qa_count": data["qa_count"],
-                }
-
-        return result
-
-    def _calculate_benchmark_comparison(
-        self,
-        overall_score: int,
-        benchmark_data: dict,
-    ) -> str:
-        """Determine how candidate compares to benchmarks.
-
-        Returns:
-            "above", "at", or "below" average
-        """
-        benchmarks = benchmark_data.get("benchmarks", {})
-        overall_bench = benchmarks.get("overall", {})
-        avg = overall_bench.get("average", 70)
-
-        if overall_score >= avg + 10:
-            return "above"
-        elif overall_score >= avg - 5:
-            return "at"
-        else:
-            return "below"
 
     async def _run_enhanced_analysis(
         self,
