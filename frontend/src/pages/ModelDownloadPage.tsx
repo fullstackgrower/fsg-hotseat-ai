@@ -7,13 +7,14 @@ import { Button, Card } from '@/components/ui';
 
 interface ModelProgress {
   model: string;
-  status: 'pending' | 'downloading' | 'verifying' | 'completed' | 'error' | 'cancelled';
+  status: 'pending' | 'downloading' | 'verifying' | 'completed' | 'error' | 'cancelled' | 'resuming';
   progress_percentage: number;
   downloaded_bytes: number;
   total_bytes: number;
   speed_bps: number;
   eta_seconds: number;
   error?: string;
+  can_resume?: boolean;
 }
 
 export default function ModelDownloadPage() {
@@ -211,6 +212,11 @@ export default function ModelDownloadPage() {
   const hasFailedOrCancelled = hasErrors || hasCancelled;
   const totalSize = models.reduce((acc, m) => acc + m.total_bytes, 0);
   const downloadedSize = models.reduce((acc, m) => acc + m.downloaded_bytes, 0);
+
+  // Count resumable and failed downloads for button labels
+  const resumableCount = models.filter((m) => m.can_resume && m.status !== 'completed').length;
+  const failedCount = models.filter((m) => m.status === 'error').length;
+  const incompleteCount = models.filter((m) => m.status !== 'completed').length;
 
   if (isLoading) {
     return (
@@ -447,7 +453,11 @@ export default function ModelDownloadPage() {
                   className="w-full"
                   size="lg"
                 >
-                  {hasCancelled && !hasErrors ? 'Resume Downloads' : 'Retry Failed Downloads'}
+                  {resumableCount > 0 && !hasErrors
+                    ? `Resume ${resumableCount} Download${resumableCount > 1 ? 's' : ''}`
+                    : failedCount > 0
+                    ? `Retry ${failedCount} Failed Download${failedCount > 1 ? 's' : ''}`
+                    : `Download ${incompleteCount} Model${incompleteCount > 1 ? 's' : ''}`}
                 </Button>
               </div>
             ) : (
@@ -503,13 +513,14 @@ function ModelCard({ model }: { model: ModelProgress }) {
         {description}
       </p>
 
-      {/* Progress bar for active downloads */}
-      {(model.status === 'downloading' || model.status === 'verifying') && (
+      {/* Progress bar for active downloads or resuming */}
+      {(model.status === 'downloading' || model.status === 'verifying' || model.status === 'resuming') && (
         <div className="mt-3">
           <div className="w-full h-2 bg-gray-200 dark:bg-gray-600 rounded-full overflow-hidden">
             <div
               className={`h-full rounded-full transition-all duration-300 ${
-                model.status === 'verifying' ? 'bg-yellow-500' : 'bg-primary-500'
+                model.status === 'verifying' ? 'bg-yellow-500' :
+                model.status === 'resuming' ? 'bg-blue-500' : 'bg-primary-500'
               }`}
               style={{ width: `${model.progress_percentage}%` }}
             />
@@ -518,7 +529,7 @@ function ModelCard({ model }: { model: ModelProgress }) {
             <span>
               {formatBytes(model.downloaded_bytes)} / {formatBytes(model.total_bytes)}
             </span>
-            {model.status === 'downloading' && model.speed_bps > 0 && (
+            {(model.status === 'downloading' || model.status === 'resuming') && model.speed_bps > 0 && (
               <span>
                 {formatSpeed(model.speed_bps)} &bull; {formatEta(model.eta_seconds)}
               </span>
@@ -534,6 +545,16 @@ function ModelCard({ model }: { model: ModelProgress }) {
       {model.status === 'error' && model.error && (
         <div className="mt-2 text-sm text-red-600 dark:text-red-400">
           Error: {model.error}
+        </div>
+      )}
+
+      {/* Resumable indicator for cancelled/error downloads */}
+      {model.can_resume && (model.status === 'cancelled' || model.status === 'error') && (
+        <div className="mt-2 flex items-center gap-1 text-sm text-blue-600 dark:text-blue-400">
+          <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+            <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-11a1 1 0 10-2 0v3.586L7.707 9.293a1 1 0 00-1.414 1.414l3 3a1 1 0 001.414 0l3-3a1 1 0 00-1.414-1.414L11 10.586V7z" clipRule="evenodd" />
+          </svg>
+          <span>Resumable from {formatBytes(model.downloaded_bytes)}</span>
         </div>
       )}
     </div>
@@ -563,6 +584,16 @@ function StatusBadge({ status }: { status: ModelProgress['status'] }) {
             <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
           </svg>
           <span className="text-sm font-medium">Downloading</span>
+        </span>
+      );
+    case 'resuming':
+      return (
+        <span className="flex items-center gap-1 text-blue-600 dark:text-blue-400">
+          <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+          </svg>
+          <span className="text-sm font-medium">Resuming...</span>
         </span>
       );
     case 'verifying':
