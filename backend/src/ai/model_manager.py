@@ -167,6 +167,7 @@ class ModelManager:
     - Verifying model integrity
     - Tracking model versions
     - Switching between LLM models
+    - Cancelling downloads in progress
     """
 
     def __init__(self, model_dir: Optional[Path] = None):
@@ -174,6 +175,7 @@ class ModelManager:
         self._download_tasks: dict[ModelType, asyncio.Task] = {}
         self._download_progress: dict[ModelType, DownloadProgress] = {}
         self._is_downloading: bool = False
+        self._cancel_events: dict[ModelType, asyncio.Event] = {}
         # Current LLM model selection - prefer Gemma 3 4B, fallback to env var or Qwen
         env_model = os.getenv("LLM_MODEL")
         if env_model:
@@ -323,6 +325,46 @@ class ModelManager:
         """Check if any downloads are in progress."""
         return self._is_downloading
 
+    def request_cancel(self, model_type: ModelType) -> bool:
+        """
+        Request cancellation of a download.
+
+        Args:
+            model_type: Type of model to cancel
+
+        Returns:
+            True if download was active and cancellation was requested
+        """
+        if model_type in self._cancel_events:
+            self._cancel_events[model_type].set()
+            logger.info(f"Cancellation requested for {model_type.value}")
+            return True
+        return False
+
+    def cancel_all(self) -> int:
+        """
+        Cancel all active downloads.
+
+        Returns:
+            Number of downloads that were cancelled
+        """
+        cancelled = 0
+        for model_type, event in self._cancel_events.items():
+            if not event.is_set():
+                event.set()
+                logger.info(f"Cancellation requested for {model_type.value}")
+                cancelled += 1
+        return cancelled
+
+    def get_active_downloads(self) -> list[ModelType]:
+        """
+        Get list of currently active downloads.
+
+        Returns:
+            List of ModelType enums for active downloads
+        """
+        return [mt for mt, event in self._cancel_events.items() if not event.is_set()]
+
     def _update_progress(
         self,
         model_type: ModelType,
@@ -469,6 +511,9 @@ class ModelManager:
         else:
             self._update_progress(model_type, "downloading", 0, model.size_bytes)
 
+        # Create cancel event for this download
+        self._cancel_events[model_type] = asyncio.Event()
+
         try:
             headers = {}
             if resume_from > 0:
@@ -521,6 +566,16 @@ class ModelManager:
 
                     with open(temp_path, mode) as f:
                         async for chunk in response.aiter_bytes(chunk_size=CHUNK_SIZE):
+                            # Check for cancellation
+                            if self._cancel_events[model_type].is_set():
+                                logger.info(
+                                    f"Download cancelled for {model.name} at {downloaded} bytes"
+                                )
+                                progress.status = "cancelled"
+                                self._download_progress[model_type] = progress
+                                # Keep .tmp file for resume capability
+                                return False
+
                             f.write(chunk)
                             downloaded += len(chunk)
 
@@ -596,6 +651,9 @@ class ModelManager:
                 model_type, "error", resume_from, model.size_bytes, error=str(e)
             )
             return False
+        finally:
+            # Clean up cancel event
+            self._cancel_events.pop(model_type, None)
 
     async def _download_file(self, url: str, dest: Path) -> bool:
         """Download a file without progress tracking."""
