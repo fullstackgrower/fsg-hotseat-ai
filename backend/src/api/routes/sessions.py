@@ -2,8 +2,11 @@
 
 import asyncio
 import json
+import logging
 from datetime import datetime
 from typing import Optional, AsyncGenerator
+
+logger = logging.getLogger(__name__)
 
 from fastapi import APIRouter, Depends, HTTPException, status, File, UploadFile, Form
 from fastapi.responses import StreamingResponse
@@ -432,7 +435,7 @@ async def control_session(
                             select(PerformanceReport).where(PerformanceReport.session_id == session_id)
                         )
                         if existing.scalar_one_or_none():
-                            print(f"[Sessions] Report already exists for session {session_id}")
+                            logger.debug(f"Report already exists for session {session_id}")
                             return
 
                         # Re-fetch session in new db context
@@ -443,9 +446,9 @@ async def control_session(
                         if bg_session:
                             generator = ReportGenerator(bg_db)
                             await generator.generate(bg_session)
-                            print(f"[Sessions] Report generated for session {session_id}")
+                            logger.info(f"Report generated for session {session_id}")
                 except Exception as e:
-                    print(f"[Sessions] Error generating report for session {session_id}: {e}")
+                    logger.error(f"Error generating report for session {session_id}: {e}")
                     import traceback
                     traceback.print_exc()
 
@@ -480,9 +483,9 @@ async def control_session(
                     if bg_session:
                         generator = ReportGenerator(bg_db)
                         await generator.generate(bg_session)
-                        print(f"[Sessions] Report generated for session {the_session_id}")
+                        logger.info(f"Report generated for session {the_session_id}")
             except Exception as e:
-                print(f"[Sessions] Error generating report for session {the_session_id}: {e}")
+                logger.error(f"Error generating report for session {the_session_id}: {e}")
                 import traceback
                 traceback.print_exc()
 
@@ -550,7 +553,7 @@ async def delete_all_sessions(
         try:
             storage.delete_session(profile.name, session.session_folder)
         except Exception as e:
-            print(f"[Sessions] Error deleting files for session {session.id}: {e}")
+            logger.error(f"Error deleting files for session {session.id}: {e}")
 
         # Delete database record (cascades to reports, transcripts via FK)
         await db.delete(session)
@@ -727,7 +730,7 @@ async def prepare_session(
             # Step 1: If we have a JobDescription, use its company
             if job_description and job_description.company:
                 effective_company = job_description.company
-                print(f"[Prepare] Using company from JobDescription: {effective_company}")
+                logger.debug(f"Using company from JobDescription: {effective_company}")
 
             # Step 1b: If JD text exists but no company yet, analyze JD for company
             if not effective_company and job_description_text:
@@ -735,24 +738,24 @@ async def prepare_session(
                 jd_analysis = await jd_analyzer.analyze(job_description_text)
                 if jd_analysis and jd_analysis.company and jd_analysis.company != "Unknown":
                     effective_company = jd_analysis.company
-                    print(f"[Prepare] Using company from JD analysis: {effective_company}")
+                    logger.debug(f"Using company from JD analysis: {effective_company}")
 
             # Step 2: If no JD company, use profile's default_company preference
             if not effective_company and profile:
                 profile_default_company = profile.preferences.get('default_company')
                 if profile_default_company:
                     effective_company = profile_default_company
-                    print(f"[Prepare] Using company from profile preferences: {effective_company}")
+                    logger.debug(f"Using company from profile preferences: {effective_company}")
 
             # Step 3: Use API param if provided and still no company
             if not effective_company and company_name:
                 effective_company = company_name
-                print(f"[Prepare] Using company from API param: {effective_company}")
+                logger.debug(f"Using company from API param: {effective_company}")
 
             # Step 4: Final fallback to "Acme"
             if not effective_company:
                 effective_company = "Acme"
-                print(f"[Prepare] Using fallback company: {effective_company}")
+                logger.debug(f"Using fallback company: {effective_company}")
 
             # Determine effective job title
             # Priority: JobDescription model field > session.target_role > JD analysis > persona role
@@ -972,7 +975,7 @@ Your question:"""
                     prepared_content["questions"].append(question_text)
                     seen_question_texts.add(normalized)
                 else:
-                    print(f"[SessionPrep] Skipping duplicate question: {question_text[:50]}...")
+                    logger.debug(f"Skipping duplicate question: {question_text[:50]}...")
 
             # Update count to reflect deduplicated questions
             actual_question_count = len(prepared_content["questions"])
