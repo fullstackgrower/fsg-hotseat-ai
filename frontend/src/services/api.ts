@@ -942,6 +942,18 @@ export const system = {
 
   downloadProgress: () => request<AllDownloadProgress>('/system/models/progress'),
 
+  cancelDownload: (modelType?: string) =>
+    request<{ cancelled: boolean; model_type: string; message: string }>(
+      '/system/models/cancel',
+      {
+        method: 'POST',
+        body: JSON.stringify({ model_type: modelType }),
+      }
+    ),
+
+  getActiveDownloads: () =>
+    request<{ active: string[]; count: number }>('/system/models/active'),
+
   storage: () => request<StorageStatus>('/system/storage'),
 
   updateStorage: (path: string) =>
