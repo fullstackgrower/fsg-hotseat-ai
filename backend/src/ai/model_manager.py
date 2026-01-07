@@ -110,10 +110,11 @@ class DownloadProgress:
     speed_bps: float = 0.0
     eta_seconds: float = 0.0
     status: str = (
-        "pending"  # pending, downloading, completed, error, verifying, resuming
+        "pending"  # pending, downloading, completed, error, verifying, resuming, cancelled
     )
     error: Optional[str] = None
     resumed_from_bytes: int = 0  # Track if this was a resumed download
+    can_resume: bool = False  # True if .tmp file exists for this model
     start_time: float = field(default_factory=time.time)
     last_update_time: float = field(default_factory=time.time)
     speed_samples: list = field(default_factory=list)  # Rolling average for speed
@@ -318,8 +319,43 @@ class ModelManager:
         return models
 
     def get_download_progress(self) -> dict[str, DownloadProgress]:
-        """Get current download progress for all models."""
-        return {mt.value: self._download_progress.get(mt) for mt in ModelType}
+        """
+        Get current download progress for all models.
+
+        For models not currently downloading, checks for .tmp files to indicate
+        resumable downloads.
+        """
+        result = {}
+        for mt in ModelType:
+            progress = self._download_progress.get(mt)
+            if progress:
+                # Active or recently active download - check for .tmp file
+                model = MODELS.get(mt)
+                if model and model.filename:
+                    temp_path = self.get_model_path(mt).with_suffix(".tmp")
+                    progress.can_resume = temp_path.exists()
+                result[mt.value] = progress
+            else:
+                # No active progress - check if model has resumable partial download
+                model = MODELS.get(mt)
+                if model and model.filename:
+                    temp_path = self.get_model_path(mt).with_suffix(".tmp")
+                    if temp_path.exists():
+                        # Create progress entry showing resumable state
+                        partial_size = temp_path.stat().st_size
+                        result[mt.value] = DownloadProgress(
+                            model_type=mt,
+                            total_bytes=model.size_bytes,
+                            downloaded_bytes=partial_size,
+                            status="cancelled",  # Shows as resumable
+                            can_resume=True,
+                            resumed_from_bytes=partial_size,
+                        )
+                    else:
+                        result[mt.value] = None
+                else:
+                    result[mt.value] = None
+        return result
 
     def is_currently_downloading(self) -> bool:
         """Check if any downloads are in progress."""
@@ -376,6 +412,13 @@ class ModelManager:
         error: Optional[str] = None,
     ) -> None:
         """Update download progress for a model."""
+        # Check if .tmp file exists for can_resume flag
+        model = MODELS.get(model_type)
+        can_resume = False
+        if model and model.filename:
+            temp_path = self.get_model_path(model_type).with_suffix(".tmp")
+            can_resume = temp_path.exists()
+
         self._download_progress[model_type] = DownloadProgress(
             model_type=model_type,
             total_bytes=total_bytes or MODELS[model_type].size_bytes,
@@ -384,6 +427,7 @@ class ModelManager:
             eta_seconds=eta_seconds,
             status=status,
             error=error,
+            can_resume=can_resume,
         )
 
     def _get_default_model_dir(self) -> Path:
