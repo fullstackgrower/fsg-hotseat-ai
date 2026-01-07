@@ -215,6 +215,79 @@ async def get_download_progress():
     )
 
 
+class CancelDownloadRequest(BaseModel):
+    """Request to cancel model download(s)."""
+
+    model_type: Optional[str] = None
+
+
+class CancelDownloadResponse(BaseModel):
+    """Response from cancel download request."""
+
+    cancelled: bool
+    model_type: str
+    message: str
+
+
+@router.post("/models/cancel", response_model=CancelDownloadResponse)
+async def cancel_download(request: CancelDownloadRequest = None):
+    """
+    Cancel active model download(s).
+
+    If model_type is specified, cancels that specific download.
+    If not specified, cancels all active downloads.
+    """
+    if request and request.model_type:
+        # Cancel specific model
+        try:
+            mt = ModelType(request.model_type)
+            success = model_manager.request_cancel(mt)
+            return CancelDownloadResponse(
+                cancelled=success,
+                model_type=request.model_type,
+                message=(
+                    f"Cancelled download for {request.model_type}"
+                    if success
+                    else f"No active download for {request.model_type}"
+                ),
+            )
+        except ValueError:
+            return CancelDownloadResponse(
+                cancelled=False,
+                model_type=request.model_type,
+                message=f"Invalid model type: {request.model_type}",
+            )
+    else:
+        # Cancel all
+        count = model_manager.cancel_all()
+        return CancelDownloadResponse(
+            cancelled=count > 0,
+            model_type="all",
+            message=(
+                f"Cancelled {count} download(s)"
+                if count > 0
+                else "No active downloads to cancel"
+            ),
+        )
+
+
+class ActiveDownloadsResponse(BaseModel):
+    """Response listing active downloads."""
+
+    active: list[str]
+    count: int
+
+
+@router.get("/models/active", response_model=ActiveDownloadsResponse)
+async def get_active_downloads():
+    """Get list of currently active downloads."""
+    active = model_manager.get_active_downloads()
+    return ActiveDownloadsResponse(
+        active=[m.value for m in active],
+        count=len(active),
+    )
+
+
 @router.get("/storage", response_model=StorageStatusResponse)
 async def get_storage_status():
     """Get storage status and usage."""
