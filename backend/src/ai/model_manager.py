@@ -6,10 +6,11 @@ import logging
 import os
 import shutil
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Optional
 
 import httpx
 
@@ -35,6 +36,7 @@ class ModelType(str, Enum):
 # Order matters: first available model is used as default
 class LLMModel(str, Enum):
     """Available LLM models."""
+
     GEMMA_4B = "gemma3:4b"  # Preferred default
     QWEN_3B = "qwen2.5:3b"  # Fallback
 
@@ -107,7 +109,9 @@ class DownloadProgress:
     downloaded_bytes: int
     speed_bps: float = 0.0
     eta_seconds: float = 0.0
-    status: str = "pending"  # pending, downloading, completed, error, verifying, resuming
+    status: str = (
+        "pending"  # pending, downloading, completed, error, verifying, resuming
+    )
     error: Optional[str] = None
     resumed_from_bytes: int = 0  # Track if this was a resumed download
     start_time: float = field(default_factory=time.time)
@@ -177,7 +181,9 @@ class ModelManager:
         else:
             # Default to Gemma 3 4B (will be verified on first availability check)
             self._current_llm = LLMModel.GEMMA_4B
-        self._llm_auto_selected = False  # Track if we've auto-selected based on availability
+        self._llm_auto_selected = (
+            False  # Track if we've auto-selected based on availability
+        )
 
     @property
     def current_llm(self) -> LLMModel:
@@ -218,22 +224,25 @@ class ModelManager:
         """Check if an Ollama model is available locally."""
         try:
             import ollama
+
             client = ollama.AsyncClient()
             response = await client.list()
 
             # Handle both dict and object response formats
-            if hasattr(response, 'models'):
+            if hasattr(response, "models"):
                 # New Ollama library format - response is an object
                 models_list = response.models or []
                 model_names = []
                 for m in models_list:
                     # Model object has 'model' or 'name' attribute
-                    name = getattr(m, 'model', None) or getattr(m, 'name', '')
+                    name = getattr(m, "model", None) or getattr(m, "name", "")
                     if name:
                         model_names.append(name)
             else:
                 # Old dict format
-                models_list = response.get("models", []) if isinstance(response, dict) else []
+                models_list = (
+                    response.get("models", []) if isinstance(response, dict) else []
+                )
                 model_names = [m.get("name", "") for m in models_list]
 
             logger.debug(f"Ollama models found: {model_names}")
@@ -256,19 +265,22 @@ class ModelManager:
         """Pull an Ollama model with progress tracking."""
         try:
             import ollama
+
             client = ollama.AsyncClient()
             logger.info(f"Pulling Ollama model: {model_name}")
 
             async for progress in await client.pull(model_name, stream=True):
                 if progress_callback:
                     # Convert to dict if it's an object
-                    if hasattr(progress, '__dict__'):
+                    if hasattr(progress, "__dict__"):
                         progress_callback(vars(progress))
                     else:
                         progress_callback(progress)
 
                 # Get status - handle both dict and object formats
-                status = getattr(progress, 'status', None) or (progress.get("status", "") if isinstance(progress, dict) else "")
+                status = getattr(progress, "status", None) or (
+                    progress.get("status", "") if isinstance(progress, dict) else ""
+                )
                 if status and "error" in status.lower():
                     logger.error(f"Error pulling model: {status}")
                     return False
@@ -288,13 +300,19 @@ class ModelManager:
         for llm_model in LLMModel:
             is_available = await self.check_ollama_model(llm_model.value)
             logger.info(f"LLM model {llm_model.value}: available={is_available}")
-            models.append({
-                "id": llm_model.value,
-                "name": "Gemma 3 4B" if llm_model == LLMModel.GEMMA_4B else "Qwen 2.5 3B",
-                "available": is_available,
-                "selected": llm_model == self._current_llm,
-                "size_gb": 3.0 if llm_model == LLMModel.GEMMA_4B else 2.0,
-            })
+            models.append(
+                {
+                    "id": llm_model.value,
+                    "name": (
+                        "Gemma 3 4B"
+                        if llm_model == LLMModel.GEMMA_4B
+                        else "Qwen 2.5 3B"
+                    ),
+                    "available": is_available,
+                    "selected": llm_model == self._current_llm,
+                    "size_gb": 3.0 if llm_model == LLMModel.GEMMA_4B else 2.0,
+                }
+            )
         return models
 
     def get_download_progress(self) -> dict[str, DownloadProgress]:
@@ -331,7 +349,7 @@ class ModelManager:
         model_dir = os.getenv("HOTSEAT_MODEL_DIR")
         if model_dir:
             return Path(model_dir)
-        return Path.home() / ".hotseat-ai" / "models"
+        return Path.home() / "HotSeatAI" / "models"
 
     @property
     def model_dir(self) -> Path:
@@ -433,7 +451,9 @@ class ModelManager:
 
         if dest_path.exists() and not force:
             logger.info(f"Model already exists: {dest_path}")
-            self._update_progress(model_type, "completed", model.size_bytes, model.size_bytes)
+            self._update_progress(
+                model_type, "completed", model.size_bytes, model.size_bytes
+            )
             return True
 
         # Create parent directories
@@ -454,7 +474,9 @@ class ModelManager:
             if resume_from > 0:
                 headers["Range"] = f"bytes={resume_from}-"
 
-            async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, read=None), follow_redirects=True) as client:
+            async with httpx.AsyncClient(
+                timeout=httpx.Timeout(30.0, read=None), follow_redirects=True
+            ) as client:
                 async with client.stream("GET", model.url, headers=headers) as response:
                     # Check if server supports range requests
                     if resume_from > 0 and response.status_code == 206:
@@ -465,7 +487,9 @@ class ModelManager:
                     elif response.status_code == 200:
                         # Full download (server doesn't support range or fresh start)
                         if resume_from > 0:
-                            logger.info(f"Server doesn't support resume for {model.name}, starting fresh")
+                            logger.info(
+                                f"Server doesn't support resume for {model.name}, starting fresh"
+                            )
                         downloaded = 0
                         resume_from = 0
                         mode = "wb"  # Write mode (overwrite)
@@ -478,7 +502,9 @@ class ModelManager:
                     if content_range and "/" in content_range:
                         total = int(content_range.split("/")[-1])
                     else:
-                        content_length = int(response.headers.get("content-length", model.size_bytes))
+                        content_length = int(
+                            response.headers.get("content-length", model.size_bytes)
+                        )
                         total = content_length + resume_from
 
                     # Initialize progress tracking
@@ -504,7 +530,11 @@ class ModelManager:
 
                             # Throttle callback updates for performance
                             now = time.time()
-                            if progress_callback and (now - last_callback_time) >= PROGRESS_UPDATE_INTERVAL:
+                            if (
+                                progress_callback
+                                and (now - last_callback_time)
+                                >= PROGRESS_UPDATE_INTERVAL
+                            ):
                                 progress_callback(progress)
                                 last_callback_time = now
 
@@ -522,7 +552,11 @@ class ModelManager:
                     temp_path.unlink()
                     logger.error(f"Checksum verification failed for {model.name}")
                     self._update_progress(
-                        model_type, "error", 0, total, error="Checksum verification failed"
+                        model_type,
+                        "error",
+                        0,
+                        total,
+                        error="Checksum verification failed",
                     )
                     return False
 
@@ -536,13 +570,21 @@ class ModelManager:
 
             # Mark as completed
             self._update_progress(model_type, "completed", total, total)
-            logger.info(f"Successfully downloaded {model.name} ({total / 1024 / 1024:.1f} MB)")
+            logger.info(
+                f"Successfully downloaded {model.name} ({total / 1024 / 1024:.1f} MB)"
+            )
             return True
 
         except httpx.HTTPStatusError as e:
             logger.error(f"HTTP error downloading {model.name}: {e}")
             # Don't delete temp file on HTTP errors - allow resume
-            self._update_progress(model_type, "error", resume_from, model.size_bytes, error=f"HTTP {e.response.status_code}")
+            self._update_progress(
+                model_type,
+                "error",
+                resume_from,
+                model.size_bytes,
+                error=f"HTTP {e.response.status_code}",
+            )
             return False
         except Exception as e:
             logger.error(f"Failed to download {model.name}: {e}")
@@ -550,7 +592,9 @@ class ModelManager:
             if "connection" not in str(e).lower():
                 if temp_path.exists():
                     temp_path.unlink()
-            self._update_progress(model_type, "error", resume_from, model.size_bytes, error=str(e))
+            self._update_progress(
+                model_type, "error", resume_from, model.size_bytes, error=str(e)
+            )
             return False
 
     async def _download_file(self, url: str, dest: Path) -> bool:
@@ -603,7 +647,9 @@ class ModelManager:
         # Initialize all models as pending
         for model_type in ModelType:
             if not self.is_downloaded(model_type):
-                self._update_progress(model_type, "pending", 0, MODELS[model_type].size_bytes)
+                self._update_progress(
+                    model_type, "pending", 0, MODELS[model_type].size_bytes
+                )
 
         try:
             # Download file-based models in parallel (whisper, TTS)
@@ -618,14 +664,18 @@ class ModelManager:
             tasks = []
             for model_type in file_models:
                 if not self.is_downloaded(model_type) or force:
-                    tasks.append(self._download_with_result(model_type, progress_callback, force))
+                    tasks.append(
+                        self._download_with_result(model_type, progress_callback, force)
+                    )
 
             # Run downloads in parallel
             if tasks:
                 logger.info(f"Starting parallel download of {len(tasks)} models")
                 parallel_results = await asyncio.gather(*tasks, return_exceptions=True)
 
-                for i, model_type in enumerate([m for m in file_models if not self.is_downloaded(m) or force]):
+                for i, model_type in enumerate(
+                    [m for m in file_models if not self.is_downloaded(m) or force]
+                ):
                     result = parallel_results[i]
                     if isinstance(result, Exception):
                         logger.error(f"Download failed for {model_type}: {result}")
@@ -679,7 +729,9 @@ class ModelManager:
         results = {}
         semaphore = asyncio.Semaphore(max_concurrent)
 
-        async def download_with_semaphore(model_type: ModelType) -> tuple[ModelType, bool]:
+        async def download_with_semaphore(
+            model_type: ModelType,
+        ) -> tuple[ModelType, bool]:
             async with semaphore:
                 success = await self.download(model_type, progress_callback, force)
                 return model_type, success
@@ -690,7 +742,9 @@ class ModelManager:
             if model_type in [ModelType.LLM, ModelType.LLM_GEMMA]:
                 continue  # Skip Ollama-managed models
             if not self.is_downloaded(model_type) or force:
-                self._update_progress(model_type, "pending", 0, MODELS[model_type].size_bytes)
+                self._update_progress(
+                    model_type, "pending", 0, MODELS[model_type].size_bytes
+                )
                 models_to_download.append(model_type)
 
         try:
@@ -708,7 +762,10 @@ class ModelManager:
             # Fill in already-downloaded models
             for model_type in ModelType:
                 if model_type not in results:
-                    results[model_type] = self.is_downloaded(model_type) or model_type == ModelType.LLM_GEMMA
+                    results[model_type] = (
+                        self.is_downloaded(model_type)
+                        or model_type == ModelType.LLM_GEMMA
+                    )
 
         finally:
             self._is_downloading = False

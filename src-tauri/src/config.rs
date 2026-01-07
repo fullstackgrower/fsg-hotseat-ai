@@ -52,29 +52,13 @@ pub fn get_config_path() -> Result<PathBuf, String> {
     }
 }
 
-/// Get the platform-standard default data directory
+/// Get the default data directory (unified across all platforms)
 ///
-/// - macOS: ~/Library/Application Support/hotseat-ai/
-/// - Windows: %LOCALAPPDATA%\hotseat-ai\
-/// - Linux: ~/.local/share/hotseat-ai/
+/// Returns: ~/HotSeatAI/ on all platforms
+/// (visible folder in home directory for easy user access)
 pub fn get_default_data_dir() -> Result<PathBuf, String> {
-    #[cfg(target_os = "macos")]
-    {
-        let home = dirs::home_dir().ok_or("Cannot find home directory")?;
-        Ok(home.join("Library/Application Support/hotseat-ai"))
-    }
-
-    #[cfg(target_os = "windows")]
-    {
-        let local_app_data = dirs::data_local_dir().ok_or("Cannot find local app data directory")?;
-        Ok(local_app_data.join("hotseat-ai"))
-    }
-
-    #[cfg(target_os = "linux")]
-    {
-        let data_dir = dirs::data_local_dir().ok_or("Cannot find data directory")?;
-        Ok(data_dir.join("hotseat-ai"))
-    }
+    let home = dirs::home_dir().ok_or("Cannot find home directory")?;
+    Ok(home.join("HotSeatAI"))
 }
 
 /// Load configuration from disk

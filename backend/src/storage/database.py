@@ -1,9 +1,9 @@
 """Database initialization and session management."""
 
 import os
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import AsyncGenerator
 
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -11,8 +11,8 @@ from sqlalchemy.pool import StaticPool
 
 from ..models import Base
 
-# Default data directory
-DEFAULT_DATA_DIR = Path.home() / ".hotseat-ai"
+# Default data directory (visible folder in home directory)
+DEFAULT_DATA_DIR = Path.home() / "HotSeatAI"
 
 
 def get_data_dir() -> Path:

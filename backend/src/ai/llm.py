@@ -5,9 +5,10 @@ import hashlib
 import logging
 import os
 import time
-from dataclasses import dataclass, field
+from collections.abc import AsyncGenerator
+from dataclasses import dataclass
 from pathlib import Path
-from typing import AsyncGenerator, Optional, TYPE_CHECKING
+from typing import TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:
     from src.services.question_generator import InterviewQuestion as QGInterviewQuestion
@@ -20,10 +21,10 @@ def strip_quotes(text: str) -> str:
     result = text.strip()
     # Define quote pairs to strip (opening, closing)
     quote_pairs = [
-        ('"', '"'),   # Straight double quotes
-        ("'", "'"),   # Straight single quotes
-        ('"', '"'),   # Curly double quotes
-        (''', '''),   # Curly single quotes
+        ('"', '"'),  # Straight double quotes
+        ("'", "'"),  # Straight single quotes
+        ('"', '"'),  # Curly double quotes
+        (""", """),  # Curly single quotes
     ]
     # Keep stripping quotes until none remain at edges
     changed = True
@@ -31,10 +32,11 @@ def strip_quotes(text: str) -> str:
         changed = False
         for open_q, close_q in quote_pairs:
             if result.startswith(open_q) and result.endswith(close_q):
-                result = result[len(open_q):-len(close_q)].strip()
+                result = result[len(open_q) : -len(close_q)].strip()
                 changed = True
                 break
     return result
+
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +59,7 @@ class LLMConfig:
         # Get model from model_manager if not explicitly set
         if not self.model_name:
             from .model_manager import model_manager
+
             self.model_name = model_manager.current_llm.value
 
 
@@ -86,7 +89,9 @@ class CacheEntry:
 class ResponseCache:
     """Simple TTL-based cache for LLM responses (T158)."""
 
-    def __init__(self, ttl_seconds: int = CACHE_TTL_SECONDS, max_size: int = CACHE_MAX_SIZE):
+    def __init__(
+        self, ttl_seconds: int = CACHE_TTL_SECONDS, max_size: int = CACHE_MAX_SIZE
+    ):
         self.ttl_seconds = ttl_seconds
         self.max_size = max_size
         self._cache: dict[str, CacheEntry] = {}
@@ -97,7 +102,9 @@ class ResponseCache:
         combined = f"{system_prompt or ''}::{prompt}"
         return hashlib.sha256(combined.encode()).hexdigest()[:16]
 
-    async def get(self, prompt: str, system_prompt: Optional[str] = None) -> Optional[LLMResponse]:
+    async def get(
+        self, prompt: str, system_prompt: Optional[str] = None
+    ) -> Optional[LLMResponse]:
         """Get cached response if available and not expired."""
         key = self._make_key(prompt, system_prompt)
 
@@ -198,7 +205,7 @@ class LLMService:
                 "potential and give the candidate the benefit of the doubt. Most answers should score between 60-80%. "
                 "Provide constructive feedback that focuses on small steps for improvement."
             )
-        else: # normal
+        else:  # normal
             return (
                 "You are a professional interview evaluator. You evaluate responses fairly but strictly. "
                 "Acknowledge good points but don't ignore gaps. Most average interview answers should score between 40-60%. "
@@ -209,7 +216,9 @@ class LLMService:
     def is_available(self) -> bool:
         """Check if Ollama is available."""
         # Check if model file exists for offline detection
-        model_dir = os.getenv("HOTSEAT_MODEL_DIR", str(Path.home() / ".hotseat-ai" / "models"))
+        model_dir = os.getenv(
+            "HOTSEAT_MODEL_DIR", str(Path.home() / "HotSeatAI" / "models")
+        )
         model_path = Path(model_dir) / "qwen2.5-3b-instruct-q4_k_m.gguf"
         return model_path.exists()
 
@@ -230,7 +239,9 @@ class LLMService:
             return True
 
         except ImportError:
-            logger.error("ollama package not installed. Install with: pip install ollama")
+            logger.error(
+                "ollama package not installed. Install with: pip install ollama"
+            )
             return False
         except Exception as e:
             logger.warning(f"Failed to connect to Ollama: {e}")
@@ -374,7 +385,11 @@ class LLMService:
             InterviewQuestion with generated question (from question_generator module)
         """
         # Import here to avoid circular imports
-        from src.services.question_generator import InterviewQuestion, QuestionType, QuestionDifficulty
+        from src.services.question_generator import (
+            InterviewQuestion,
+            QuestionDifficulty,
+            QuestionType,
+        )
 
         system_prompt = """You are an experienced interviewer conducting a professional job interview.
 Generate a single interview question that is:
@@ -495,6 +510,7 @@ Evaluate this response according to the provided strictness guidelines."""
 
         try:
             import json
+
             # Try to extract JSON from the response (LLM sometimes wraps it in markdown)
             text = llm_response.text.strip()
             # Remove markdown code blocks if present
@@ -534,9 +550,15 @@ Evaluate this response according to the provided strictness guidelines."""
     ) -> str:
         """Generate an interview greeting."""
         # Use appropriate time-based greeting
-        time_greeting = "Good morning" if time_of_day == "morning" else \
-                       "Good afternoon" if time_of_day == "afternoon" else \
-                       "Good evening" if time_of_day == "evening" else "Hello"
+        time_greeting = (
+            "Good morning"
+            if time_of_day == "morning"
+            else (
+                "Good afternoon"
+                if time_of_day == "afternoon"
+                else "Good evening" if time_of_day == "evening" else "Hello"
+            )
+        )
 
         # Always include company name if provided (including "Acme" fallback)
         company_phrase = f" at {company_name}" if company_name else ""
@@ -549,8 +571,16 @@ Evaluate this response according to the provided strictness guidelines."""
             candidate_info += f" They are a {candidate_title}."
 
         # Build greeting instructions
-        name_instruction = f"Address the candidate by name: {candidate_name}." if candidate_name else ""
-        title_instruction = f"Mention that you are excited to learn more about their experience as a {candidate_title}." if candidate_title else ""
+        name_instruction = (
+            f"Address the candidate by name: {candidate_name}."
+            if candidate_name
+            else ""
+        )
+        title_instruction = (
+            f"Mention that you are excited to learn more about their experience as a {candidate_title}."
+            if candidate_title
+            else ""
+        )
 
         system_prompt = f"""You are {persona_name}, a {persona_role}{company_phrase} conducting a job interview.{candidate_info}
 Generate a brief, professional greeting to start the interview.
@@ -635,6 +665,7 @@ Respond with ONLY valid JSON:
         try:
             llm_response = await self.generate(prompt, system_prompt, use_cache=False)
             import json
+
             text = llm_response.text.strip()
             if text.startswith("```json"):
                 text = text[7:]
@@ -651,7 +682,7 @@ Respond with ONLY valid JSON:
             return {
                 "classification": "answer",
                 "reason": "fallback default",
-                "suggested_response": ""
+                "suggested_response": "",
             }
 
     async def generate_response(
@@ -664,8 +695,19 @@ Respond with ONLY valid JSON:
         # Handle minimal/empty answers appropriately
         answer_length = len(answer.strip())
         is_minimal = answer_length < 20 or answer.lower().strip() in [
-            "no", "not really", "i don't know", "pass", "skip", "next",
-            "yes", "yeah", "sure", "ok", "okay", "um", "uh"
+            "no",
+            "not really",
+            "i don't know",
+            "pass",
+            "skip",
+            "next",
+            "yes",
+            "yeah",
+            "sure",
+            "ok",
+            "okay",
+            "um",
+            "uh",
         ]
 
         if is_minimal:
@@ -677,6 +719,7 @@ Respond with ONLY valid JSON:
                 "Alright, moving on.",
             ]
             import random
+
             return random.choice(minimal_responses)
 
         system_prompt = f"""You are an interviewer with the role of {persona_role}.
@@ -718,12 +761,17 @@ Keep it to 2-3 natural sentences: thank the candidate and briefly mention next s
 
         # If LLM returned multiple options anyway, extract just the first one
         if "Option" in closing or "**Option" in closing:
-            print(f"[LLM] Closing contained options, extracting first one")
+            print("[LLM] Closing contained options, extracting first one")
             lines = closing.split("\n")
             for line in lines:
                 line = line.strip()
                 # Skip option headers and find actual content
-                if line and not line.startswith("Option") and not line.startswith("**Option") and not line.startswith("---"):
+                if (
+                    line
+                    and not line.startswith("Option")
+                    and not line.startswith("**Option")
+                    and not line.startswith("---")
+                ):
                     if not line.startswith("*") and len(line) > 20:
                         closing = strip_quotes(line.strip("*"))
                         break
@@ -753,10 +801,16 @@ Respond with ONLY a JSON array of strings, no other text."""
 
         # Build context from feedback
         weak_areas = [f for f in feedback_items if f.get("score", 100) < 70]
-        feedback_summary = "\n".join([
-            f"- {f.get('feedback', '')} ({f.get('score', 0)}%)"
-            for f in weak_areas[:5]
-        ]) if weak_areas else "No significant weaknesses identified."
+        feedback_summary = (
+            "\n".join(
+                [
+                    f"- {f.get('feedback', '')} ({f.get('score', 0)}%)"
+                    for f in weak_areas[:5]
+                ]
+            )
+            if weak_areas
+            else "No significant weaknesses identified."
+        )
 
         jd_info = ""
         if jd_context and jd_context.get("job_title"):
@@ -789,7 +843,7 @@ Generate 3 specific recommendations:"""
 
             # Try to extract JSON array from response
             # Sometimes LLM wraps it in markdown code blocks
-            json_match = re.search(r'\[.*\]', text, re.DOTALL)
+            json_match = re.search(r"\[.*\]", text, re.DOTALL)
             if json_match:
                 text = json_match.group(0)
 
@@ -797,7 +851,9 @@ Generate 3 specific recommendations:"""
             if isinstance(recommendations, list):
                 return [str(r) for r in recommendations[:3]]
         except json.JSONDecodeError as e:
-            logger.warning(f"Failed to parse LLM recommendations JSON: {e}. Response: {text[:200] if text else '(empty)'}")
+            logger.warning(
+                f"Failed to parse LLM recommendations JSON: {e}. Response: {text[:200] if text else '(empty)'}"
+            )
         except Exception as e:
             logger.warning(f"Failed to generate LLM recommendations: {e}")
 
@@ -858,6 +914,7 @@ Evaluate STAR method usage STRICTLY:"""
 
         try:
             import json
+
             text = llm_response.text.strip()
             if text.startswith("```json"):
                 text = text[7:]
@@ -872,10 +929,30 @@ Evaluate STAR method usage STRICTLY:"""
         except json.JSONDecodeError as e:
             logger.warning(f"Failed to parse STAR analysis JSON: {e}")
             return {
-                "situation": {"present": False, "score": 0, "excerpt": None, "feedback": "Unable to analyze"},
-                "task": {"present": False, "score": 0, "excerpt": None, "feedback": "Unable to analyze"},
-                "action": {"present": False, "score": 0, "excerpt": None, "feedback": "Unable to analyze"},
-                "result": {"present": False, "score": 0, "excerpt": None, "feedback": "Unable to analyze"},
+                "situation": {
+                    "present": False,
+                    "score": 0,
+                    "excerpt": None,
+                    "feedback": "Unable to analyze",
+                },
+                "task": {
+                    "present": False,
+                    "score": 0,
+                    "excerpt": None,
+                    "feedback": "Unable to analyze",
+                },
+                "action": {
+                    "present": False,
+                    "score": 0,
+                    "excerpt": None,
+                    "feedback": "Unable to analyze",
+                },
+                "result": {
+                    "present": False,
+                    "score": 0,
+                    "excerpt": None,
+                    "feedback": "Unable to analyze",
+                },
                 "star_complete": False,
                 "overall_star_score": 0,
                 "improvement_suggestion": "Structure your responses using the STAR method.",
@@ -942,6 +1019,7 @@ Evaluate communication STRICTLY - most responses are average (40-60%):"""
 
         try:
             import json
+
             text = llm_response.text.strip()
             if text.startswith("```json"):
                 text = text[7:]
@@ -1029,6 +1107,7 @@ Evaluate problem-solving STRICTLY - average responses score 40-60%:"""
 
         try:
             import json
+
             text = llm_response.text.strip()
             if text.startswith("```json"):
                 text = text[7:]
@@ -1109,6 +1188,7 @@ Evaluate leadership STRICTLY - most responses score 20-40%:"""
 
         try:
             import json
+
             text = llm_response.text.strip()
             if text.startswith("```json"):
                 text = text[7:]
@@ -1186,7 +1266,19 @@ Write a brief executive summary:"""
             return response.text.strip()[:1000]  # Limit to 1000 chars
         except Exception as e:
             logger.warning(f"Failed to generate executive summary: {e}")
-            grade = "A" if overall_score >= 90 else "B" if overall_score >= 80 else "C" if overall_score >= 70 else "D" if overall_score >= 60 else "F"
+            grade = (
+                "A"
+                if overall_score >= 90
+                else (
+                    "B"
+                    if overall_score >= 80
+                    else (
+                        "C"
+                        if overall_score >= 70
+                        else "D" if overall_score >= 60 else "F"
+                    )
+                )
+            )
             return f"Interview performance: {grade} ({overall_score}%). Key strength: {top_strength}. Focus area: {top_improvement}."
 
     def _fallback_response(self, prompt: str) -> LLMResponse:
@@ -1199,7 +1291,9 @@ Write a brief executive summary:"""
             "What motivates you in your work?",
         ]
 
-        idx = int(hashlib.md5(prompt.encode()).hexdigest(), 16) % len(fallback_questions)
+        idx = int(hashlib.md5(prompt.encode()).hexdigest(), 16) % len(
+            fallback_questions
+        )
 
         return LLMResponse(
             text=fallback_questions[idx],
@@ -1227,7 +1321,6 @@ Write a brief executive summary:"""
         self._initialized = False
         logger.info("LLM service shutdown")
 
-
     async def analyze_enhanced_metrics(
         self,
         question: str,
@@ -1237,7 +1330,7 @@ Write a brief executive summary:"""
     ) -> dict:
         """
         Perform unified analysis of STAR, Communication, Problem Solving, and Leadership.
-        
+
         Combines 4 separate LLM calls into 1 to improve performance.
         """
         strictness_guidelines = self._get_strictness_prompt(grading_scale)
@@ -1288,9 +1381,10 @@ Response ({word_count} words): {response}
 Analyze this response strictly across all dimensions."""
 
         llm_response = await self.generate(prompt, system_prompt, use_cache=False)
-        
+
         try:
             import json
+
             text = llm_response.text.strip()
             if text.startswith("```json"):
                 text = text[7:]
@@ -1299,7 +1393,7 @@ Analyze this response strictly across all dimensions."""
             if text.endswith("```"):
                 text = text[:-3]
             text = text.strip()
-            
+
             return json.loads(text)
         except Exception:
             # Return safe default structure with minimal scores
@@ -1307,7 +1401,7 @@ Analyze this response strictly across all dimensions."""
                 "star_analysis": {"overall_star_score": 0},
                 "communication": {"overall_communication_score": 50},
                 "problem_solving": {"problem_solving_score": 50},
-                "leadership": {"leadership_score": 40}
+                "leadership": {"leadership_score": 40},
             }
 
 
