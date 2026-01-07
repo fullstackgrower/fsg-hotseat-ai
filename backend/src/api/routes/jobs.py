@@ -1,6 +1,9 @@
 """Job Description API routes."""
 
+import logging
 from typing import Optional
+
+logger = logging.getLogger(__name__)
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status
 from pydantic import BaseModel, Field
@@ -187,7 +190,7 @@ async def create_job_description(
                 "recommendation": skill_analysis.recommendation,
             }
         except Exception as e:
-            print(f"Error computing skill match for JD: {e}")
+            logger.error(f"Error computing skill match for JD: {e}")
             # Continue without caching - will compute at session time
 
     db.add(job)
@@ -335,9 +338,9 @@ async def _compute_and_cache_skill_match(
         if not job.key_skills:
             job.key_skills = analysis.key_technologies[:15]
 
-        print(f"[Jobs] Computed skill match for JD {job.id}: {skill_analysis.matched_percentage}% match")
+        logger.debug(f"Computed skill match for JD {job.id}: {skill_analysis.matched_percentage}% match")
     except Exception as e:
-        print(f"[Jobs] Error computing skill match for JD {job.id}: {e}")
+        logger.error(f"Error computing skill match for JD {job.id}: {e}")
 
 
 @router.get("/profiles/{profile_id}/jobs/{job_id}", response_model=JobDescriptionResponse)

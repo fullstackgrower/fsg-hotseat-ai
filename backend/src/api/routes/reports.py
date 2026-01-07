@@ -2,7 +2,10 @@
 
 import asyncio
 import json
+import logging
 from typing import Optional, AsyncGenerator
+
+logger = logging.getLogger(__name__)
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import JSONResponse, Response, StreamingResponse
@@ -132,7 +135,7 @@ async def get_session_report(
         if session.status in [SessionStatus.COMPLETED.value, "completed", "abandoned"]:
             # Check if generation is already in progress for this session
             if session_id in _report_generation_in_progress:
-                print(f"[Reports] Report generation already in progress for session {session_id}")
+                logger.debug(f"Report generation already in progress for session {session_id}")
                 # Return 202 Accepted to indicate processing is ongoing
                 return JSONResponse(
                     status_code=status.HTTP_202_ACCEPTED,
@@ -145,7 +148,7 @@ async def get_session_report(
 
             # Mark as in progress before starting
             _report_generation_in_progress.add(session_id)
-            print(f"[Reports] Starting report generation for session {session_id}")
+            logger.info(f"Starting report generation for session {session_id}")
 
             # Trigger generation in background
             async def generate_report_background():
@@ -156,7 +159,7 @@ async def get_session_report(
                             select(PerformanceReport).where(PerformanceReport.session_id == session_id)
                         )
                         if existing_result.scalar_one_or_none():
-                            print(f"[Reports] Report already exists for session {session_id}, skipping")
+                            logger.debug(f"Report already exists for session {session_id}, skipping")
                             return
 
                         # Re-fetch session
@@ -167,15 +170,15 @@ async def get_session_report(
                         if bg_session:
                             generator = ReportGenerator(bg_db)
                             await generator.generate(bg_session)
-                            print(f"[Reports] Report generated for session {session_id}")
+                            logger.info(f"Report generated for session {session_id}")
                 except Exception as e:
-                    print(f"[Reports] Error generating report for session {session_id}: {e}")
+                    logger.error(f"Error generating report for session {session_id}: {e}")
                     import traceback
                     traceback.print_exc()
                 finally:
                     # Always remove from in-progress set when done (success or failure)
                     _report_generation_in_progress.discard(session_id)
-                    print(f"[Reports] Removed session {session_id} from in-progress set")
+                    logger.debug(f"Removed session {session_id} from in-progress set")
 
             asyncio.create_task(generate_report_background())
             # Return 202 Accepted to indicate processing has started
