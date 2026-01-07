@@ -761,7 +761,7 @@ Keep it to 2-3 natural sentences: thank the candidate and briefly mention next s
 
         # If LLM returned multiple options anyway, extract just the first one
         if "Option" in closing or "**Option" in closing:
-            print("[LLM] Closing contained options, extracting first one")
+            logger.debug("Closing contained options, extracting first one")
             lines = closing.split("\n")
             for line in lines:
                 line = line.strip()

@@ -1,10 +1,13 @@
 """Resume Parser service for extracting candidate information."""
 
+import logging
 import re
-from dataclasses import dataclass, field, asdict
+from dataclasses import asdict, dataclass, field
 from enum import Enum
 from typing import Optional
 from uuid import uuid4
+
+logger = logging.getLogger(__name__)
 
 from src.ai.llm import LLMService
 
@@ -1346,7 +1349,7 @@ Guidelines:
                         json_text = re.sub(r'[\x00-\x1f\x7f-\x9f]', '', json_text)
                         return json.loads(json_text)
         except Exception as e:
-            print(f"LLM enhanced parsing error: {e}")
+            logger.error(f"LLM enhanced parsing error: {e}")
 
         return None
 
