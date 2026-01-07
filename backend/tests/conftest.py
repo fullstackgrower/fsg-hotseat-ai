@@ -77,6 +77,39 @@ class MockLLMService:
         """Clear mock cache."""
         pass
 
+    async def analyze_response(
+        self,
+        question: str,
+        response: str,
+        job_description: str | None = None,
+        grading_scale: str = "normal",
+        **kwargs,
+    ) -> dict:
+        """Analyze interview response."""
+        return {
+            "clarity_score": 75,
+            "technical_accuracy_score": 70,
+            "confidence_score": 72,
+            "relevance_score": 68,
+            "feedback": "Good response with clear structure.",
+            "suggestion": "Consider adding more specific examples.",
+            "category": "general",
+            "skills_demonstrated": ["communication", "problem-solving"],
+        }
+
+    async def generate_recommendations(
+        self,
+        feedback_items: list[dict],
+        scores: dict,
+        jd_context: dict | None = None,
+        **kwargs,
+    ) -> list[str]:
+        """Generate recommendations."""
+        return [
+            "Practice answering behavioral questions with STAR method.",
+            "Prepare specific examples of past achievements.",
+        ]
+
 
 @pytest.fixture
 def mock_llm():
