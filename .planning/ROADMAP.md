@@ -124,7 +124,7 @@ Files by print count:
 Plans:
 
 - [x] 05-01: Test infrastructure setup (conftest.py, mock services)
-- [ ] 05-02: Question generator tests (JSON parsing, templates)
+- [x] 05-02: Question generator tests (JSON parsing, templates)
 - [ ] 05-03: Report generator tests (scoring, analysis)
 - [ ] 05-04: Interview engine tests (state machine, controls)
 
@@ -177,6 +177,6 @@ Key work:
 | 2. Model Downloads | 2/2 | Complete | 2026-01-07 |
 | 3. Graceful Shutdown | 1/1 | Complete | 2026-01-07 |
 | 4. Logging & Exceptions | 3/3 | Complete | 2026-01-07 |
-| 5. Test Coverage | 1/4 | In progress | - |
+| 5. Test Coverage | 2/4 | In progress | - |
 | 6. Code Refactoring | 0/TBD | Not started | - |
 | 7. Docs & Rename | 0/TBD | Not started | - |
