@@ -15,11 +15,13 @@ Welcome to the HotSeat AI documentation. For the main project overview, see the 
 ## Quick Links
 
 ### Getting Started
+
 - [System Requirements](QUICK-START.md#prerequisites)
 - [Installation](QUICK-START.md#installation)
 - [First Session](QUICK-START.md#your-first-interview-session)
 
 ### Technical Deep Dives
+
 - [Architecture Overview](ARCHITECTURE.md#system-architecture)
 - [Development Environment](ARCHITECTURE.md#development-environment)
 - [Production Binary](ARCHITECTURE.md#production-binary)
@@ -28,6 +30,7 @@ Welcome to the HotSeat AI documentation. For the main project overview, see the 
 - [Response Analysis](LLM.md#response-analysis)
 
 ### Privacy & Security
+
 - [Data Backup](SECURITY.md#data-backup--recovery)
 - [Import/Export](SECURITY.md#import--export-security)
 - [Platform Security](SECURITY.md#platform-security-settings)
@@ -67,5 +70,5 @@ When updating documentation:
 
 ## Support
 
-- [GitHub Issues](https://github.com/yourusername/hotseat-ai/issues) - Bug reports
-- [GitHub Discussions](https://github.com/yourusername/hotseat-ai/discussions) - Questions
+- [GitHub Issues](https://github.com/fullstackgrower/fsg-hotseat-ai/issues) - Bug reports
+- [GitHub Discussions](https://github.com/fullstackgrower/fsg-hotseat-ai/discussions) - Questions

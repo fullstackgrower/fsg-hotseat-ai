@@ -35,8 +35,8 @@ This guide walks through setting up and running the hotseat-ai interview practic
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/your-org/hotseat-ai.git
-cd hotseat-ai
+git clone https://github.com/fullstackgrower/fsg-hotseat-ai.git
+cd fsg-hotseat-ai
 ```
 
 ### 2. Start the Application
@@ -48,7 +48,7 @@ docker compose up
 
 ### 3. Open the Application
 
-Navigate to: **http://localhost:3000**
+Navigate to: **<http://localhost:3000>**
 
 ### 4. Create Your Profile
 
@@ -69,7 +69,7 @@ Navigate to: **http://localhost:3000**
 
 ### Download
 
-Download the latest release for your platform from the [Releases page](https://github.com/your-org/hotseat-ai/releases):
+Download the latest release for your platform from the [Releases page](https://github.com/fullstackgrower/fsg-hotseat-ai/releases):
 
 - `hotseat-ai-macos-arm64.dmg` (Apple Silicon)
 - `hotseat-ai-macos-x64.dmg` (Intel Mac)
@@ -83,6 +83,7 @@ Download the latest release for your platform from the [Releases page](https://g
 3. Drag Hotseat-AI to Applications
 
 **First Launch (Gatekeeper)**:
+
 - Right-click the app → "Open"
 - Click "Open" in the security dialog
 - Or: System Preferences → Security & Privacy → "Open Anyway"
@@ -93,6 +94,7 @@ Download the latest release for your platform from the [Releases page](https://g
 2. Run the installer
 
 **SmartScreen Warning**:
+
 - Click "More info"
 - Click "Run anyway"
 
@@ -172,6 +174,7 @@ After setup, verify the installation:
 ### 1. System Check
 
 Navigate to Settings → System Status and confirm:
+
 - ✅ All models downloaded
 - ✅ Microphone detected
 - ✅ Camera detected (optional)
@@ -205,6 +208,7 @@ By default, data is stored in:
 | Linux | `~/.hotseat-ai/` |
 
 **Structure**:
+
 ```
 ~/.hotseat-ai/
 ├── hotseat.db              # SQLite database
@@ -219,6 +223,7 @@ By default, data is stored in:
 ```
 
 To change the storage location:
+
 1. Go to Settings → Storage
 2. Click "Change Location"
 3. Select a new directory
@@ -281,8 +286,8 @@ Install [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.
 ## Support
 
 - Documentation: [docs/README.md](../docs/README.md)
-- Issues: [GitHub Issues](https://github.com/your-org/hotseat-ai/issues)
-- Discussions: [GitHub Discussions](https://github.com/your-org/hotseat-ai/discussions)
+- Issues: [GitHub Issues](https://github.com/fullstackgrower/fsg-hotseat-ai/issues)
+- Discussions: [GitHub Discussions](https://github.com/fullstackgrower/fsg-hotseat-ai/discussions)
 
 ---
 

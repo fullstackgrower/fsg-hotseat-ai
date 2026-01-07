@@ -23,6 +23,7 @@ Practice job interviews with realistic AI interviewers, get instant feedback, op
 <td width="50%">
 
 ### Interview Practice
+
 - Voice-based conversations with speech recognition
 - 20+ AI interviewer personas across industries
 - Quick Start, Targeted, and Random modes
@@ -32,6 +33,7 @@ Practice job interviews with realistic AI interviewers, get instant feedback, op
 <td width="50%">
 
 ### Performance Analytics
+
 - Detailed scoring (clarity, confidence, technical)
 - STAR method and behavioral competency analysis
 - Phase-by-phase breakdown with Q&A review
@@ -43,6 +45,7 @@ Practice job interviews with realistic AI interviewers, get instant feedback, op
 <td width="50%">
 
 ### Resume Optimization
+
 - ATS compatibility scoring and fixes
 - Job-specific resume tailoring
 - Keyword gap analysis
@@ -52,6 +55,7 @@ Practice job interviews with realistic AI interviewers, get instant feedback, op
 <td width="50%">
 
 ### Job Search Tools
+
 - Paste job descriptions for targeted practice
 - Skill match analysis and gap identification
 - Job search analytics (weekly/monthly/yearly)
@@ -67,21 +71,25 @@ Practice job interviews with realistic AI interviewers, get instant feedback, op
 <summary><b>Click to view screenshots</b></summary>
 
 ### Interview Session
+
 <p align="center">
   <img src="docs/screenshots/session-active.png" alt="Active Interview Session" width="700">
 </p>
 
 ### Performance Report
+
 <p align="center">
   <img src="docs/screenshots/report-overview.png" alt="Performance Report" width="700">
 </p>
 
 ### Resume Optimization
+
 <p align="center">
   <img src="docs/screenshots/resume-optimization.png" alt="Resume ATS Optimization" width="700">
 </p>
 
 ### Progress Analytics
+
 <p align="center">
   <img src="docs/screenshots/progress-analytics.png" alt="Progress Analytics" width="700">
 </p>
@@ -114,8 +122,8 @@ Practice job interviews with realistic AI interviewers, get instant feedback, op
 
 ```bash
 # Clone repository
-git clone https://github.com/yourusername/hotseat-ai.git
-cd hotseat-ai
+git clone https://github.com/fullstackgrower/fsg-hotseat-ai.git
+cd fsg-hotseat-ai
 
 # Backend setup
 cd backend

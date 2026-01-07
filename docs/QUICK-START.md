@@ -56,6 +56,7 @@ Before installing HotSeat AI, ensure your system meets these requirements:
    - Follow the installation wizard
 
    **Linux:**
+
    ```bash
    # Debian/Ubuntu
    sudo dpkg -i hotseat-ai_*.deb
@@ -72,8 +73,8 @@ Before installing HotSeat AI, ensure your system meets these requirements:
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/yourusername/hotseat-ai.git
-cd hotseat-ai
+git clone https://github.com/fullstackgrower/fsg-hotseat-ai.git
+cd fsg-hotseat-ai
 
 # 2. Set up Python backend
 cd backend
@@ -103,6 +104,7 @@ When you first launch HotSeat AI, you'll go through a quick setup process:
 ### Step 1: System Requirements Check
 
 The app automatically verifies your system meets requirements:
+
 - Memory availability
 - Disk space
 - Microphone access
@@ -124,6 +126,7 @@ Required AI models will be downloaded automatically:
 ### Step 3: Create Your Profile
 
 Enter your basic information:
+
 - **Name**: How the interviewer will address you
 - **Target Role**: Your desired job title (e.g., "Software Engineer")
 - **Experience Level**: Junior, Mid, Senior, or Lead
@@ -131,6 +134,7 @@ Enter your basic information:
 ### Step 4: Upload Resume (Optional)
 
 Upload your resume for personalized practice:
+
 - Supported formats: PDF, DOCX, TXT
 - Enables resume-tailored questions
 - Powers skill gap analysis
@@ -171,6 +175,7 @@ Upload your resume for personalized practice:
 4. **Closing**: Interview wraps up
 
 **Tips:**
+
 - Take a breath before answering complex questions
 - Use the STAR method for behavioral questions
 - It's okay to ask for clarification
