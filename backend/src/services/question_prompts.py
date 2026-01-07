@@ -14,6 +14,8 @@ __all__ = [
     "SITUATIONAL_TEMPLATES",
     "BEHAVIORAL_SCENARIOS",
     "INDUSTRY_SCENARIOS",
+    "PERSONA_ROLE_KEYWORDS",
+    "PERSONA_STYLE_WEIGHTS",
 ]
 
 # Template questions by type
@@ -304,5 +306,266 @@ INDUSTRY_SCENARIOS: dict[str, dict[str, list[str]]] = {
             "helped a customer realize more value from the product",
             "gathered feedback that led to product improvements",
         ],
+    },
+}
+
+# Persona role keyword mappings for style detection
+# Maps persona style names to lists of keywords that identify that style
+PERSONA_ROLE_KEYWORDS: dict[str, list[str]] = {
+    "friendly": ["hr", "people", "culture", "talent", "recruiter", "recruiting"],
+    "technical": [
+        "engineer",
+        "technical",
+        "developer",
+        "architect",
+        "programmer",
+        "software",
+        "devops",
+        "sre",
+        "qa",
+        "data scientist",
+        "machine learning",
+        "ai ",
+    ],
+    "challenging": [
+        "director",
+        "vp",
+        "cto",
+        "ceo",
+        "cfo",
+        "coo",
+        "chief",
+        "president",
+        "executive",
+        "head of",
+    ],
+    "sales": [
+        "sales",
+        "business development",
+        "account",
+        "revenue",
+        "partnerships",
+        "bd ",
+    ],
+    "marketing": [
+        "marketing",
+        "brand",
+        "content",
+        "digital",
+        "growth",
+        "communications",
+        "pr ",
+        "public relations",
+        "social media",
+    ],
+    "finance": [
+        "finance",
+        "accounting",
+        "financial",
+        "banking",
+        "investment",
+        "analyst",
+        "controller",
+        "auditor",
+        "treasury",
+    ],
+    "healthcare": [
+        "medical",
+        "nurse",
+        "doctor",
+        "healthcare",
+        "clinical",
+        "patient",
+        "hospital",
+        "pharmacy",
+        "therapist",
+        "physician",
+        "caregiver",
+    ],
+    "retail": [
+        "retail",
+        "store",
+        "merchandis",
+        "buyer",
+        "visual",
+        "loss prevention",
+        "inventory",
+    ],
+    "hospitality": [
+        "hospitality",
+        "hotel",
+        "restaurant",
+        "food service",
+        "front desk",
+        "concierge",
+        "catering",
+        "event",
+        "guest",
+    ],
+    "operations": [
+        "operations",
+        "logistics",
+        "supply chain",
+        "manufacturing",
+        "warehouse",
+        "production",
+        "quality",
+        "process",
+        "facilities",
+    ],
+    "creative": [
+        "design",
+        "creative",
+        "art",
+        "ux",
+        "ui",
+        "graphic",
+        "visual",
+        "product design",
+        "media",
+        "video",
+        "animation",
+    ],
+    "legal": [
+        "legal",
+        "attorney",
+        "lawyer",
+        "paralegal",
+        "compliance",
+        "regulatory",
+        "counsel",
+        "contract",
+    ],
+    "product": ["product", "pm ", "product manager", "product owner"],
+    "customer_success": [
+        "customer success",
+        "customer support",
+        "support",
+        "help desk",
+        "service",
+    ],
+}
+
+# Question type weights by persona style
+# Each style maps to question type -> weight (should sum to 1.0)
+PERSONA_STYLE_WEIGHTS: dict[str, dict[str, float]] = {
+    # HR/Recruiting - focus on culture and soft skills
+    "friendly": {
+        "behavioral": 0.35,
+        "experience": 0.25,
+        "cultural_fit": 0.20,
+        "technical": 0.15,
+        "problem_solving": 0.05,
+    },
+    # Engineering/Technical - deep technical probing
+    "technical": {
+        "technical": 0.50,
+        "problem_solving": 0.30,
+        "experience": 0.10,
+        "situational": 0.10,
+    },
+    # Executive/Leadership - strategic and challenging
+    "challenging": {
+        "technical": 0.40,
+        "problem_solving": 0.25,
+        "situational": 0.20,
+        "behavioral": 0.10,
+        "experience": 0.05,
+    },
+    # Sales/BD - relationship building and results
+    "sales": {
+        "behavioral": 0.30,
+        "situational": 0.25,
+        "experience": 0.25,
+        "problem_solving": 0.15,
+        "cultural_fit": 0.05,
+    },
+    # Marketing - creative and analytical balance
+    "marketing": {
+        "experience": 0.30,
+        "behavioral": 0.25,
+        "situational": 0.20,
+        "problem_solving": 0.15,
+        "cultural_fit": 0.10,
+    },
+    # Finance/Accounting - analytical and detail-oriented
+    "finance": {
+        "technical": 0.35,
+        "situational": 0.25,
+        "problem_solving": 0.20,
+        "experience": 0.15,
+        "behavioral": 0.05,
+    },
+    # Healthcare - patient care and compliance focused
+    "healthcare": {
+        "situational": 0.35,
+        "behavioral": 0.25,
+        "experience": 0.20,
+        "problem_solving": 0.15,
+        "cultural_fit": 0.05,
+    },
+    # Retail - customer service and sales focused
+    "retail": {
+        "situational": 0.30,
+        "behavioral": 0.30,
+        "experience": 0.20,
+        "cultural_fit": 0.15,
+        "problem_solving": 0.05,
+    },
+    # Hospitality - service excellence and guest relations
+    "hospitality": {
+        "situational": 0.35,
+        "behavioral": 0.30,
+        "experience": 0.15,
+        "cultural_fit": 0.15,
+        "problem_solving": 0.05,
+    },
+    # Operations/Logistics - process and efficiency
+    "operations": {
+        "problem_solving": 0.30,
+        "situational": 0.25,
+        "experience": 0.25,
+        "technical": 0.15,
+        "behavioral": 0.05,
+    },
+    # Creative/Design - portfolio and process
+    "creative": {
+        "experience": 0.40,
+        "behavioral": 0.20,
+        "situational": 0.20,
+        "problem_solving": 0.15,
+        "cultural_fit": 0.05,
+    },
+    # Legal - precision and analytical
+    "legal": {
+        "situational": 0.30,
+        "experience": 0.25,
+        "problem_solving": 0.25,
+        "technical": 0.15,
+        "behavioral": 0.05,
+    },
+    # Product Management - balanced technical and business
+    "product": {
+        "situational": 0.25,
+        "behavioral": 0.25,
+        "experience": 0.20,
+        "problem_solving": 0.20,
+        "technical": 0.10,
+    },
+    # Customer Success/Support - service and relationship
+    "customer_success": {
+        "situational": 0.35,
+        "behavioral": 0.30,
+        "experience": 0.15,
+        "problem_solving": 0.15,
+        "cultural_fit": 0.05,
+    },
+    # Default balanced mix
+    "balanced": {
+        "technical": 0.25,
+        "behavioral": 0.25,
+        "experience": 0.20,
+        "situational": 0.20,
+        "cultural_fit": 0.10,
     },
 }
