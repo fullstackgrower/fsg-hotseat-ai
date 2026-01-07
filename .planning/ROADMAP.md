@@ -87,7 +87,13 @@ Key work:
 **Goal**: Replace 211+ print statements, fix silent exception patterns
 **Depends on**: Nothing (can run parallel with other phases)
 **Research**: Unlikely (internal patterns)
-**Plans**: TBD
+**Plans**: 3 plans
+
+Plans:
+
+- [ ] 04-01: Convert core services (interview_engine, report_generator, question_generator)
+- [ ] 04-02: Convert API routes (ws_session, sessions, reports, jobs)
+- [ ] 04-03: Convert remaining files + fix silent exception handlers
 
 Key work:
 
@@ -96,14 +102,17 @@ Key work:
 - Ensure errors are captured before being swallowed
 - Standardize logging format across backend
 
-Files from CONCERNS.md:
+Files by print count:
 
-- report_generator.py (9 prints)
+- interview_engine.py (79 prints)
+- ws_session.py (64 prints)
+- report_generator.py (31 prints)
 - sessions.py (12 prints)
+- question_generator.py (8 prints)
+- reports.py (6 prints)
+- jd_analyzer.py (5 prints)
 - jobs.py (3 prints)
-- reports.py (4 prints)
-- llm.py (1 print)
-- Plus ~180 more across codebase
+- Plus 3 more files with 1 each
 
 ### Phase 5: Test Coverage
 
