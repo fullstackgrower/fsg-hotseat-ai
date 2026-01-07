@@ -1,25 +1,28 @@
 """WebSocket handler for real-time interview sessions."""
 
 import asyncio
-import base64
 import json
-from datetime import datetime, timezone
+import logging
+from datetime import UTC, datetime
 from typing import Optional
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Depends
+
+from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
+
+logger = logging.getLogger(__name__)
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.storage.database import get_db, get_session
-from src.services.session_service import SessionService
-from src.services.persona_service import PersonaService
-from src.services.transcript_service import TranscriptService
-from src.services.interview_engine import InterviewEngine, InterviewEvent
-from src.services.audio_recorder import AudioRecorder, SilenceDetector
-from src.services.report_generator import ReportGenerator
-from src.api.websocket import manager
-from src.api.routes.sessions import _prepared_sessions
 from src.api.routes.reports import _report_generation_in_progress
-from src.models.session import SessionStatus, SessionPhase, InterviewSession
+from src.api.routes.sessions import _prepared_sessions
+from src.api.websocket import manager
+from src.models.session import InterviewSession, SessionPhase, SessionStatus
+from src.services.audio_recorder import AudioRecorder, SilenceDetector
+from src.services.interview_engine import InterviewEngine, InterviewEvent
+from src.services.persona_service import PersonaService
+from src.services.report_generator import ReportGenerator
+from src.services.session_service import SessionService
+from src.services.transcript_service import TranscriptService
+from src.storage.database import get_db, get_session
 
 router = APIRouter(prefix="/ws", tags=["websocket"])
 
@@ -61,30 +64,36 @@ class SessionWebSocketHandler:
 
     async def start(self) -> None:
         """Start the WebSocket session handler."""
-        print(f"[WS] Starting session handler for session: {self.session_id}")
+        logger.info(f"Starting session handler for session: {self.session_id}")
 
         # Validate session exists and is in correct state
         session = await self.session_service.get(self.session_id)
         if not session:
-            print(f"[WS] Session not found: {self.session_id}")
+            logger.warning(f"Session not found: {self.session_id}")
             await self._send_error("Session not found")
             return
 
-        print(f"[WS] Session status: {session.status}")
+        logger.debug(f"Session status: {session.status}")
         # session.status is stored as string (.value) in database
-        valid_statuses = (SessionStatus.CREATED.value, SessionStatus.ACTIVE.value, SessionStatus.PAUSED.value)
+        valid_statuses = (
+            SessionStatus.CREATED.value,
+            SessionStatus.ACTIVE.value,
+            SessionStatus.PAUSED.value,
+        )
         if session.status not in valid_statuses:
-            await self._send_error(f"Session cannot be started (status: {session.status})")
+            await self._send_error(
+                f"Session cannot be started (status: {session.status})"
+            )
             return
 
         # Get persona
         persona = await self.persona_service.get(session.persona_id)
         if not persona:
-            print(f"[WS] Persona not found: {session.persona_id}")
+            logger.warning(f"Persona not found: {session.persona_id}")
             await self._send_error("Persona not found")
             return
 
-        print(f"[WS] Using persona: {persona.name} ({persona.role})")
+        logger.debug(f"Using persona: {persona.name} ({persona.role})")
 
         # Initialize audio recorder
         storage_path = self.session_service.get_session_folder(self.session_id)
@@ -94,10 +103,13 @@ class SessionWebSocketHandler:
         self.silence_detector = None
 
         # Check if this is a reconnection to an already-started interview BEFORE changing status
-        is_reconnection = session.status in (SessionStatus.ACTIVE.value, SessionStatus.PAUSED.value)
+        is_reconnection = session.status in (
+            SessionStatus.ACTIVE.value,
+            SessionStatus.PAUSED.value,
+        )
 
         # Initialize interview engine
-        print("[WS] Initializing interview engine...")
+        logger.debug("Initializing interview engine...")
         self.engine = InterviewEngine()
         self.engine.on_event(self._handle_engine_event)
 
@@ -112,51 +124,59 @@ class SessionWebSocketHandler:
         self._event_processor_task = asyncio.create_task(self._process_event_queue())
 
         # Send connection confirmation
-        await self._send({
-            "type": "connected",
-            "session_id": self.session_id,
-            "persona": {
-                "id": persona.id,
-                "name": persona.name,
-                "role": persona.role,
-            },
-            "is_reconnection": is_reconnection,
-        })
+        await self._send(
+            {
+                "type": "connected",
+                "session_id": self.session_id,
+                "persona": {
+                    "id": persona.id,
+                    "name": persona.name,
+                    "role": persona.role,
+                },
+                "is_reconnection": is_reconnection,
+            }
+        )
 
         # For reconnections, check if we need to start the interview or just resume
         if is_reconnection:
-            print(f"[WS] Reconnection detected for session: {self.session_id}")
+            logger.info(f"Reconnection detected for session: {self.session_id}")
             # Check if the engine has actually started an interview
             # If engine is IDLE, we need to start the interview (it was never started)
             if self.engine.state.value == "idle":
-                print("[WS] Engine is IDLE - interview was never started, will start now")
+                logger.debug(
+                    "Engine is IDLE - interview was never started, will start now"
+                )
                 # Don't return - fall through to start the interview
             else:
-                print(f"[WS] Engine state is {self.engine.state.value} - resuming existing interview")
+                logger.debug(
+                    f"Engine state is {self.engine.state.value} - resuming existing interview"
+                )
                 # Just start audio recording and go to listening mode
-                print("[WS] Starting audio recording...")
+                logger.debug("Starting audio recording...")
                 await self.audio_recorder.start("session_audio.wav")
                 # Tell frontend we're ready to listen
                 await self._send({"type": "listening_started"})
                 return
 
         # Check if we have prepared content from the preparation phase
-        print(f"[WS] Checking prepared content cache for session: {self.session_id}")
-        print(f"[WS] Available sessions in cache: {list(_prepared_sessions.keys())}")
+        logger.debug(f"Checking prepared content cache for session: {self.session_id}")
+        logger.debug(f"Available sessions in cache: {list(_prepared_sessions.keys())}")
         prepared_content = _prepared_sessions.get(self.session_id)
 
         if prepared_content:
-            print(f"[WS] Found prepared content for session: {self.session_id}")
-            print(f"[WS] Prepared content keys: {list(prepared_content.keys())}")
-            print(f"[WS] Prepared: greeting={bool(prepared_content.get('greeting'))}, "
-                  f"greeting_audio={bool(prepared_content.get('greeting_audio'))}, "
-                  f"greeting_duration_ms={prepared_content.get('greeting_duration_ms', 0)}, "
-                  f"questions={len(prepared_content.get('questions', []))}, "
-                  f"question_audio={len(prepared_content.get('question_audio', []))}, "
-                  f"closing={bool(prepared_content.get('closing'))}")
+            logger.debug(f"Found prepared content for session: {self.session_id}")
+            logger.debug(f"Prepared content keys: {list(prepared_content.keys())}")
+            logger.debug(
+                f"Prepared: greeting={bool(prepared_content.get('greeting'))}, "
+                f"greeting_audio={bool(prepared_content.get('greeting_audio'))}, "
+                f"greeting_duration_ms={prepared_content.get('greeting_duration_ms', 0)}, "
+                f"questions={len(prepared_content.get('questions', []))}, "
+                f"question_audio={len(prepared_content.get('question_audio', []))}, "
+                f"closing={bool(prepared_content.get('closing'))}"
+            )
 
             # Start interview with prepared content (no regeneration needed!)
-            print("[WS] Starting interview with prepared content...")
+            logger.debug("Starting interview with prepared content...")
             await self.engine.start_interview_with_prepared_content(
                 session_id=self.session_id,
                 persona=persona,
@@ -164,34 +184,42 @@ class SessionWebSocketHandler:
             )
         else:
             # Fallback: Get job description and generate content on the fly
-            print(f"[WS] No prepared content found, generating on the fly...")
+            logger.debug("No prepared content found, generating on the fly...")
             job_description_text = None
             resume_text = None
             if session.job_description_id:
-                print(f"[WS] Loading job description: {session.job_description_id}")
-                from src.models.job_description import JobDescription
+                logger.debug(f"Loading job description: {session.job_description_id}")
                 from sqlalchemy import select
+
+                from src.models.job_description import JobDescription
+
                 result = await self.db.execute(
-                    select(JobDescription).where(JobDescription.id == session.job_description_id)
+                    select(JobDescription).where(
+                        JobDescription.id == session.job_description_id
+                    )
                 )
                 jd = result.scalar_one_or_none()
                 if jd:
                     job_description_text = jd.raw_text
-                    print(f"[WS] Loaded JD: {jd.title or 'Untitled'} ({len(job_description_text)} chars)")
+                    logger.debug(
+                        f"Loaded JD: {jd.title or 'Untitled'} ({len(job_description_text)} chars)"
+                    )
 
             # Get resume from profile
-            from src.models.user_profile import UserProfile
             from sqlalchemy import select as sel
+
+            from src.models.user_profile import UserProfile
+
             result = await self.db.execute(
                 sel(UserProfile).where(UserProfile.id == session.profile_id)
             )
             profile = result.scalar_one_or_none()
             if profile and profile.resume_text:
                 resume_text = profile.resume_text
-                print(f"[WS] Loaded resume: {len(resume_text)} chars")
+                logger.debug(f"Loaded resume: {len(resume_text)} chars")
 
             # Start interview (generates content on the fly)
-            print("[WS] Starting interview...")
+            logger.debug("Starting interview...")
             await self.engine.start_interview(
                 session_id=self.session_id,
                 persona=persona,
@@ -201,7 +229,7 @@ class SessionWebSocketHandler:
             )
 
         # Start audio recording
-        print("[WS] Starting audio recording...")
+        logger.debug("Starting audio recording...")
         await self.audio_recorder.start("session_audio.wav")
 
     async def handle_messages(self) -> None:
@@ -211,7 +239,7 @@ class SessionWebSocketHandler:
                 data = await self.websocket.receive()
 
                 if data["type"] == "websocket.disconnect":
-                    print(f"[WS] Received disconnect message from client")
+                    logger.debug("Received disconnect message from client")
                     break
 
                 if "bytes" in data:
@@ -222,12 +250,12 @@ class SessionWebSocketHandler:
                     message = json.loads(data["text"])
                     await self._handle_command(message)
 
-            print(f"[WS] Message handler loop exited, is_active: {self._is_active}")
+            logger.debug(f"Message handler loop exited, is_active: {self._is_active}")
         except WebSocketDisconnect:
-            print(f"[WS] WebSocketDisconnect exception raised")
+            logger.debug("WebSocketDisconnect exception raised")
             await self._handle_disconnect()
         except Exception as e:
-            print(f"[WS] Exception in message handler: {e}")
+            logger.error(f"Exception in message handler: {e}")
             await self._send_error(f"Error: {str(e)}")
             await self._handle_disconnect()
 
@@ -242,7 +270,9 @@ class SessionWebSocketHandler:
 
         # Log engine state and audio buffer size periodically (every ~2 seconds worth of audio at 16kHz)
         if len(self.engine._audio_buffer) % 64000 < len(audio_data):
-            print(f"[WS Audio] Engine state: {self.engine.state.value}, buffer size: {len(self.engine._audio_buffer)} bytes")
+            logger.debug(
+                f"Audio: Engine state: {self.engine.state.value}, buffer size: {len(self.engine._audio_buffer)} bytes"
+            )
 
         # Send to engine for processing
         await self.engine.process_audio_chunk(audio_data)
@@ -252,7 +282,9 @@ class SessionWebSocketHandler:
             energy = self.silence_detector._calculate_energy(audio_data)
             is_silence = self.silence_detector.process(audio_data)
             if is_silence:
-                print(f"[WS Audio] Silence detected! Energy: {energy:.4f}, triggering speech end")
+                logger.debug(
+                    f"Audio: Silence detected! Energy: {energy:.4f}, triggering speech end"
+                )
                 await self.engine.process_speech_end()
                 self.silence_detector.reset()
 
@@ -267,7 +299,7 @@ class SessionWebSocketHandler:
             # Fallback for direct command type (e.g., "skip", "pause")
             command = msg_type
 
-        print(f"[WS] Received command: {command} (msg_type={msg_type})")
+        logger.debug(f"Received command: {command} (msg_type={msg_type})")
 
         if command == "pause":
             await self._pause_session()
@@ -276,20 +308,26 @@ class SessionWebSocketHandler:
         elif command == "stop":
             await self._stop_session()
         elif command == "skip":
-            print(f"[WS] Processing skip command, engine state: {self.engine.state if self.engine else 'no engine'}")
+            logger.debug(
+                f"Processing skip command, engine state: {self.engine.state if self.engine else 'no engine'}"
+            )
             await self._skip_question()
         elif command == "speech_end":
             # Client-side speech detection
-            print(f"[WS] Processing speech_end command, engine state: {self.engine.state if self.engine else 'no engine'}")
+            logger.debug(
+                f"Processing speech_end command, engine state: {self.engine.state if self.engine else 'no engine'}"
+            )
             if self.engine:
                 await self.engine.process_speech_end()
         elif command == "finish_candidate_questions":
             # Candidate is done asking questions, proceed to closing
-            print(f"[WS] Processing finish_candidate_questions command")
+            logger.debug("Processing finish_candidate_questions command")
             if self.engine:
                 await self.engine.finish_candidate_questions()
         elif command == "ping":
-            await self._send({"type": "pong", "timestamp": datetime.now(timezone.utc).isoformat()})
+            await self._send(
+                {"type": "pong", "timestamp": datetime.now(UTC).isoformat()}
+            )
 
     async def _pause_session(self) -> None:
         """Pause the interview session."""
@@ -332,22 +370,29 @@ class SessionWebSocketHandler:
         """
         # Check if generation is already in progress (prevent duplicates)
         if session_id in _report_generation_in_progress:
-            print(f"[WS] Report generation already in progress for session {session_id}, skipping")
+            logger.debug(
+                f"Report generation already in progress for session {session_id}, skipping"
+            )
             return
 
         # Mark as in progress
         _report_generation_in_progress.add(session_id)
-        print(f"[WS] Starting background report generation for session {session_id}")
+        logger.info(f"Starting background report generation for session {session_id}")
 
         try:
             async with get_session() as bg_db:
                 # Check if report already exists (race condition prevention)
                 from src.models.report import PerformanceReport
+
                 existing_result = await bg_db.execute(
-                    select(PerformanceReport).where(PerformanceReport.session_id == session_id)
+                    select(PerformanceReport).where(
+                        PerformanceReport.session_id == session_id
+                    )
                 )
                 if existing_result.scalar_one_or_none():
-                    print(f"[WS] Report already exists for session {session_id}, skipping")
+                    logger.debug(
+                        f"Report already exists for session {session_id}, skipping"
+                    )
                     return
 
                 # Re-fetch session in new db context
@@ -358,15 +403,20 @@ class SessionWebSocketHandler:
                 if bg_session:
                     generator = ReportGenerator(bg_db)
                     await generator.generate(bg_session)
-                    print(f"[WS] Background report generated for session {session_id}")
+                    logger.info(f"Background report generated for session {session_id}")
         except Exception as e:
-            print(f"[WS] Error generating background report for session {session_id}: {e}")
+            logger.error(
+                f"Error generating background report for session {session_id}: {e}"
+            )
             import traceback
+
             traceback.print_exc()
         finally:
             # Always remove from in-progress set when done
             _report_generation_in_progress.discard(session_id)
-            print(f"[WS] Removed session {session_id} from report generation in-progress set")
+            logger.debug(
+                f"Removed session {session_id} from report generation in-progress set"
+            )
 
     async def _skip_question(self) -> None:
         """Skip the current question."""
@@ -376,7 +426,7 @@ class SessionWebSocketHandler:
 
     def _handle_engine_event(self, event: InterviewEvent) -> None:
         """Handle events from the interview engine."""
-        print(f"[Engine Event] Type: {event.type}")
+        logger.debug(f"Engine Event: Type: {event.type}")
         # Add to queue for sequential processing (prevents out-of-order delivery)
         self._event_queue.put_nowait(event)
 
@@ -390,7 +440,7 @@ class SessionWebSocketHandler:
             except asyncio.TimeoutError:
                 continue
             except Exception as e:
-                print(f"[WS] Error processing event queue: {e}")
+                logger.error(f"Error processing event queue: {e}")
 
     async def _send_engine_event(self, event: InterviewEvent) -> None:
         """Send engine event to client."""
@@ -403,7 +453,9 @@ class SessionWebSocketHandler:
         if event.type == "audio_generated" and "audio" in event.data:
             audio_data = event.data.pop("audio")
 
-        print(f"[WS Send] Event type: {event.type}, data keys: {list(event.data.keys())}")
+        logger.debug(
+            f"Send: Event type: {event.type}, data keys: {list(event.data.keys())}"
+        )
         message = {
             "type": event.type,
             "timestamp": event.timestamp.isoformat(),
@@ -437,9 +489,11 @@ class SessionWebSocketHandler:
                             phase=event.data.get("phase", "qa"),
                         )
                         # Update session question count
-                        await self.session_service.increment_question_count(self.session_id)
+                        await self.session_service.increment_question_count(
+                            self.session_id
+                        )
                 except Exception as e:
-                    print(f"[WS] Error adding question to transcript: {e}")
+                    logger.error(f"Error adding question to transcript: {e}")
                 return  # Already sent message above
 
             elif event.type == "generating_question":
@@ -462,9 +516,13 @@ class SessionWebSocketHandler:
                     phase = event.data.get("phase")
                     async with self.db_lock:
                         if phase == "greeting":
-                            await self.session_service.update_phase(self.session_id, SessionPhase.GREETING)
+                            await self.session_service.update_phase(
+                                self.session_id, SessionPhase.GREETING
+                            )
                         elif phase == "closing":
-                            await self.session_service.update_phase(self.session_id, SessionPhase.CLOSING)
+                            await self.session_service.update_phase(
+                                self.session_id, SessionPhase.CLOSING
+                            )
 
                         # Add to transcript
                         await self.transcript_service.add_entry(
@@ -474,7 +532,7 @@ class SessionWebSocketHandler:
                             phase=phase,
                         )
                 except Exception as e:
-                    print(f"[WS] Error adding interviewer speech to transcript: {e}")
+                    logger.error(f"Error adding interviewer speech to transcript: {e}")
                 return  # Already sent message above
 
             elif event.type == "interview_ended":
@@ -495,29 +553,31 @@ class SessionWebSocketHandler:
                 return  # Skip the default send below since we already sent
 
         except Exception as e:
-            print(f"[WS] Error updating transcript or session in background: {e}")
+            logger.error(f"Error updating transcript or session in background: {e}")
             # We don't raise here, we want to try to send the message to the client anyway
 
         # Handle audio data separately (binary)
         if event.type == "audio_generated" and audio_data is not None:
             if not self._is_active:
-                print(f"[WS Audio] Skipping audio send - session inactive")
+                logger.debug("Audio: Skipping audio send - session inactive")
                 return
-            print(f"[WS Audio] Sending audio, size: {len(audio_data)} bytes, is_active: {self._is_active}")
+            logger.debug(
+                f"Audio: Sending audio, size: {len(audio_data)} bytes, is_active: {self._is_active}"
+            )
             try:
                 # Send text message first
-                print(f"[WS Audio] Sending text message...")
+                logger.debug("Audio: Sending text message...")
                 await self._send(message)
-                print(f"[WS Audio] Text message sent, is_active: {self._is_active}")
+                logger.debug(f"Audio: Text message sent, is_active: {self._is_active}")
                 # Then send binary audio
                 if self._is_active:
-                    print(f"[WS Audio] Sending binary audio...")
+                    logger.debug("Audio: Sending binary audio...")
                     await self.websocket.send_bytes(audio_data)
-                    print("[WS Audio] Audio sent successfully")
+                    logger.debug("Audio: Audio sent successfully")
                 else:
-                    print("[WS Audio] Session became inactive before binary send")
+                    logger.debug("Audio: Session became inactive before binary send")
             except Exception as e:
-                print(f"[WS Audio] Failed to send audio: {e}")
+                logger.error(f"Audio: Failed to send audio: {e}")
                 self._is_active = False
             return
 
@@ -535,7 +595,7 @@ class SessionWebSocketHandler:
 
     async def cleanup(self) -> None:
         """Clean up all resources. Must be called in finally block."""
-        print(f"[WS] Cleaning up session handler for: {self.session_id}")
+        logger.debug(f"Cleaning up session handler for: {self.session_id}")
         self._is_active = False
 
         # Cancel event processor task
@@ -550,35 +610,39 @@ class SessionWebSocketHandler:
         if self.audio_recorder:
             try:
                 if self.audio_recorder.is_recording:
-                    print("[WS] Stopping audio recorder...")
+                    logger.debug("Stopping audio recorder...")
                     await self.audio_recorder.stop()
-                    print("[WS] Audio recorder stopped")
+                    logger.debug("Audio recorder stopped")
             except Exception as e:
-                print(f"[WS] Error stopping audio recorder: {e}")
+                logger.error(f"Error stopping audio recorder: {e}")
             finally:
                 self.audio_recorder = None
 
         # Clean up engine
         if self.engine:
             try:
-                if hasattr(self.engine, 'cleanup'):
+                if hasattr(self.engine, "cleanup"):
                     await self.engine.cleanup()
             except Exception as e:
-                print(f"[WS] Error cleaning up engine: {e}")
+                logger.error(f"Error cleaning up engine: {e}")
             finally:
                 self.engine = None
 
-        print(f"[WS] Cleanup complete for: {self.session_id}")
+        logger.debug(f"Cleanup complete for: {self.session_id}")
 
     async def _send(self, message: dict) -> None:
         """Send a JSON message to the client."""
         if not self._is_active:
-            print(f"[WS Send] Skipping send - session inactive, message type: {message.get('type')}")
+            logger.debug(
+                f"Send: Skipping send - session inactive, message type: {message.get('type')}"
+            )
             return
         try:
             await self.websocket.send_json(message)
         except Exception as e:
-            print(f"[WS Send] Failed to send message type {message.get('type')}: {e}")
+            logger.error(
+                f"Send: Failed to send message type {message.get('type')}: {e}"
+            )
             self._is_active = False  # Mark as inactive on send failure
 
     async def _send_error(self, error: str) -> None:
@@ -595,7 +659,7 @@ async def websocket_session(
     """WebSocket endpoint for interview sessions."""
     # Clean up any existing handler for this session first
     if session_id in _active_handlers:
-        print(f"[WS] Cleaning up existing handler for session: {session_id}")
+        logger.debug(f"Cleaning up existing handler for session: {session_id}")
         old_handler = _active_handlers[session_id]
         await old_handler.cleanup()
         del _active_handlers[session_id]
@@ -611,7 +675,7 @@ async def websocket_session(
     except WebSocketDisconnect:
         await handler._handle_disconnect()
     except Exception as e:
-        print(f"[WS] Session error: {e}")
+        logger.error(f"Session error: {e}")
     finally:
         # Always clean up resources
         await handler.cleanup()
@@ -656,28 +720,32 @@ async def websocket_audio_only(
             if "bytes" in data:
                 await recorder.write_chunk(data["bytes"])
                 # Echo back acknowledgment
-                await websocket.send_json({
-                    "type": "chunk_received",
-                    "bytes": len(data["bytes"]),
-                })
+                await websocket.send_json(
+                    {
+                        "type": "chunk_received",
+                        "bytes": len(data["bytes"]),
+                    }
+                )
 
     except WebSocketDisconnect:
         pass
     except Exception as e:
-        print(f"[WS Audio] Error: {e}")
+        logger.error(f"Audio: Error: {e}")
     finally:
         # Always stop the recorder to close the file handle
         try:
             stats = await recorder.stop()
             if stats:
                 try:
-                    await websocket.send_json({
-                        "type": "recording_complete",
-                        "duration_seconds": stats.duration_seconds,
-                        "total_bytes": stats.total_bytes,
-                    })
+                    await websocket.send_json(
+                        {
+                            "type": "recording_complete",
+                            "duration_seconds": stats.duration_seconds,
+                            "total_bytes": stats.total_bytes,
+                        }
+                    )
                 except Exception:
                     pass  # Client may have disconnected
         except Exception as e:
-            print(f"[WS Audio] Error stopping recorder: {e}")
+            logger.error(f"Audio: Error stopping recorder: {e}")
         await manager.disconnect(session_id)
