@@ -31,7 +31,7 @@ Progress: █████░░░░░ 43%
 | 01-data-consolidation | 2 | 2 | Complete |
 | 02-model-downloads | 2 | 2 | Complete |
 | 03-graceful-shutdown | 1 | 1 | Complete |
-| 04-logging-exceptions | — | — | Pending |
+| 04-logging-exceptions | 3 | 0 | In Progress |
 | 05-test-coverage | — | — | Pending |
 | 06-code-refactoring | — | — | Pending |
 | 07-docs-rename | — | — | Pending |
