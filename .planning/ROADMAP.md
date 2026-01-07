@@ -12,7 +12,7 @@ None
 
 - [x] **Phase 1: Data Consolidation** - Unify storage to ~/HotSeatAI/
 - [x] **Phase 2: Model Downloads** - Verify stop/resume for large models
-- [ ] **Phase 3: Graceful Shutdown** - Clean process termination on close
+- [x] **Phase 3: Graceful Shutdown** - Clean process termination on close
 - [ ] **Phase 4: Logging & Exceptions** - Replace prints, fix silent catches
 - [ ] **Phase 5: Test Coverage** - Add tests for critical services
 - [ ] **Phase 6: Code Refactoring** - Break up 1000+ line files
@@ -68,7 +68,11 @@ Key work:
 **Depends on**: Phase 1
 **Research**: Likely (Tauri sidecar lifecycle)
 **Research topics**: Tauri process management, sidecar shutdown signals, FastAPI graceful shutdown
-**Plans**: TBD
+**Plans**: 1 plan
+
+Plans:
+
+- [x] 03-01: Add window close handler with dual-layer shutdown
 
 Key work:
 
@@ -154,7 +158,7 @@ Key work:
 |-------|----------------|--------|-----------|
 | 1. Data Consolidation | 2/2 | Complete | 2026-01-07 |
 | 2. Model Downloads | 2/2 | Complete | 2026-01-07 |
-| 3. Graceful Shutdown | 0/TBD | Not started | - |
+| 3. Graceful Shutdown | 1/1 | Complete | 2026-01-07 |
 | 4. Logging & Exceptions | 0/TBD | Not started | - |
 | 5. Test Coverage | 0/TBD | Not started | - |
 | 6. Code Refactoring | 0/TBD | Not started | - |
