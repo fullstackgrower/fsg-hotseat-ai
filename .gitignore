@@ -203,16 +203,10 @@ temp/
 # RUST / TAURI
 # =============================================================================
 
-# Rust build output (root level only, for non-Tauri Rust projects)
+# Rust build output
+target/
 /target/
-
-# Tauri target - ignore most but keep macOS app bundle for team testing
-/src-tauri/target/*
-!/src-tauri/target/release/
-/src-tauri/target/release/*
-!/src-tauri/target/release/bundle/
-/src-tauri/target/release/bundle/*
-!/src-tauri/target/release/bundle/macos/
+/src-tauri/target/
 
 # Tauri sidecar binaries (built/downloaded locally)
 src-tauri/binaries/
@@ -221,6 +215,9 @@ src-tauri/binaries/
 # =============================================================================
 # PROJECT-SPECIFIC
 # =============================================================================
+
+# GSD workflow planning files (not part of app source)
+.planning/
 
 # Local random files to ignore
 prompts.md
