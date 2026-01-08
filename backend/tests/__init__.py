@@ -1,1 +1,1 @@
-"""HotSeat AI test suite."""
+"""HotSeatAI test suite."""

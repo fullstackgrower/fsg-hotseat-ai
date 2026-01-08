@@ -1,6 +1,6 @@
 # LLM Integration & Interview Flow
 
-This document details how HotSeat AI uses Large Language Models (LLMs) to power the interview experience, including question generation, response analysis, and performance evaluation.
+This document details how HotSeatAI uses Large Language Models (LLMs) to power the interview experience, including question generation, response analysis, and performance evaluation.
 
 ## Table of Contents
 
@@ -16,7 +16,7 @@ This document details how HotSeat AI uses Large Language Models (LLMs) to power 
 
 ## Overview
 
-HotSeat AI uses locally-running LLMs via Ollama to power all AI features:
+HotSeatAI uses locally-running LLMs via Ollama to power all AI features:
 
 | Feature | Model | Purpose |
 |---------|-------|---------|
@@ -34,7 +34,7 @@ All AI processing happens locally. No data is sent to external services.
 
 ### Model Selection
 
-HotSeat AI uses two primary LLM models optimized for different tasks:
+HotSeatAI uses two primary LLM models optimized for different tasks:
 
 #### Gemma 2 (9B) - Primary Model
 - **Size**: ~5 GB
@@ -67,7 +67,7 @@ class LLMConfig:
 
 ### Ollama Integration
 
-HotSeat AI communicates with Ollama via its REST API:
+HotSeatAI communicates with Ollama via its REST API:
 
 ```python
 async def generate(self, prompt: str, system_prompt: str = None) -> LLMResponse:
@@ -183,7 +183,7 @@ The Question Generator creates contextually relevant interview questions based o
 
 ### Question Types
 
-HotSeat AI generates various question types, distributed based on configuration:
+HotSeatAI generates various question types, distributed based on configuration:
 
 | Type | Default Weight | Description |
 |------|----------------|-------------|
@@ -231,7 +231,7 @@ This enables targeted questions like:
 
 ## Response Analysis
 
-After each answer, HotSeat AI analyzes the response across multiple dimensions.
+After each answer, HotSeatAI analyzes the response across multiple dimensions.
 
 ### Analysis Flow
 
@@ -361,7 +361,7 @@ class PerformanceReport:
 
 ## Prompt Engineering
 
-HotSeat AI uses carefully crafted prompts organized by function:
+HotSeatAI uses carefully crafted prompts organized by function:
 
 ### Prompt Organization
 
@@ -438,7 +438,7 @@ Return JSON:
 
 ### Robust JSON Parsing
 
-LLM outputs can be inconsistent. HotSeat AI uses robust parsing:
+LLM outputs can be inconsistent. HotSeatAI uses robust parsing:
 
 ```python
 def _robust_json_parse(text: str) -> Optional[dict]:

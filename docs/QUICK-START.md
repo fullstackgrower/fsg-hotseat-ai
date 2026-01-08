@@ -1,6 +1,6 @@
 # Quick Start Guide
 
-Get up and running with HotSeat AI in minutes. This guide covers installation, first-time setup, and your first practice session.
+Get up and running with HotSeatAI in minutes. This guide covers installation, first-time setup, and your first practice session.
 
 ## Table of Contents
 
@@ -15,7 +15,7 @@ Get up and running with HotSeat AI in minutes. This guide covers installation, f
 
 ## Prerequisites
 
-Before installing HotSeat AI, ensure your system meets these requirements:
+Before installing HotSeatAI, ensure your system meets these requirements:
 
 | Requirement | Details |
 |-------------|---------|
@@ -38,16 +38,16 @@ Before installing HotSeat AI, ensure your system meets these requirements:
 ### Option 1: Download Pre-built Release (Recommended)
 
 1. **Download** the latest release from [GitHub Releases](../../releases):
-   - macOS (Apple Silicon): `HotSeat-AI_x.x.x_aarch64.dmg`
-   - macOS (Intel): `HotSeat-AI_x.x.x_x64.dmg`
-   - Windows: `HotSeat-AI_x.x.x_x64-setup.msi`
+   - macOS (Apple Silicon): `HotSeatAI_x.x.x_aarch64.dmg`
+   - macOS (Intel): `HotSeatAI_x.x.x_x64.dmg`
+   - Windows: `HotSeatAI_x.x.x_x64-setup.msi`
    - Linux: `hotseat-ai_x.x.x_amd64.deb` or `.AppImage`
 
 2. **Install**:
 
    **macOS:**
    - Open the `.dmg` file
-   - Drag HotSeat AI to Applications
+   - Drag HotSeatAI to Applications
    - First launch: Right-click → Open (to bypass Gatekeeper)
 
    **Windows:**
@@ -63,43 +63,77 @@ Before installing HotSeat AI, ensure your system meets these requirements:
    sudo apt-get install -f  # Fix dependencies if needed
 
    # AppImage
-   chmod +x HotSeat-AI-*.AppImage
-   ./HotSeat-AI-*.AppImage
+   chmod +x HotSeatAI-*.AppImage
+   ./HotSeatAI-*.AppImage
    ```
 
-3. **Launch** HotSeat AI
+3. **Launch** HotSeatAI
 
 ### Option 2: Run from Source (Development)
 
+#### Prerequisites
+
+| Tool | Version | Installation |
+|------|---------|--------------|
+| **Python** | 3.11+ | [python.org](https://python.org) |
+| **Node.js** | 18+ | [nodejs.org](https://nodejs.org) |
+| **Ollama** | Latest | [ollama.com](https://ollama.com) |
+
+#### Setup Steps
+
+**1. Clone and enter the repository:**
+
 ```bash
-# 1. Clone the repository
 git clone https://github.com/fullstackgrower/fsg-hotseat-ai.git
 cd fsg-hotseat-ai
+```
 
-# 2. Set up Python backend
+**2. Set up and start Ollama (AI backend):**
+
+```bash
+# Install Ollama from https://ollama.com, then:
+ollama serve  # Start Ollama server (runs on port 11434)
+
+# In another terminal, pull the required models:
+ollama pull gemma2:9b    # Main model (~5GB)
+ollama pull qwen2.5:7b   # Fast model (~4GB)
+```
+
+**3. Set up Python backend:**
+
+```bash
 cd backend
 python3.11 -m venv venv
 source venv/bin/activate  # Windows: venv\Scripts\activate
 pip install -r requirements.txt
-
-# 3. Start the backend server
-uvicorn src.api:app --reload --port 8000
-
-# 4. In a new terminal, set up frontend
-cd frontend
-npm install
-
-# 5. Start the development server
-npm run dev
 ```
 
-Open `http://localhost:5173` in your browser.
+**4. Start the backend server:**
+
+```bash
+# From the backend directory with venv activated:
+python run_server.py
+# Server runs on http://localhost:8000
+```
+
+**5. Set up and start frontend (in a new terminal):**
+
+```bash
+cd frontend
+npm install
+npm run dev
+# Frontend runs on http://localhost:5173
+```
+
+**6. Open the app:**
+
+Navigate to `http://localhost:5173` in your browser.
 
 ---
 
 ## First-Time Setup
 
-When you first launch HotSeat AI, you'll go through a quick setup process:
+When you first launch HotSeatAI, you'll go through a quick setup process:
 
 ### Step 1: System Requirements Check
 
@@ -241,7 +275,7 @@ Now that you're set up:
 
 ### Recommended Reading
 
-- [ARCHITECTURE.md](ARCHITECTURE.md) - Understand how HotSeat AI works
+- [ARCHITECTURE.md](ARCHITECTURE.md) - Understand how HotSeatAI works
 - [LLM.md](LLM.md) - Deep dive into the AI interview engine
 - [SECURITY.md](SECURITY.md) - Privacy and data handling details
 
@@ -253,7 +287,7 @@ Now that you're set up:
 
 1. Check system permissions (Settings → Privacy → Microphone)
 2. Ensure microphone is not in use by another app
-3. Try selecting a different input device in HotSeat AI settings
+3. Try selecting a different input device in HotSeatAI settings
 
 ### Slow AI Responses
 

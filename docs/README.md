@@ -1,6 +1,6 @@
-# HotSeat AI Documentation
+# HotSeatAI Documentation
 
-Welcome to the HotSeat AI documentation. For the main project overview, see the [root README](../README.md).
+Welcome to the HotSeatAI documentation. For the main project overview, see the [root README](../README.md).
 
 ## Documentation Index
 

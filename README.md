@@ -1,14 +1,14 @@
-# HotSeat AI
+# HotSeatAI
 
 **Your Private AI Interview Coach**
 
 Practice job interviews with realistic AI interviewers, get instant feedback, optimize your resume, and track your progress - all running 100% locally on your machine.
 
 <p align="center">
-  <img src="docs/screenshots/hero-dashboard.png" alt="HotSeat AI Dashboard" width="800">
+  <img src="docs/screenshots/hero-dashboard.png" alt="HotSeatAI Dashboard" width="800">
 </p>
 
-## Why HotSeat AI?
+## Why HotSeatAI?
 
 - **Complete Privacy**: All AI processing happens locally. Your interview recordings, transcripts, and personal data never leave your computer.
 - **Realistic Practice**: Natural voice conversations with AI interviewers from various industries and roles.
@@ -120,12 +120,18 @@ Practice job interviews with realistic AI interviewers, get instant feedback, op
 
 **Option 2: Run from Source**
 
+Prerequisites: Python 3.11+, Node.js 18+, [Ollama](https://ollama.com)
+
 ```bash
 # Clone repository
 git clone https://github.com/fullstackgrower/fsg-hotseat-ai.git
 cd fsg-hotseat-ai
 
-# Backend setup
+# Start Ollama and pull models
+ollama serve  # In one terminal
+ollama pull gemma2:9b && ollama pull qwen2.5:7b  # In another
+
+# Backend setup (in new terminal)
 cd backend
 python3.11 -m venv venv
 source venv/bin/activate  # Windows: venv\Scripts\activate
@@ -135,12 +141,10 @@ python run_server.py
 # Frontend setup (in new terminal)
 cd frontend
 npm install
-
-# Run development server
 npm run dev
 ```
 
-See [QUICK-START.md](docs/QUICK-START.md) for detailed instructions.
+Open `http://localhost:5173` in your browser. See [QUICK-START.md](docs/QUICK-START.md) for detailed instructions.
 
 ## Documentation
 
@@ -165,7 +169,7 @@ See [QUICK-START.md](docs/QUICK-START.md) for detailed instructions.
 
 ## Privacy First
 
-HotSeat AI is designed with privacy as a core principle:
+HotSeatAI is designed with privacy as a core principle:
 
 - **100% Local Processing**: All AI inference runs on your machine
 - **No Cloud Dependencies**: Works completely offline after initial model download
@@ -188,7 +192,7 @@ MIT License - See [LICENSE](LICENSE) for details.
 
 ## App Cleanup
 
-To completely remove HotSeat AI and all its data:
+To completely remove HotSeatAI and all its data:
 
 ### macOS
 

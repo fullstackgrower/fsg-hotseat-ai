@@ -1,4 +1,4 @@
-"""Shared pytest fixtures for HotSeat AI tests."""
+"""Shared pytest fixtures for HotSeatAI tests."""
 
 import uuid
 from dataclasses import dataclass

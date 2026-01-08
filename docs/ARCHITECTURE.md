@@ -1,6 +1,6 @@
 # Architecture
 
-This document describes the technical architecture of HotSeat AI, covering both development and production environments.
+This document describes the technical architecture of HotSeatAI, covering both development and production environments.
 
 ## Table of Contents
 
@@ -16,7 +16,7 @@ This document describes the technical architecture of HotSeat AI, covering both 
 
 ## Overview
 
-HotSeat AI is a desktop application that provides AI-powered interview practice. The architecture prioritizes:
+HotSeatAI is a desktop application that provides AI-powered interview practice. The architecture prioritizes:
 
 - **Privacy**: All processing happens locally - no data leaves your machine
 - **Performance**: Native desktop app with GPU acceleration support
@@ -144,7 +144,7 @@ ollama serve
 
 ## Production Binary
 
-In production, HotSeat AI is distributed as a single desktop application using Tauri:
+In production, HotSeatAI is distributed as a single desktop application using Tauri:
 
 <p align="center">
   <img src="diagrams/production-binary.svg" alt="Production Binary" width="800">

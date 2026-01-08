@@ -1,6 +1,6 @@
 # Security Information
 
-This document covers security-related information for HotSeat AI, including platform-specific security settings, data privacy, backup recommendations, and import/export handling.
+This document covers security-related information for HotSeatAI, including platform-specific security settings, data privacy, backup recommendations, and import/export handling.
 
 ## Table of Contents
 
@@ -194,7 +194,7 @@ Your interview data is valuable - it contains your practice history, progress, a
 
 **What to Back Up:**
 
-The HotSeat AI data folder contains all your personal data:
+The HotSeatAI data folder contains all your personal data:
 
 | Platform | Data Location |
 |----------|---------------|
@@ -247,7 +247,7 @@ hotseat-ai/
 
 **From Cloud Backup:**
 
-1. Ensure HotSeat AI is not running
+1. Ensure HotSeatAI is not running
 2. Replace the data folder with your backup
 3. Launch the app - your data will be restored
 
@@ -259,7 +259,7 @@ hotseat-ai/
 
 ### Sensitive Data Warning
 
-Your HotSeat AI data may contain:
+Your HotSeatAI data may contain:
 
 - Voice recordings of your interview responses
 - Video snapshots (if body language analysis was enabled)

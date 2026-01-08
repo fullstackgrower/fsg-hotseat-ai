@@ -1,1 +1,1 @@
-"""Unit tests for HotSeat AI services."""
+"""Unit tests for HotSeatAI services."""
