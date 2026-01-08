@@ -222,8 +222,11 @@ src-tauri/binaries/
 # Local random files to ignore
 prompts.md
 
-# Claude settings
-.claude/settings.local.json
+# Claude Code
+.claude/
+CLAUDE.md
+specs/
+.specify/
 
 # Local data storage
 hotseat_data/
