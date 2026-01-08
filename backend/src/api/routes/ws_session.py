@@ -96,7 +96,7 @@ class SessionWebSocketHandler:
         logger.debug(f"Using persona: {persona.name} ({persona.role})")
 
         # Initialize audio recorder
-        storage_path = self.session_service.get_session_folder(self.session_id)
+        storage_path = await self.session_service.get_session_folder(self.session_id)
         self.audio_recorder = AudioRecorder(output_dir=storage_path)
         # Disable automatic silence detection - let user control flow with Next/Skip buttons
         # self.silence_detector = SilenceDetector()
@@ -706,7 +706,7 @@ async def websocket_audio_only(
         await websocket.close()
         return
 
-    storage_path = session_service.get_session_folder(session_id)
+    storage_path = await session_service.get_session_folder(session_id)
     recorder = AudioRecorder(output_dir=storage_path)
     await recorder.start("audio_stream.wav")
 

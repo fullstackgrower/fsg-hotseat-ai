@@ -3,37 +3,38 @@
 import asyncio
 import json
 import logging
+from collections.abc import AsyncGenerator
 from datetime import datetime
-from typing import Optional, AsyncGenerator
+from typing import Optional
 
 logger = logging.getLogger(__name__)
 
-from fastapi import APIRouter, Depends, HTTPException, status, File, UploadFile, Form
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ...models import (
-    InterviewSession,
-    UserProfile,
-    InterviewerPersona,
-    SessionStatus,
-    SessionPhase,
-    generate_uuid,
-)
-from ...models.report import PerformanceReport
-from ...models.snapshot import VideoSnapshot
-from ...models.job_description import JobDescription
-from ...storage.database import get_db, get_session as get_db_session
-from ...storage.filesystem import storage
 from ...ai.llm import LLMService
 from ...ai.text_to_speech import TextToSpeech
-from ...services.question_generator import QuestionGenerator
+from ...models import (
+    InterviewerPersona,
+    InterviewSession,
+    SessionPhase,
+    SessionStatus,
+    UserProfile,
+    generate_uuid,
+)
+from ...models.job_description import JobDescription
+from ...models.snapshot import VideoSnapshot
 from ...services.jd_analyzer import JDAnalyzer
-from ...services.resume_parser import ResumeParser
+from ...services.question_generator import QuestionGenerator
 from ...services.report_generator import ReportGenerator
+from ...services.resume_parser import ResumeParser
 from ...services.transcript_service import TranscriptService
+from ...storage.database import get_db
+from ...storage.database import get_session as get_db_session
+from ...storage.filesystem import storage
 from ..utils import to_utc_isoformat
 
 router = APIRouter()
@@ -46,12 +47,12 @@ def strip_quotes(text: str) -> str:
     result = text.strip()
     # Define quote pairs to strip (opening, closing)
     quote_pairs = [
-        ('"', '"'),   # Straight double quotes
-        ("'", "'"),   # Straight single quotes
-        ('"', '"'),   # Curly double quotes
-        (''', '''),   # Curly single quotes
-        ('「', '」'),  # CJK quotes
-        ('«', '»'),   # Guillemets
+        ('"', '"'),  # Straight double quotes
+        ("'", "'"),  # Straight single quotes
+        ('"', '"'),  # Curly double quotes
+        (""", """),  # Curly single quotes
+        ("「", "」"),  # CJK quotes
+        ("«", "»"),  # Guillemets
     ]
     # Keep stripping quotes until none remain at edges
     changed = True
@@ -59,7 +60,7 @@ def strip_quotes(text: str) -> str:
         changed = False
         for open_q, close_q in quote_pairs:
             if result.startswith(open_q) and result.endswith(close_q):
-                result = result[len(open_q):-len(close_q)].strip()
+                result = result[len(open_q) : -len(close_q)].strip()
                 changed = True
                 break
     return result
@@ -72,6 +73,7 @@ _prepared_sessions: dict[str, dict] = {}
 
 class QuestionTypeWeights(BaseModel):
     """Custom question type weights."""
+
     behavioral: int = Field(default=25, ge=0, le=100)
     technical: int = Field(default=25, ge=0, le=100)
     situational: int = Field(default=20, ge=0, le=100)
@@ -129,7 +131,9 @@ class CreateSessionRequest(BaseModel):
 class SessionControlRequest(BaseModel):
     """Request to control a session."""
 
-    action: str = Field(..., pattern="^(pause|resume|next_question|stop|skip_greeting)$")
+    action: str = Field(
+        ..., pattern="^(pause|resume|next_question|stop|skip_greeting)$"
+    )
 
 
 class SessionResponse(BaseModel):
@@ -208,8 +212,11 @@ async def create_session(
             detail=f"Persona not found: {request.persona_id}",
         )
 
-    # Create session directory
-    session_path, folder_name = storage.create_session_directory(profile.name)
+    # Generate session ID first so we can use it for folder name
+    session_id = generate_uuid()
+
+    # Create session directory using session_id
+    storage.create_session_directory(profile.name, session_id)
 
     # Create session with CREATED status - transitions to ACTIVE when WebSocket connects
     now = datetime.utcnow()
@@ -217,14 +224,16 @@ async def create_session(
     # Serialize question type weights if provided
     question_type_weights_json = None
     if request.question_type_weights:
-        question_type_weights_json = json.dumps(request.question_type_weights.model_dump())
+        question_type_weights_json = json.dumps(
+            request.question_type_weights.model_dump()
+        )
 
     session = InterviewSession(
-        id=generate_uuid(),
+        id=session_id,
         profile_id=profile_id,
         persona_id=request.persona_id,
         job_description_id=request.job_description_id,
-        session_folder=folder_name,
+        session_folder=session_id,  # Use session_id as folder name
         duration_minutes=request.duration_minutes,
         phase=SessionPhase.GREETING.value,
         status=SessionStatus.CREATED.value,
@@ -292,7 +301,9 @@ async def list_sessions(
         .where(InterviewSession.profile_id == profile_id)
         .options(selectinload(InterviewSession.report))
     )
-    count_query = select(InterviewSession).where(InterviewSession.profile_id == profile_id)
+    count_query = select(InterviewSession).where(
+        InterviewSession.profile_id == profile_id
+    )
 
     if status:
         query = query.where(InterviewSession.status == status)
@@ -304,7 +315,11 @@ async def list_sessions(
 
     # Get paginated results
     offset = (page - 1) * page_size
-    query = query.order_by(InterviewSession.created_at.desc()).offset(offset).limit(page_size)
+    query = (
+        query.order_by(InterviewSession.created_at.desc())
+        .offset(offset)
+        .limit(page_size)
+    )
     result = await db.execute(query)
     sessions = result.scalars().all()
 
@@ -339,7 +354,9 @@ async def list_sessions(
     )
 
 
-@router.get("/profiles/{profile_id}/sessions/{session_id}", response_model=SessionResponse)
+@router.get(
+    "/profiles/{profile_id}/sessions/{session_id}", response_model=SessionResponse
+)
 async def get_session(
     profile_id: str,
     session_id: str,
@@ -430,17 +447,24 @@ async def control_session(
                     # Use a new session for the background task
                     async with get_db_session() as bg_db:
                         from ...models.report import PerformanceReport
+
                         # Check if report already exists
                         existing = await bg_db.execute(
-                            select(PerformanceReport).where(PerformanceReport.session_id == session_id)
+                            select(PerformanceReport).where(
+                                PerformanceReport.session_id == session_id
+                            )
                         )
                         if existing.scalar_one_or_none():
-                            logger.debug(f"Report already exists for session {session_id}")
+                            logger.debug(
+                                f"Report already exists for session {session_id}"
+                            )
                             return
 
                         # Re-fetch session in new db context
                         session_result = await bg_db.execute(
-                            select(InterviewSession).where(InterviewSession.id == session_id)
+                            select(InterviewSession).where(
+                                InterviewSession.id == session_id
+                            )
                         )
                         bg_session = session_result.scalar_one_or_none()
                         if bg_session:
@@ -448,14 +472,20 @@ async def control_session(
                             await generator.generate(bg_session)
                             logger.info(f"Report generated for session {session_id}")
                 except Exception as e:
-                    logger.error(f"Error generating report for session {session_id}: {e}")
+                    logger.error(
+                        f"Error generating report for session {session_id}: {e}"
+                    )
                     import traceback
+
                     traceback.print_exc()
 
             asyncio.create_task(generate_report_if_missing())
             return {"status": session.status, "phase": session.phase}
 
-        if session.status not in [SessionStatus.ACTIVE.value, SessionStatus.PAUSED.value]:
+        if session.status not in [
+            SessionStatus.ACTIVE.value,
+            SessionStatus.PAUSED.value,
+        ]:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Can only stop active or paused sessions",
@@ -477,7 +507,9 @@ async def control_session(
                 async with get_db_session() as bg_db:
                     # Re-fetch session in new db context
                     session_result = await bg_db.execute(
-                        select(InterviewSession).where(InterviewSession.id == the_session_id)
+                        select(InterviewSession).where(
+                            InterviewSession.id == the_session_id
+                        )
                     )
                     bg_session = session_result.scalar_one_or_none()
                     if bg_session:
@@ -485,8 +517,11 @@ async def control_session(
                         await generator.generate(bg_session)
                         logger.info(f"Report generated for session {the_session_id}")
             except Exception as e:
-                logger.error(f"Error generating report for session {the_session_id}: {e}")
+                logger.error(
+                    f"Error generating report for session {the_session_id}: {e}"
+                )
                 import traceback
+
                 traceback.print_exc()
 
         asyncio.create_task(generate_report())
@@ -609,6 +644,7 @@ async def delete_session(
 
 class PreparationStatus(BaseModel):
     """Preparation status response."""
+
     session_id: str
     status: str  # "pending", "preparing", "ready", "error"
     progress: int  # 0-100
@@ -626,7 +662,9 @@ async def prepare_session(
     session_id: str,
     time_of_day: Optional[str] = None,  # morning, afternoon, or evening
     company_name: Optional[str] = None,  # Company name for interviewer introduction
-    candidate_title: Optional[str] = None,  # Candidate's title/role for personalized greeting
+    candidate_title: Optional[
+        str
+    ] = None,  # Candidate's title/role for personalized greeting
     candidate_name: Optional[str] = None,  # Candidate's name for personalized greeting
     db: AsyncSession = Depends(get_db),
 ):
@@ -670,7 +708,9 @@ async def prepare_session(
     job_description = None
     if session.job_description_id:
         jd_result = await db.execute(
-            select(JobDescription).where(JobDescription.id == session.job_description_id)
+            select(JobDescription).where(
+                JobDescription.id == session.job_description_id
+            )
         )
         job_description = jd_result.scalar_one_or_none()
         if job_description:
@@ -714,7 +754,7 @@ async def prepare_session(
             "closing_duration_ms": 0,
         }
 
-        voice_model = persona.voice_model if hasattr(persona, 'voice_model') else None
+        voice_model = persona.voice_model if hasattr(persona, "voice_model") else None
 
         try:
             # Step 0: Determine effective company name
@@ -736,16 +776,22 @@ async def prepare_session(
             if not effective_company and job_description_text:
                 yield f"data: {json.dumps({'step': 'jd_analysis', 'progress': 10, 'message': 'Analyzing job description...'})}\n\n"
                 jd_analysis = await jd_analyzer.analyze(job_description_text)
-                if jd_analysis and jd_analysis.company and jd_analysis.company != "Unknown":
+                if (
+                    jd_analysis
+                    and jd_analysis.company
+                    and jd_analysis.company != "Unknown"
+                ):
                     effective_company = jd_analysis.company
                     logger.debug(f"Using company from JD analysis: {effective_company}")
 
             # Step 2: If no JD company, use profile's default_company preference
             if not effective_company and profile:
-                profile_default_company = profile.preferences.get('default_company')
+                profile_default_company = profile.preferences.get("default_company")
                 if profile_default_company:
                     effective_company = profile_default_company
-                    logger.debug(f"Using company from profile preferences: {effective_company}")
+                    logger.debug(
+                        f"Using company from profile preferences: {effective_company}"
+                    )
 
             # Step 3: Use API param if provided and still no company
             if not effective_company and company_name:
@@ -762,12 +808,16 @@ async def prepare_session(
             effective_job_title = session.target_role
             if job_description and job_description.title:
                 effective_job_title = job_description.title
-            
-            if (not effective_job_title or effective_job_title == "Unknown") and jd_analysis:
+
+            if (
+                not effective_job_title or effective_job_title == "Unknown"
+            ) and jd_analysis:
                 effective_job_title = jd_analysis.job_title
-            
+
             if not effective_job_title:
-                effective_job_title = persona.role if hasattr(persona, 'role') else "the position"
+                effective_job_title = (
+                    persona.role if hasattr(persona, "role") else "the position"
+                )
 
             # Step 1: Generate greeting (15% of progress)
             yield f"data: {json.dumps({'step': 'greeting_text', 'progress': 15, 'message': 'Creating personalized greeting...'})}\n\n"
@@ -843,6 +893,7 @@ Your question:"""
             if "Option" in intro_question or "**" in intro_question:
                 # Try to extract first quoted question
                 import re
+
                 match = re.search(r'"([^"]+\?)"', intro_question)
                 if match:
                     intro_question = match.group(1)
@@ -868,12 +919,14 @@ Your question:"""
                     # Use cached resume data if available, otherwise parse fresh
                     if profile.resume_data_cache:
                         from ...services.resume_parser import ResumeData
+
                         resume_data = ResumeData.from_dict(profile.resume_data_cache)
                     else:
                         resume_data = await resume_parser.parse(profile.resume_text)
 
                     # Check if we have cached skill match analysis
                     import hashlib
+
                     resume_hash = hashlib.md5(
                         (profile.resume_text or "").encode()
                     ).hexdigest()[:16]
@@ -889,31 +942,46 @@ Your question:"""
                     if cached_match:
                         # Use cached SkillMatchAnalysis
                         from ...services.jd_analyzer import SkillMatchAnalysis
+
                         skill_analysis = SkillMatchAnalysis(
                             matched_skills=cached_match.get("matched_skills", []),
-                            matched_percentage=cached_match.get("matched_percentage", 0),
+                            matched_percentage=cached_match.get(
+                                "matched_percentage", 0
+                            ),
                             gap_skills=cached_match.get("gap_skills", []),
                             gap_by_importance=cached_match.get("gap_by_importance", {}),
                             extra_skills=cached_match.get("extra_skills", []),
-                            transferable_skills=cached_match.get("transferable_skills", []),
-                            experience_matches=cached_match.get("experience_matches", []),
+                            transferable_skills=cached_match.get(
+                                "transferable_skills", []
+                            ),
+                            experience_matches=cached_match.get(
+                                "experience_matches", []
+                            ),
                             experience_gaps=cached_match.get("experience_gaps", []),
                             deep_dive_topics=cached_match.get("deep_dive_topics", []),
-                            gap_assessment_topics=cached_match.get("gap_assessment_topics", []),
-                            experience_stories=cached_match.get("experience_stories", []),
+                            gap_assessment_topics=cached_match.get(
+                                "gap_assessment_topics", []
+                            ),
+                            experience_stories=cached_match.get(
+                                "experience_stories", []
+                            ),
                             recommendation=cached_match.get("recommendation", ""),
                         )
                     else:
                         # Compute fresh skill match analysis
                         yield f"data: {json.dumps({'step': 'skill_analysis', 'progress': 45, 'message': 'Matching skills to job requirements...'})}\n\n"
-                        skill_analysis = await jd_analyzer.analyze_skill_match(jd_analysis, resume_data)
+                        skill_analysis = await jd_analyzer.analyze_skill_match(
+                            jd_analysis, resume_data
+                        )
 
                         # Update cache on JD if available
                         if job_description:
                             job_description.skill_match_cache = {
                                 "resume_hash": resume_hash,
                                 "matched_skills": skill_analysis.matched_skills,
-                                "matched_percentage": round(skill_analysis.matched_percentage, 1),
+                                "matched_percentage": round(
+                                    skill_analysis.matched_percentage, 1
+                                ),
                                 "gap_skills": skill_analysis.gap_skills,
                                 "gap_by_importance": skill_analysis.gap_by_importance,
                                 "extra_skills": skill_analysis.extra_skills,
@@ -927,9 +995,13 @@ Your question:"""
                             await db.commit()
 
                     # Emit skill match summary
-                    match_msg = f"Found {len(skill_analysis.matched_skills)} matching skills"
+                    match_msg = (
+                        f"Found {len(skill_analysis.matched_skills)} matching skills"
+                    )
                     if skill_analysis.gap_skills:
-                        match_msg += f", {len(skill_analysis.gap_skills)} areas to explore"
+                        match_msg += (
+                            f", {len(skill_analysis.gap_skills)} areas to explore"
+                        )
                     yield f"data: {json.dumps({'step': 'skill_match_complete', 'progress': 48, 'message': match_msg, 'matched_skills': skill_analysis.matched_skills[:5], 'gap_skills': skill_analysis.gap_skills[:3], 'match_percentage': skill_analysis.matched_percentage})}\n\n"
 
             # Get session question generation config
@@ -968,14 +1040,16 @@ Your question:"""
             # Store questions with deduplication
             seen_question_texts: set[str] = set()
             for q in questions:
-                question_text = q.question if hasattr(q, 'question') else str(q)
+                question_text = q.question if hasattr(q, "question") else str(q)
                 # Normalize for comparison
                 normalized = question_text.lower().strip()
                 if normalized not in seen_question_texts:
                     prepared_content["questions"].append(question_text)
                     seen_question_texts.add(normalized)
                 else:
-                    logger.debug(f"Skipping duplicate question: {question_text[:50]}...")
+                    logger.debug(
+                        f"Skipping duplicate question: {question_text[:50]}..."
+                    )
 
             # Update count to reflect deduplicated questions
             actual_question_count = len(prepared_content["questions"])
@@ -1126,7 +1200,6 @@ async def prepare_mock_session(
     Creates greeting + 1 question + closing with TTS audio.
     Designed for fast testing of the interview flow.
     """
-    import base64
 
     # Verify session exists
     result = await db.execute(
@@ -1153,7 +1226,7 @@ async def prepare_mock_session(
             detail=f"Persona not found: {session.persona_id}",
         )
 
-    voice_model = persona.voice_model if hasattr(persona, 'voice_model') else None
+    voice_model = persona.voice_model if hasattr(persona, "voice_model") else None
 
     # Pre-defined mock content
     mock_greeting = f"Hello! I'm {persona.name}, and I'll be conducting your interview today. Thanks for joining me - let's get started!"
@@ -1229,6 +1302,7 @@ async def get_session_transcript(
 # Skill Match Preview Endpoint
 # ============================================================================
 
+
 @router.post("/profiles/{profile_id}/sessions/{session_id}/skill-match")
 async def get_skill_match_preview(
     profile_id: str,
@@ -1292,6 +1366,7 @@ async def get_skill_match_preview(
     # Use cached resume data if available, otherwise parse fresh
     if profile.resume_data_cache:
         from ...services.resume_parser import ResumeData
+
         resume_data = ResumeData.from_dict(profile.resume_data_cache)
     else:
         resume_parser = ResumeParser(llm)
@@ -1321,6 +1396,7 @@ async def get_skill_match_preview(
 # Video Snapshot Endpoints (for body language/eye contact analysis)
 # ============================================================================
 
+
 @router.post("/profiles/{profile_id}/sessions/{session_id}/snapshot")
 async def upload_snapshot(
     profile_id: str,
@@ -1334,7 +1410,6 @@ async def upload_snapshot(
     The frontend captures video frames at regular intervals and uploads them here.
     These are analyzed after the session to provide nonverbal feedback.
     """
-    from pathlib import Path
 
     # Verify session exists and belongs to profile
     result = await db.execute(
@@ -1351,7 +1426,11 @@ async def upload_snapshot(
         )
 
     # Only accept snapshots for active or paused sessions
-    if session.status not in [SessionStatus.ACTIVE.value, SessionStatus.CREATED.value, SessionStatus.PAUSED.value]:
+    if session.status not in [
+        SessionStatus.ACTIVE.value,
+        SessionStatus.CREATED.value,
+        SessionStatus.PAUSED.value,
+    ]:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Can only upload snapshots for active or paused sessions",
@@ -1368,6 +1447,7 @@ async def upload_snapshot(
 
         # Create snapshots directory
         from ...storage.filesystem import get_storage_path
+
         storage_path = get_storage_path()
         snapshot_dir = storage_path / "snapshots" / session_id
         snapshot_dir.mkdir(parents=True, exist_ok=True)

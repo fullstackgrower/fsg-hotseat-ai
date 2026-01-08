@@ -1,12 +1,13 @@
 """Filesystem operations for session data storage."""
 
-import os
+import logging
 import shutil
-from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
 from .database import get_data_dir
+
+logger = logging.getLogger(__name__)
 
 
 class FilesystemStorage:
@@ -22,12 +23,11 @@ class FilesystemStorage:
                 ├── avatars/
                 ├── resumes/
                 └── sessions/
-                    └── {YYYY-MM-DD_HHMMSS}/
-                        ├── audio.webm
-                        ├── transcript.json
-                        ├── report.md
-                        ├── report.pdf
+                    └── {session-id}/
+                        ├── audio.wav
+                        ├── recovery.json
                         └── snapshots/
+                            └── frame_0001.jpg
     """
 
     def __init__(self, data_dir: Optional[Path] = None):
@@ -64,55 +64,55 @@ class FilesystemStorage:
         (profile_dir / "sessions").mkdir(parents=True, exist_ok=True)
         return profile_dir
 
-    def create_session_directory(self, profile_name: str) -> tuple[Path, str]:
+    def create_session_directory(self, profile_name: str, session_id: str) -> Path:
         """
-        Create a new session directory with timestamp.
+        Create a new session directory using session_id.
+
+        Args:
+            profile_name: Name of the user profile
+            session_id: UUID of the session
 
         Returns:
-            Tuple of (session_path, folder_name)
+            Path to the created session directory
         """
-        profile_dir = self.get_profile_dir(profile_name)
-        sessions_dir = profile_dir / "sessions"
-        sessions_dir.mkdir(parents=True, exist_ok=True)
-
-        # Create timestamp-based folder name
-        folder_name = datetime.now().strftime("%Y-%m-%d_%H%M%S")
-        session_path = sessions_dir / folder_name
-
-        # Handle rare case of duplicate timestamps
-        if session_path.exists():
-            counter = 1
-            while session_path.exists():
-                folder_name = f"{datetime.now().strftime('%Y-%m-%d_%H%M%S')}_{counter}"
-                session_path = sessions_dir / folder_name
-                counter += 1
-
-        # Create session directories
+        session_path = self.get_session_path(profile_name, session_id)
         session_path.mkdir(parents=True, exist_ok=True)
         (session_path / "snapshots").mkdir(exist_ok=True)
+        logger.debug(f"Created session directory: {session_path}")
+        return session_path
 
-        return session_path, folder_name
-
-    def get_session_path(self, profile_name: str, session_folder: str) -> Path:
+    def get_session_path(self, profile_name: str, session_id: str) -> Path:
         """Get path to a specific session directory."""
-        return self.get_profile_dir(profile_name) / "sessions" / session_folder
+        return self.get_profile_dir(profile_name) / "sessions" / session_id
 
-    def get_audio_path(self, profile_name: str, session_folder: str) -> Path:
+    def get_session_audio_path(self, profile_name: str, session_id: str) -> Path:
         """Get path for session audio recording."""
-        return self.get_session_path(profile_name, session_folder) / "audio.webm"
+        return self.get_session_path(profile_name, session_id) / "audio.wav"
 
-    def get_transcript_path(self, profile_name: str, session_folder: str) -> Path:
-        """Get path for session transcript JSON."""
-        return self.get_session_path(profile_name, session_folder) / "transcript.json"
+    def get_session_recovery_path(self, profile_name: str, session_id: str) -> Path:
+        """Get recovery state file path for a session."""
+        return self.get_session_path(profile_name, session_id) / "recovery.json"
 
-    def get_report_path(self, profile_name: str, session_folder: str, format: str = "md") -> Path:
-        """Get path for session report."""
-        return self.get_session_path(profile_name, session_folder) / f"report.{format}"
-
-    def get_snapshot_path(self, profile_name: str, session_folder: str, timestamp_ms: int) -> Path:
+    def get_session_snapshot_path(
+        self, profile_name: str, session_id: str, snapshot_id: str
+    ) -> Path:
         """Get path for a video snapshot."""
-        session_path = self.get_session_path(profile_name, session_folder)
-        return session_path / "snapshots" / f"{timestamp_ms:09d}.jpg"
+        return (
+            self.get_session_path(profile_name, session_id)
+            / "snapshots"
+            / f"{snapshot_id}.jpg"
+        )
+
+    def save_session_snapshot(
+        self, profile_name: str, session_id: str, snapshot_id: str, data: bytes
+    ) -> Path:
+        """Save a video snapshot for a session."""
+        snapshot_path = self.get_session_snapshot_path(
+            profile_name, session_id, snapshot_id
+        )
+        snapshot_path.parent.mkdir(parents=True, exist_ok=True)
+        snapshot_path.write_bytes(data)
+        return snapshot_path
 
     def save_avatar(self, profile_name: str, filename: str, data: bytes) -> Path:
         """Save a custom avatar image."""
@@ -134,11 +134,12 @@ class FilesystemStorage:
         resume_path.write_bytes(data)
         return resume_path
 
-    def delete_session(self, profile_name: str, session_folder: str) -> bool:
+    def delete_session(self, profile_name: str, session_id: str) -> bool:
         """Delete a session directory and all its contents."""
-        session_path = self.get_session_path(profile_name, session_folder)
+        session_path = self.get_session_path(profile_name, session_id)
         if session_path.exists():
             shutil.rmtree(session_path)
+            logger.debug(f"Deleted session directory: {session_path}")
             return True
         return False
 
@@ -169,43 +170,6 @@ class FilesystemStorage:
         """Get the base data directory path."""
         return str(self.data_dir)
 
-    # Session folder management by session ID (for SessionService)
-
-    def create_session_folder(self, session_id: str) -> Path:
-        """Create session folder using session ID directly."""
-        session_dir = self.data_dir / "sessions" / session_id
-        session_dir.mkdir(parents=True, exist_ok=True)
-        (session_dir / "snapshots").mkdir(exist_ok=True)
-        return session_dir
-
-    def get_session_folder(self, session_id: str) -> str:
-        """Get session folder path by session ID."""
-        return str(self.data_dir / "sessions" / session_id)
-
-    def delete_session_folder(self, session_id: str) -> bool:
-        """Delete session folder by session ID."""
-        session_dir = self.data_dir / "sessions" / session_id
-        if session_dir.exists():
-            shutil.rmtree(session_dir)
-            return True
-        return False
-
-    def get_audio_path(self, session_id: str) -> str:
-        """Get audio file path for a session."""
-        return str(self.data_dir / "sessions" / session_id / "audio.webm")
-
-    def get_session_recovery_path(self, session_id: str) -> str:
-        """Get recovery state file path for a session (T147)."""
-        return str(self.data_dir / "sessions" / session_id / "recovery.json")
-
-    def save_snapshot(self, session_id: str, snapshot_id: str, data: bytes) -> str:
-        """Save a video snapshot for a session."""
-        snapshot_dir = self.data_dir / "sessions" / session_id / "snapshots"
-        snapshot_dir.mkdir(parents=True, exist_ok=True)
-        snapshot_path = snapshot_dir / f"{snapshot_id}.jpg"
-        snapshot_path.write_bytes(data)
-        return str(snapshot_path)
-
     def delete_file(self, file_path: str) -> bool:
         """Delete a file by path."""
         path = Path(file_path)
@@ -219,7 +183,9 @@ class FilesystemStorage:
         sessions_dir = self.get_profile_dir(profile_name) / "sessions"
         if not sessions_dir.exists():
             return []
-        return sorted([d.name for d in sessions_dir.iterdir() if d.is_dir()], reverse=True)
+        return sorted(
+            [d.name for d in sessions_dir.iterdir() if d.is_dir()], reverse=True
+        )
 
     def _sanitize_name(self, name: str) -> str:
         """Sanitize a name for use as a directory/file name."""
