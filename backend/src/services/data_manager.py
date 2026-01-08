@@ -2,15 +2,16 @@
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Optional
-from sqlalchemy import select, delete, func
+
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.models.session import InterviewSession, SessionStatus
-from src.models.transcript import SessionTranscript
-from src.models.snapshot import VideoSnapshot
 from src.models.report import PerformanceReport
+from src.models.session import InterviewSession, SessionStatus
+from src.models.snapshot import VideoSnapshot
+from src.models.transcript import SessionTranscript
 from src.models.user_profile import UserProfile
 from src.storage.filesystem import FilesystemStorage
 
@@ -20,6 +21,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class DeletionResult:
     """Result of a bulk deletion operation."""
+
     sessions_deleted: int
     transcripts_deleted: int
     snapshots_deleted: int
@@ -31,6 +33,7 @@ class DeletionResult:
 @dataclass
 class StorageUsage:
     """Storage usage statistics for a profile."""
+
     profile_id: str
     profile_name: str
     session_count: int
@@ -103,12 +106,27 @@ class DataManager:
 
                 # Delete session folder from filesystem
                 try:
-                    folder_path = self.storage.get_session_folder(session_id)
-                    if self.storage.delete_session_folder(session_id):
+                    # Get profile name for the session
+                    profile_result = await self.db.execute(
+                        select(UserProfile.name)
+                        .join(
+                            InterviewSession,
+                            InterviewSession.profile_id == UserProfile.id,
+                        )
+                        .where(InterviewSession.id == session_id)
+                    )
+                    profile_name = profile_result.scalar_one_or_none()
+                    if profile_name and self.storage.delete_session(
+                        profile_name, session_id
+                    ):
                         # Estimate freed storage (rough estimate)
-                        result.storage_freed_bytes += 50 * 1024 * 1024  # Assume ~50MB per session
+                        result.storage_freed_bytes += (
+                            50 * 1024 * 1024
+                        )  # Assume ~50MB per session
                 except Exception as e:
-                    result.errors.append(f"Failed to delete session folder {session_id}: {e}")
+                    result.errors.append(
+                        f"Failed to delete session folder {session_id}: {e}"
+                    )
 
                 # Delete session record
                 session = await self.db.execute(
@@ -141,7 +159,7 @@ class DataManager:
         Returns:
             DeletionResult with counts
         """
-        cutoff_date = datetime.now(timezone.utc) - timedelta(days=older_than_days)
+        cutoff_date = datetime.now(UTC) - timedelta(days=older_than_days)
 
         # Find matching sessions
         query = select(InterviewSession).where(
@@ -153,11 +171,13 @@ class DataManager:
 
         if keep_completed:
             query = query.where(
-                InterviewSession.status.in_([
-                    SessionStatus.ABANDONED,
-                    SessionStatus.ACTIVE,  # Stuck sessions
-                    SessionStatus.PAUSED,  # Stuck sessions
-                ])
+                InterviewSession.status.in_(
+                    [
+                        SessionStatus.ABANDONED,
+                        SessionStatus.ACTIVE,  # Stuck sessions
+                        SessionStatus.PAUSED,  # Stuck sessions
+                    ]
+                )
             )
 
         result = await self.db.execute(query)
@@ -220,9 +240,9 @@ class DataManager:
 
         # Get session count
         count_result = await self.db.execute(
-            select(func.count()).select_from(InterviewSession).where(
-                InterviewSession.profile_id == profile_id
-            )
+            select(func.count())
+            .select_from(InterviewSession)
+            .where(InterviewSession.profile_id == profile_id)
         )
         session_count = count_result.scalar() or 0
 
@@ -279,7 +299,7 @@ class DataManager:
         Returns:
             DeletionResult with counts
         """
-        cutoff_time = datetime.now(timezone.utc) - timedelta(hours=older_than_hours)
+        cutoff_time = datetime.now(UTC) - timedelta(hours=older_than_hours)
 
         # Find stuck sessions
         query = select(InterviewSession).where(
@@ -293,7 +313,7 @@ class DataManager:
         # Mark as abandoned first
         for session in sessions:
             session.status = SessionStatus.ABANDONED
-            session.ended_at = datetime.now(timezone.utc)
+            session.ended_at = datetime.now(UTC)
 
         await self.db.commit()
 

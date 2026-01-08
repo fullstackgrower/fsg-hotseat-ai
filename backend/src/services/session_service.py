@@ -6,15 +6,17 @@ import logging
 import os
 import shutil
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Optional
 from uuid import uuid4
-from sqlalchemy import select, func
+
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.models.session import InterviewSession, SessionPhase, SessionStatus
-from src.models.transcript import SessionTranscript
 from src.models.snapshot import VideoSnapshot
+from src.models.transcript import SessionTranscript
+from src.models.user_profile import UserProfile
 from src.storage.filesystem import FilesystemStorage
 
 logger = logging.getLogger(__name__)
@@ -29,6 +31,7 @@ AUTO_SAVE_INTERVAL_SECONDS = 30
 @dataclass
 class DiskSpaceInfo:
     """Information about available disk space."""
+
     total_bytes: int
     available_bytes: int
     used_bytes: int
@@ -39,6 +42,7 @@ class DiskSpaceInfo:
 @dataclass
 class SessionRecoveryInfo:
     """Information about a recoverable session."""
+
     session_id: str
     profile_id: str
     started_at: datetime
@@ -57,6 +61,24 @@ class SessionService:
         self.storage = storage or FilesystemStorage()
         self._snapshot_capture = None
         self._auto_save_tasks: dict[str, asyncio.Task] = {}
+
+    async def _get_profile_name(self, profile_id: str) -> str:
+        """Get profile name from profile_id."""
+        result = await self.db.execute(
+            select(UserProfile.name).where(UserProfile.id == profile_id)
+        )
+        name = result.scalar_one_or_none()
+        return name or "unknown"
+
+    async def _get_session_profile_name(self, session_id: str) -> str:
+        """Get profile name for a session."""
+        result = await self.db.execute(
+            select(UserProfile.name)
+            .join(InterviewSession, InterviewSession.profile_id == UserProfile.id)
+            .where(InterviewSession.id == session_id)
+        )
+        name = result.scalar_one_or_none()
+        return name or "unknown"
 
     async def check_disk_space(self) -> DiskSpaceInfo:
         """Check available disk space before starting a session (T145).
@@ -117,8 +139,11 @@ class SessionService:
         """Create a new interview session."""
         session_id = str(uuid4())
 
-        # Create filesystem storage for session
-        self.storage.create_session_folder(session_id)
+        # Get profile name for filesystem storage
+        profile_name = await self._get_profile_name(profile_id)
+
+        # Create filesystem storage for session under profile directory
+        self.storage.create_session_directory(profile_name, session_id)
 
         session = InterviewSession(
             id=session_id,
@@ -130,7 +155,7 @@ class SessionService:
             grading_scale=grading_scale,
             phase=SessionPhase.GREETING,
             status=SessionStatus.CREATED,
-            started_at=datetime.now(timezone.utc),
+            started_at=datetime.now(UTC),
         )
         self.db.add(session)
 
@@ -164,8 +189,10 @@ class SessionService:
         query = select(InterviewSession).where(
             InterviewSession.profile_id == profile_id
         )
-        count_query = select(func.count()).select_from(InterviewSession).where(
-            InterviewSession.profile_id == profile_id
+        count_query = (
+            select(func.count())
+            .select_from(InterviewSession)
+            .where(InterviewSession.profile_id == profile_id)
         )
 
         if status:
@@ -197,7 +224,7 @@ class SessionService:
 
         session.status = SessionStatus.ACTIVE
         session.phase = SessionPhase.GREETING
-        session.started_at = datetime.now(timezone.utc)
+        session.started_at = datetime.now(UTC)
 
         await self.db.commit()
         await self.db.refresh(session)
@@ -244,7 +271,7 @@ class SessionService:
 
         session.status = SessionStatus.COMPLETED
         session.phase = SessionPhase.CLOSING
-        session.ended_at = datetime.now(timezone.utc)
+        session.ended_at = datetime.now(UTC)
 
         await self.db.commit()
         await self.db.refresh(session)
@@ -260,7 +287,7 @@ class SessionService:
             return None
 
         session.status = SessionStatus.ABANDONED
-        session.ended_at = datetime.now(timezone.utc)
+        session.ended_at = datetime.now(UTC)
 
         await self.db.commit()
         await self.db.refresh(session)
@@ -306,8 +333,9 @@ class SessionService:
         if not session:
             return False
 
-        # Delete filesystem storage
-        self.storage.delete_session_folder(session_id)
+        # Get profile name and delete filesystem storage
+        profile_name = await self._get_session_profile_name(session_id)
+        self.storage.delete_session(profile_name, session_id)
 
         await self.db.delete(session)
         await self.db.commit()
@@ -317,18 +345,22 @@ class SessionService:
         """Get all active sessions (for recovery on startup)."""
         result = await self.db.execute(
             select(InterviewSession).where(
-                InterviewSession.status.in_([SessionStatus.ACTIVE, SessionStatus.PAUSED])
+                InterviewSession.status.in_(
+                    [SessionStatus.ACTIVE, SessionStatus.PAUSED]
+                )
             )
         )
         return list(result.scalars().all())
 
-    def get_session_folder(self, session_id: str) -> str:
+    async def get_session_folder(self, session_id: str) -> str:
         """Get the filesystem path for a session's data."""
-        return self.storage.get_session_folder(session_id)
+        profile_name = await self._get_session_profile_name(session_id)
+        return str(self.storage.get_session_path(profile_name, session_id))
 
-    def get_audio_path(self, session_id: str) -> str:
+    async def get_audio_path(self, session_id: str) -> str:
         """Get the path for session audio recording."""
-        return self.storage.get_audio_path(session_id)
+        profile_name = await self._get_session_profile_name(session_id)
+        return str(self.storage.get_session_audio_path(profile_name, session_id))
 
     async def capture_video_frame(
         self, session_id: str, frame_data: bytes, frame_number: int = 0
@@ -353,17 +385,20 @@ class SessionService:
         try:
             # Create snapshot record
             snapshot_id = str(uuid4())
-            timestamp = datetime.now(timezone.utc)
+            timestamp = datetime.now(UTC)
 
-            # Save frame to filesystem
-            snapshot_path = self.storage.save_snapshot(session_id, snapshot_id, frame_data)
+            # Get profile name and save frame to filesystem
+            profile_name = await self._get_session_profile_name(session_id)
+            snapshot_path = self.storage.save_session_snapshot(
+                profile_name, session_id, snapshot_id, frame_data
+            )
 
             # Create database record
             snapshot = VideoSnapshot(
                 id=snapshot_id,
                 session_id=session_id,
                 timestamp=timestamp,
-                file_path=snapshot_path,
+                file_path=str(snapshot_path),
                 frame_number=frame_number,
             )
             self.db.add(snapshot)
@@ -480,16 +515,21 @@ class SessionService:
                 "phase": session.phase.value if session.phase else None,
                 "status": session.status.value if session.status else None,
                 "question_count": session.question_count,
-                "started_at": session.started_at.isoformat() if session.started_at else None,
+                "started_at": (
+                    session.started_at.isoformat() if session.started_at else None
+                ),
                 "video_enabled": session.video_enabled,
                 "duration_minutes": session.duration_minutes,
-                "last_saved_at": datetime.now(timezone.utc).isoformat(),
+                "last_saved_at": datetime.now(UTC).isoformat(),
                 "transcript_entries": transcript.entries if transcript else [],
             }
 
-            # Save to filesystem
-            recovery_path = self.storage.get_session_recovery_path(session_id)
-            os.makedirs(os.path.dirname(recovery_path), exist_ok=True)
+            # Save to filesystem under profile directory
+            profile_name = await self._get_session_profile_name(session_id)
+            recovery_path = self.storage.get_session_recovery_path(
+                profile_name, session_id
+            )
+            recovery_path.parent.mkdir(parents=True, exist_ok=True)
 
             with open(recovery_path, "w") as f:
                 json.dump(state, f, indent=2)
@@ -536,33 +576,43 @@ class SessionService:
         """
         recoverable = []
 
-        # Find sessions in active/paused state
-        query = select(InterviewSession).where(
-            InterviewSession.status.in_([SessionStatus.ACTIVE, SessionStatus.PAUSED])
+        # Find sessions in active/paused state with profile names
+        query = (
+            select(InterviewSession, UserProfile.name)
+            .join(UserProfile, InterviewSession.profile_id == UserProfile.id)
+            .where(
+                InterviewSession.status.in_(
+                    [SessionStatus.ACTIVE, SessionStatus.PAUSED]
+                )
+            )
         )
 
         if profile_id:
             query = query.where(InterviewSession.profile_id == profile_id)
 
         result = await self.db.execute(query)
-        sessions = result.scalars().all()
+        rows = result.all()
 
-        for session in sessions:
+        for session, profile_name in rows:
             # Check for recovery file
-            recovery_path = self.storage.get_session_recovery_path(session.id)
+            recovery_path = self.storage.get_session_recovery_path(
+                profile_name, session.id
+            )
             last_saved_at = session.started_at
 
-            if os.path.exists(recovery_path):
+            if recovery_path.exists():
                 try:
-                    with open(recovery_path, "r") as f:
+                    with open(recovery_path) as f:
                         state = json.load(f)
-                    last_saved_at = datetime.fromisoformat(state.get("last_saved_at", ""))
+                    last_saved_at = datetime.fromisoformat(
+                        state.get("last_saved_at", "")
+                    )
                 except Exception:
                     pass
 
             # Check for audio file
-            audio_path = self.storage.get_audio_path(session.id)
-            has_audio = os.path.exists(audio_path)
+            audio_path = self.storage.get_session_audio_path(profile_name, session.id)
+            has_audio = audio_path.exists()
 
             # Check for transcript
             transcript_result = await self.db.execute(
@@ -571,7 +621,9 @@ class SessionService:
                 )
             )
             transcript = transcript_result.scalar_one_or_none()
-            has_transcript = transcript is not None and len(transcript.entries or []) > 0
+            has_transcript = (
+                transcript is not None and len(transcript.entries or []) > 0
+            )
 
             recoverable.append(
                 SessionRecoveryInfo(
@@ -601,12 +653,13 @@ class SessionService:
         if not session:
             return None
 
-        # Check for recovery file
-        recovery_path = self.storage.get_session_recovery_path(session_id)
+        # Get profile name and check for recovery file
+        profile_name = await self._get_session_profile_name(session_id)
+        recovery_path = self.storage.get_session_recovery_path(profile_name, session_id)
 
-        if os.path.exists(recovery_path):
+        if recovery_path.exists():
             try:
-                with open(recovery_path, "r") as f:
+                with open(recovery_path) as f:
                     state = json.load(f)
 
                 # Restore transcript if available
@@ -641,8 +694,11 @@ class SessionService:
             session_id: Session ID
         """
         try:
-            recovery_path = self.storage.get_session_recovery_path(session_id)
-            if os.path.exists(recovery_path):
-                os.remove(recovery_path)
+            profile_name = await self._get_session_profile_name(session_id)
+            recovery_path = self.storage.get_session_recovery_path(
+                profile_name, session_id
+            )
+            if recovery_path.exists():
+                recovery_path.unlink()
         except Exception as e:
             logger.warning(f"Failed to cleanup recovery file: {e}")

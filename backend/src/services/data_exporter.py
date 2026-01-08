@@ -6,20 +6,21 @@ import os
 import shutil
 import tempfile
 import zipfile
-from dataclasses import dataclass, asdict
-from datetime import datetime, timezone
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Optional
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.models.session import InterviewSession
-from src.models.transcript import SessionTranscript
-from src.models.snapshot import VideoSnapshot
-from src.models.report import PerformanceReport
-from src.models.user_profile import UserProfile
 from src.models.job_description import JobDescription
 from src.models.persona import InterviewerPersona
+from src.models.report import PerformanceReport
+from src.models.session import InterviewSession
+from src.models.snapshot import VideoSnapshot
+from src.models.transcript import SessionTranscript
+from src.models.user_profile import UserProfile
 from src.storage.filesystem import FilesystemStorage
 
 logger = logging.getLogger(__name__)
@@ -28,6 +29,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class ExportResult:
     """Result of an export operation."""
+
     success: bool
     file_path: Optional[str]
     file_size_bytes: int
@@ -38,6 +40,7 @@ class ExportResult:
 @dataclass
 class ImportResult:
     """Result of an import operation."""
+
     success: bool
     profile_id: Optional[str]
     sessions_imported: int
@@ -47,6 +50,7 @@ class ImportResult:
 @dataclass
 class ExportMetadata:
     """Metadata stored in export archive."""
+
     version: str
     exported_at: str
     profile_name: str
@@ -119,47 +123,63 @@ class DataExporter:
                     "preferences": profile.preferences,
                     "resume_text": profile.resume_text,
                     "resume_skills": profile.resume_skills,
-                    "created_at": profile.created_at.isoformat() if profile.created_at else None,
+                    "created_at": (
+                        profile.created_at.isoformat() if profile.created_at else None
+                    ),
                 }
 
                 # Export job descriptions
                 jobs_result = await self.db.execute(
-                    select(JobDescription).where(JobDescription.profile_id == profile_id)
+                    select(JobDescription).where(
+                        JobDescription.profile_id == profile_id
+                    )
                 )
                 jobs = jobs_result.scalars().all()
                 jobs_data = []
                 for job in jobs:
-                    jobs_data.append({
-                        "id": job.id,
-                        "raw_text": job.raw_text,
-                        "title": job.title,
-                        "company": job.company,
-                        "seniority_level": job.seniority_level,
-                        "extracted_requirements": job.extracted_requirements,
-                        "key_skills": job.key_skills,
-                        "question_themes": job.question_themes,
-                        "skill_match_cache": job.skill_match_cache,
-                        "created_at": job.created_at.isoformat() if job.created_at else None,
-                    })
+                    jobs_data.append(
+                        {
+                            "id": job.id,
+                            "raw_text": job.raw_text,
+                            "title": job.title,
+                            "company": job.company,
+                            "seniority_level": job.seniority_level,
+                            "extracted_requirements": job.extracted_requirements,
+                            "key_skills": job.key_skills,
+                            "question_themes": job.question_themes,
+                            "skill_match_cache": job.skill_match_cache,
+                            "created_at": (
+                                job.created_at.isoformat() if job.created_at else None
+                            ),
+                        }
+                    )
 
                 # Export personas
                 personas_result = await self.db.execute(
-                    select(InterviewerPersona).where(InterviewerPersona.profile_id == profile_id)
+                    select(InterviewerPersona).where(
+                        InterviewerPersona.profile_id == profile_id
+                    )
                 )
                 personas = personas_result.scalars().all()
                 personas_data = []
                 for persona in personas:
-                    personas_data.append({
-                        "id": persona.id,
-                        "name": persona.name,
-                        "gender": persona.gender,
-                        "role": persona.role,
-                        "voice_model": persona.voice_model,
-                        "company": persona.company,
-                        "style_notes": persona.style_notes,
-                        "is_template": persona.is_template,
-                        "created_at": persona.created_at.isoformat() if persona.created_at else None,
-                    })
+                    personas_data.append(
+                        {
+                            "id": persona.id,
+                            "name": persona.name,
+                            "gender": persona.gender,
+                            "role": persona.role,
+                            "voice_model": persona.voice_model,
+                            "company": persona.company,
+                            "style_notes": persona.style_notes,
+                            "is_template": persona.is_template,
+                            "created_at": (
+                                persona.created_at.isoformat()
+                                if persona.created_at
+                                else None
+                            ),
+                        }
+                    )
 
                 # Export sessions
                 sessions_data = []
@@ -170,6 +190,7 @@ class DataExporter:
                     session_data = await self._export_session(
                         session,
                         sessions_dir / session.id,
+                        profile_name=profile.name,
                         include_audio=include_audio,
                         include_snapshots=include_snapshots,
                     )
@@ -178,7 +199,7 @@ class DataExporter:
                 # Create metadata
                 metadata = ExportMetadata(
                     version=self.EXPORT_VERSION,
-                    exported_at=datetime.now(timezone.utc).isoformat(),
+                    exported_at=datetime.now(UTC).isoformat(),
                     profile_name=profile.name,
                     session_count=len(sessions),
                     app_version=self.APP_VERSION,
@@ -202,7 +223,8 @@ class DataExporter:
                     safe_name = profile.name.replace(" ", "_").replace("/", "_")
                     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
                     output_path = str(
-                        Path(self.storage.get_base_path()) / f"export_{safe_name}_{timestamp}.zip"
+                        Path(self.storage.get_base_path())
+                        / f"export_{safe_name}_{timestamp}.zip"
                     )
 
                 with zipfile.ZipFile(output_path, "w", zipfile.ZIP_DEFLATED) as zipf:
@@ -234,6 +256,7 @@ class DataExporter:
         self,
         session: InterviewSession,
         output_dir: Path,
+        profile_name: str,
         include_audio: bool,
         include_snapshots: bool,
     ) -> dict:
@@ -242,6 +265,7 @@ class DataExporter:
         Args:
             session: Session to export
             output_dir: Directory to export to
+            profile_name: Name of the profile (for storage paths)
             include_audio: Include audio files
             include_snapshots: Include snapshot images
 
@@ -258,15 +282,15 @@ class DataExporter:
             "status": session.status,
             "question_count": session.question_count,
             "duration_minutes": session.duration_minutes,
-            "started_at": session.started_at.isoformat() if session.started_at else None,
+            "started_at": (
+                session.started_at.isoformat() if session.started_at else None
+            ),
             "ended_at": session.ended_at.isoformat() if session.ended_at else None,
         }
 
         # Export transcript
         transcript_result = await self.db.execute(
-            select(SessionTranscript).where(
-                SessionTranscript.session_id == session.id
-            )
+            select(SessionTranscript).where(SessionTranscript.session_id == session.id)
         )
         transcript = transcript_result.scalar_one_or_none()
         if transcript:
@@ -276,9 +300,7 @@ class DataExporter:
 
         # Export report
         report_result = await self.db.execute(
-            select(PerformanceReport).where(
-                PerformanceReport.session_id == session.id
-            )
+            select(PerformanceReport).where(PerformanceReport.session_id == session.id)
         )
         report = report_result.scalar_one_or_none()
         if report:
@@ -293,13 +315,15 @@ class DataExporter:
                 "recommendations": report.recommendations,
                 "feedback_items": report.feedback_items,
                 "qa_details": report.qa_details,
-                "generated_at": report.generated_at.isoformat() if report.generated_at else None,
+                "generated_at": (
+                    report.generated_at.isoformat() if report.generated_at else None
+                ),
             }
 
         # Copy audio file
         if include_audio:
-            audio_path = self.storage.get_audio_path(session.id)
-            if os.path.exists(audio_path):
+            audio_path = self.storage.get_session_audio_path(profile_name, session.id)
+            if audio_path.exists():
                 shutil.copy2(audio_path, output_dir / "audio.webm")
                 session_data["has_audio"] = True
 
@@ -359,17 +383,21 @@ class DataExporter:
                         errors=["Invalid export archive: missing manifest.json"],
                     )
 
-                with open(manifest_path, "r") as f:
+                with open(manifest_path) as f:
                     manifest = json.load(f)
 
                 # Check version compatibility
                 export_version = manifest.get("metadata", {}).get("version", "0.0")
                 if export_version != self.EXPORT_VERSION:
-                    errors.append(f"Warning: Export version {export_version} may not be fully compatible")
+                    errors.append(
+                        f"Warning: Export version {export_version} may not be fully compatible"
+                    )
 
                 # Import or find profile
                 profile_data = manifest.get("profile", {})
-                profile_name = new_profile_name or profile_data.get("name", "Imported Profile")
+                profile_name = new_profile_name or profile_data.get(
+                    "name", "Imported Profile"
+                )
 
                 if merge_with_existing:
                     # Find existing profile by name
@@ -389,7 +417,9 @@ class DataExporter:
                     if profile_data.get("target_role"):
                         preferences["target_role"] = profile_data["target_role"]
                     if profile_data.get("experience_level"):
-                        preferences["experience_level"] = profile_data["experience_level"]
+                        preferences["experience_level"] = profile_data[
+                            "experience_level"
+                        ]
 
                     # Create profile directory
                     profile_dir = self.storage.create_profile_directories(profile_name)
@@ -410,6 +440,7 @@ class DataExporter:
                 personas_data = manifest.get("personas", [])
                 for persona_data in personas_data:
                     from uuid import uuid4
+
                     old_id = persona_data.get("id")
                     new_id = str(uuid4())
                     persona_id_map[old_id] = new_id
@@ -432,6 +463,7 @@ class DataExporter:
                 jobs_data = manifest.get("jobs", [])
                 for job_data in jobs_data:
                     from uuid import uuid4
+
                     old_id = job_data.get("id")
                     new_id = str(uuid4())
                     job_id_map[old_id] = new_id
@@ -443,7 +475,9 @@ class DataExporter:
                         title=job_data.get("title"),
                         company=job_data.get("company"),
                         seniority_level=job_data.get("seniority_level"),
-                        extracted_requirements=job_data.get("extracted_requirements", {}),
+                        extracted_requirements=job_data.get(
+                            "extracted_requirements", {}
+                        ),
                         key_skills=job_data.get("key_skills", []),
                         question_themes=job_data.get("question_themes", []),
                         skill_match_cache=job_data.get("skill_match_cache"),
@@ -462,13 +496,16 @@ class DataExporter:
                         await self._import_session(
                             session_data,
                             profile.id,
+                            profile.name,
                             sessions_dir / session_data["id"],
                             persona_id_map=persona_id_map,
                             job_id_map=job_id_map,
                         )
                         imported_count += 1
                     except Exception as e:
-                        errors.append(f"Failed to import session {session_data.get('id')}: {e}")
+                        errors.append(
+                            f"Failed to import session {session_data.get('id')}: {e}"
+                        )
 
                 await self.db.commit()
 
@@ -492,6 +529,7 @@ class DataExporter:
         self,
         session_data: dict,
         profile_id: str,
+        profile_name: str,
         session_dir: Path,
         persona_id_map: dict = None,
         job_id_map: dict = None,
@@ -501,6 +539,7 @@ class DataExporter:
         Args:
             session_data: Session data from manifest
             profile_id: Target profile ID
+            profile_name: Target profile name (for storage paths)
             session_dir: Directory containing session files
             persona_id_map: Mapping of old persona IDs to new IDs
             job_id_map: Mapping of old job IDs to new IDs
@@ -522,15 +561,13 @@ class DataExporter:
         new_persona_id = persona_id_map.get(old_persona_id, old_persona_id)
         new_job_id = job_id_map.get(old_job_id) if old_job_id else None
 
-        # Create session folder path
-        session_folder = datetime.now().strftime("%Y-%m-%d_%H%M%S")
-
+        # Use session_id as folder name (consistent with new storage structure)
         session = InterviewSession(
             id=new_session_id,
             profile_id=profile_id,
             persona_id=new_persona_id,
             job_description_id=new_job_id,
-            session_folder=session_folder,
+            session_folder=new_session_id,
             question_count=session_data.get("question_count", 0),
             duration_minutes=session_data.get("duration_minutes", 30),
             phase=session_data.get("phase", "completed"),
@@ -541,19 +578,19 @@ class DataExporter:
         if session_data.get("started_at"):
             session.started_at = datetime.fromisoformat(session_data["started_at"])
         else:
-            session.started_at = datetime.now(timezone.utc)
+            session.started_at = datetime.now(UTC)
         if session_data.get("ended_at"):
             session.ended_at = datetime.fromisoformat(session_data["ended_at"])
 
         self.db.add(session)
 
-        # Create session folder
-        self.storage.create_session_folder(new_session_id)
+        # Create session directory using profile-based storage
+        self.storage.create_session_directory(profile_name, new_session_id)
 
         # Import transcript
         transcript_path = session_dir / "transcript.json"
         if transcript_path.exists():
-            with open(transcript_path, "r") as f:
+            with open(transcript_path) as f:
                 entries = json.load(f)
 
             transcript = SessionTranscript(
@@ -579,14 +616,20 @@ class DataExporter:
                 recommendations=report_data.get("recommendations", []),
                 feedback_items=report_data.get("feedback_items", []),
                 qa_details=report_data.get("qa_details", []),
-                generated_at=datetime.fromisoformat(report_data["generated_at"]) if report_data.get("generated_at") else datetime.now(timezone.utc),
+                generated_at=(
+                    datetime.fromisoformat(report_data["generated_at"])
+                    if report_data.get("generated_at")
+                    else datetime.now(UTC)
+                ),
             )
             self.db.add(report)
 
         # Copy audio file
         audio_path = session_dir / "audio.webm"
         if audio_path.exists():
-            dest_path = self.storage.get_audio_path(new_session_id)
+            dest_path = self.storage.get_session_audio_path(
+                profile_name, new_session_id
+            )
             shutil.copy2(audio_path, dest_path)
 
         # Copy snapshots
@@ -597,10 +640,12 @@ class DataExporter:
                     snapshot_id = str(uuid4())
                     frame_number = int(snapshot_file.stem)
 
-                    # Copy file
-                    dest_path = self.storage.save_snapshot(
+                    # Copy file using profile-based storage
+                    snapshot_name = f"frame_{frame_number:04d}"
+                    dest_path = self.storage.save_session_snapshot(
+                        profile_name,
                         new_session_id,
-                        snapshot_id,
+                        snapshot_name,
                         snapshot_file.read_bytes(),
                     )
 
@@ -608,7 +653,7 @@ class DataExporter:
                     snapshot = VideoSnapshot(
                         id=snapshot_id,
                         session_id=new_session_id,
-                        file_path=dest_path,
+                        file_path=str(dest_path),
                         frame_number=frame_number,
                     )
                     self.db.add(snapshot)

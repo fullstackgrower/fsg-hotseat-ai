@@ -12,8 +12,8 @@ from uuid import uuid4
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..models import VideoSnapshot, InterviewSession
-from ..storage.filesystem import get_storage_path
+from ..models import InterviewSession, UserProfile, VideoSnapshot
+from ..storage.filesystem import storage as fs_storage
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +52,7 @@ class SnapshotCapture:
         self._is_capturing = False
         self._frame_number = 0
         self._current_session_id: Optional[str] = None
+        self._current_profile_name: Optional[str] = None
         self._session_start_time: Optional[datetime] = None
 
     async def start_capture(self, session_id: str) -> bool:
@@ -67,7 +68,7 @@ class SnapshotCapture:
             logger.warning("Snapshot capture already in progress")
             return False
 
-        # Verify session exists
+        # Verify session exists and get profile name
         result = await self.db.execute(
             select(InterviewSession).where(InterviewSession.id == session_id)
         )
@@ -76,7 +77,17 @@ class SnapshotCapture:
             logger.error(f"Session not found: {session_id}")
             return False
 
+        # Get profile name for storage path
+        profile_result = await self.db.execute(
+            select(UserProfile.name).where(UserProfile.id == session.profile_id)
+        )
+        profile_name = profile_result.scalar_one_or_none()
+        if not profile_name:
+            logger.error(f"Profile not found for session: {session_id}")
+            return False
+
         self._current_session_id = session_id
+        self._current_profile_name = profile_name
         self._frame_number = 0
         self._is_capturing = True
         self._session_start_time = datetime.utcnow()
@@ -100,6 +111,7 @@ class SnapshotCapture:
 
         captured = self._frame_number
         self._current_session_id = None
+        self._current_profile_name = None
         self._frame_number = 0
         self._session_start_time = None
 
@@ -115,7 +127,11 @@ class SnapshotCapture:
         Returns:
             CapturedSnapshot if successful, None otherwise
         """
-        if not self._is_capturing or not self._current_session_id:
+        if (
+            not self._is_capturing
+            or not self._current_session_id
+            or not self._current_profile_name
+        ):
             return None
 
         if self._frame_number >= self.max_snapshots:
@@ -135,18 +151,14 @@ class SnapshotCapture:
                 # Fallback: estimate from frame number (5 second intervals)
                 timestamp_ms = self._frame_number * 5000
 
-            # Get storage path for snapshots
-            storage_path = get_storage_path()
-            snapshot_dir = storage_path / "snapshots" / self._current_session_id
-            snapshot_dir.mkdir(parents=True, exist_ok=True)
-
-            # Save frame to file
-            file_name = f"frame_{self._frame_number:04d}.jpg"
-            file_path = snapshot_dir / file_name
-
-            # Write frame data
-            with open(file_path, "wb") as f:
-                f.write(frame_data)
+            # Save frame using profile-based storage
+            snapshot_name = f"frame_{self._frame_number:04d}"
+            file_path = fs_storage.save_session_snapshot(
+                self._current_profile_name,
+                self._current_session_id,
+                snapshot_name,
+                frame_data,
+            )
 
             # Create database record
             snapshot = VideoSnapshot(
@@ -173,7 +185,9 @@ class SnapshotCapture:
             logger.error(f"Failed to capture frame: {e}")
             return None
 
-    async def capture_base64_frame(self, base64_data: str) -> Optional[CapturedSnapshot]:
+    async def capture_base64_frame(
+        self, base64_data: str
+    ) -> Optional[CapturedSnapshot]:
         """Capture a frame from base64-encoded data.
 
         Args:
@@ -235,15 +249,9 @@ class SnapshotCapture:
 
         await self.db.commit()
 
-        # Try to clean up empty directory
-        try:
-            storage_path = get_storage_path()
-            snapshot_dir = storage_path / "snapshots" / session_id
-            if snapshot_dir.exists() and not any(snapshot_dir.iterdir()):
-                snapshot_dir.rmdir()
-        except Exception as e:
-            logger.debug(f"Cleanup error removing empty snapshot dir: {e}")
-            pass
+        # Note: Session directory cleanup is handled by session deletion
+        # No need to manually clean up snapshot dir here since it's under
+        # the session folder which gets deleted when session is deleted
 
         return len(snapshots)
 
