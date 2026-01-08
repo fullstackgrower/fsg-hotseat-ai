@@ -23,13 +23,12 @@ PROGRESS_UPDATE_INTERVAL = 0.5  # Seconds between progress updates
 
 
 class ModelType(str, Enum):
-    """Types of AI models."""
+    """Types of AI models (file-based downloads only)."""
 
     WHISPER = "whisper"
-    LLM = "llm"  # Default LLM (Qwen)
-    LLM_GEMMA = "llm_gemma"  # Alternative LLM (Gemma 3)
     TTS_AMY = "tts_amy"
     TTS_JOE = "tts_joe"
+    # Note: LLM models are managed via Ollama (see LLMModel enum)
 
 
 # Available LLM models for user selection
@@ -68,7 +67,7 @@ class ModelInfo:
     config_filename: Optional[str] = None
 
 
-# Model definitions
+# Model definitions (file-based models only; LLMs are via Ollama)
 MODELS = {
     ModelType.WHISPER: ModelInfo(
         name="Whisper Small",
@@ -77,20 +76,6 @@ MODELS = {
         filename="whisper-small.bin",
         size_bytes=466_000_000,
         sha256="1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
-    ),
-    ModelType.LLM: ModelInfo(
-        name="Qwen2.5-3B Instruct",
-        type=ModelType.LLM,
-        url="https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf",
-        filename="qwen2.5-3b-instruct-q4_k_m.gguf",
-        size_bytes=2_000_000_000,
-    ),
-    ModelType.LLM_GEMMA: ModelInfo(
-        name="Gemma 3 4B",
-        type=ModelType.LLM_GEMMA,
-        url="",  # Downloaded via Ollama, not direct file
-        filename="",  # Managed by Ollama
-        size_bytes=3_000_000_000,  # Approximate
     ),
     ModelType.TTS_AMY: ModelInfo(
         name="Piper Amy (Female)",
@@ -805,9 +790,7 @@ class ModelManager:
                 if model_type not in results:
                     results[model_type] = self.is_downloaded(model_type)
 
-            # LLM models are handled separately via Ollama (not in this method)
-            results[ModelType.LLM] = self.is_downloaded(ModelType.LLM)
-            results[ModelType.LLM_GEMMA] = True  # Managed by Ollama
+            # Note: LLM models are handled separately via Ollama (not in this method)
 
         finally:
             self._is_downloading = False
@@ -856,8 +839,6 @@ class ModelManager:
         # Initialize all models as pending
         models_to_download = []
         for model_type in ModelType:
-            if model_type in [ModelType.LLM, ModelType.LLM_GEMMA]:
-                continue  # Skip Ollama-managed models
             if not self.is_downloaded(model_type) or force:
                 self._update_progress(
                     model_type, "pending", 0, MODELS[model_type].size_bytes
@@ -879,10 +860,7 @@ class ModelManager:
             # Fill in already-downloaded models
             for model_type in ModelType:
                 if model_type not in results:
-                    results[model_type] = (
-                        self.is_downloaded(model_type)
-                        or model_type == ModelType.LLM_GEMMA
-                    )
+                    results[model_type] = self.is_downloaded(model_type)
 
         finally:
             self._is_downloading = False
