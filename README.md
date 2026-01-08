@@ -129,7 +129,12 @@ cd fsg-hotseat-ai
 
 # Start Ollama and pull models
 ollama serve  # In one terminal
-ollama pull gemma2:9b && ollama pull qwen2.5:7b  # In another
+
+# In another terminal, pull models:
+# Option A: Higher quality (recommended)
+ollama pull gemma2:9b && ollama pull qwen2.5:7b
+# Option B: Faster, lower memory
+ollama pull gemma3:4b && ollama pull qwen2.5:3b
 
 # Backend setup (in new terminal)
 cd backend

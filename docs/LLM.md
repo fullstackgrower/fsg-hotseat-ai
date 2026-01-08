@@ -34,24 +34,42 @@ All AI processing happens locally. No data is sent to external services.
 
 ### Model Selection
 
-HotSeatAI uses two primary LLM models optimized for different tasks:
+HotSeatAI uses two LLM models optimized for different tasks. Choose based on your hardware:
 
-#### Gemma 2 (9B) - Primary Model
-- **Size**: ~5 GB
-- **Use Cases**:
-  - Question generation
-  - Answer evaluation
-  - Report generation
-  - Resume analysis
-- **Characteristics**: Higher quality, slower (~3-5s response)
+#### Recommended Configuration (16GB+ RAM)
 
-#### Qwen 2.5 (7B) - Fast Model
-- **Size**: ~4 GB
-- **Use Cases**:
-  - Real-time acknowledgments
-  - Follow-up questions
-  - Quick conversation turns
-- **Characteristics**: Lower latency (~1-2s response)
+| Role | Model | Size | Response Time |
+|------|-------|------|---------------|
+| **Primary** | Gemma 2 (9B) | ~5 GB | ~3-5s |
+| **Fast** | Qwen 2.5 (7B) | ~4 GB | ~1-2s |
+
+```bash
+ollama pull gemma2:9b && ollama pull qwen2.5:7b
+```
+
+#### Lightweight Configuration (8GB RAM)
+
+| Role | Model | Size | Response Time |
+|------|-------|------|---------------|
+| **Primary** | Gemma 3 (4B) | ~3 GB | ~1-3s |
+| **Fast** | Qwen 2.5 (3B) | ~2 GB | ~0.5-1s |
+
+```bash
+ollama pull gemma3:4b && ollama pull qwen2.5:3b
+```
+
+### Model Roles
+
+#### Primary Model (Gemma)
+- Question generation
+- Answer evaluation
+- Report generation
+- Resume analysis
+
+#### Fast Model (Qwen)
+- Real-time acknowledgments
+- Follow-up questions
+- Quick conversation turns
 
 ### Model Configuration
 

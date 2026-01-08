@@ -93,10 +93,21 @@ cd fsg-hotseat-ai
 ```bash
 # Install Ollama from https://ollama.com, then:
 ollama serve  # Start Ollama server (runs on port 11434)
+```
 
-# In another terminal, pull the required models:
-ollama pull gemma2:9b    # Main model (~5GB)
-ollama pull qwen2.5:7b   # Fast model (~4GB)
+In another terminal, pull the required models. Choose based on your hardware:
+
+| Option | Models | Total Size | Best For |
+|--------|--------|------------|----------|
+| **A (Recommended)** | `gemma2:9b` + `qwen2.5:7b` | ~9GB | Best quality, 16GB+ RAM |
+| **B (Lightweight)** | `gemma3:4b` + `qwen2.5:3b` | ~5GB | Faster responses, 8GB RAM |
+
+```bash
+# Option A: Higher quality (recommended)
+ollama pull gemma2:9b && ollama pull qwen2.5:7b
+
+# Option B: Faster, lower memory
+ollama pull gemma3:4b && ollama pull qwen2.5:3b
 ```
 
 **3. Set up Python backend:**
