@@ -95,7 +95,11 @@ cd fsg-hotseat-ai
 ollama serve  # Start Ollama server (runs on port 11434)
 ```
 
-In another terminal, pull the required models. Choose based on your hardware:
+**Note:** You can download AI models either:
+- **In-app:** Settings → AI Models → click Download button (recommended)
+- **Terminal:** Pre-download before launching the app (optional)
+
+If pre-downloading via terminal, choose based on your hardware:
 
 | Option | Models | Total Size | Best For |
 |--------|--------|------------|----------|

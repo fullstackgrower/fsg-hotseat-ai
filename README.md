@@ -127,14 +127,13 @@ Prerequisites: Python 3.11+, Node.js 18+, [Ollama](https://ollama.com)
 git clone https://github.com/fullstackgrower/fsg-hotseat-ai.git
 cd fsg-hotseat-ai
 
-# Start Ollama and pull models
+# Start Ollama
 ollama serve  # In one terminal
 
-# In another terminal, pull models:
-# Option A: Higher quality (recommended)
-ollama pull gemma2:9b && ollama pull qwen2.5:7b
-# Option B: Faster, lower memory
-ollama pull gemma3:4b && ollama pull qwen2.5:3b
+# Models can be downloaded in-app (Settings → AI Models)
+# Or pre-download via terminal:
+# ollama pull gemma2:9b && ollama pull qwen2.5:7b  # Recommended (16GB+ RAM)
+# ollama pull gemma3:4b && ollama pull qwen2.5:3b  # Lightweight (8GB RAM)
 
 # Backend setup (in new terminal)
 cd backend
