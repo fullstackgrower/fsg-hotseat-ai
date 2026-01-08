@@ -1,6 +1,12 @@
-# Changelog
+# Development Notes
 
-## Bugs Fixed
+Technical notes, historical bug fixes, and future development plans for HotSeatAI.
+
+> **Note:** For release history, see [CHANGELOG.md](../CHANGELOG.md) (auto-generated from commits).
+
+---
+
+## Historical Bug Fixes
 
 1. **Ollama model detection failing** - Fixed Python Ollama library returning objects instead of dictionaries by using `hasattr()` and `getattr()` for proper attribute access.
 
@@ -148,6 +154,7 @@ The application requires compilation and distribution across MacOS, Windows, and
 #### Required Actions
 
 1. **Update PyInstaller Configuration**
+
    ```python
    # Add to pyinstaller.spec
    hiddenimports=[
@@ -176,6 +183,7 @@ The application requires compilation and distribution across MacOS, Windows, and
    - Configure Tauri for signed builds
 
 5. **Create CI/CD Pipeline**
+
    ```yaml
    # .github/workflows/release.yml
    - Build on macOS, Windows, Linux runners
@@ -229,6 +237,7 @@ The application currently has no internationalization infrastructure. All UI tex
 #### Required Changes
 
 **Frontend (Website Menus/UI)**
+
 - Install `react-i18next` library
 - Create translation files: `frontend/src/locales/{en,de,es,fr,bs,hr}/translation.json`
 - Add language preference to `UserPreferences` type
@@ -236,14 +245,17 @@ The application currently has no internationalization infrastructure. All UI tex
 - Add language selector to settings UI
 
 **Backend (Interview Engine)**
+
 - Add `language` field to `InterviewContext`, `InterviewSession`, `CreateSessionRequest`
 - Create prompt template files per language:
+
   ```
   backend/prompts/{en,de,es,fr,bs,hr}/
     question_generation.txt
     response_evaluation.txt
     star_analysis.txt
   ```
+
 - Modify LLM service to load prompts based on session language
 - Configure Whisper STT with session language
 - Add multilingual TTS voice selection
@@ -260,6 +272,7 @@ The application currently has no internationalization infrastructure. All UI tex
 #### Key Files Requiring Changes
 
 **Frontend:**
+
 - `frontend/src/components/layout/Header.tsx` - navigation labels
 - `frontend/src/components/layout/Sidebar.tsx` - menu items
 - `frontend/src/pages/InterviewSessionPage.tsx` - 200+ UI strings
@@ -267,6 +280,7 @@ The application currently has no internationalization infrastructure. All UI tex
 - `frontend/src/pages/ReportPage.tsx` - report content
 
 **Backend:**
+
 - `backend/src/ai/llm.py` - ~1000 lines of English prompts
 - `backend/src/services/interview_engine.py` - interview flow
 - `backend/src/services/question_generator.py` - question prompts
@@ -274,6 +288,7 @@ The application currently has no internationalization infrastructure. All UI tex
 - `backend/src/ai/speech_to_text.py` - language config (already supported)
 
 **Shared Types:**
+
 - `shared/types/api.ts` - add language fields to API types
 
 #### Implementation Phases

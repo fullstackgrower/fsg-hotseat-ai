@@ -10,11 +10,11 @@ Download the latest release for your platform from the [Releases page](../../rel
 
 | Platform | File | Notes |
 |----------|------|-------|
-| macOS (Apple Silicon) | `Hotseat-AI_x.x.x_aarch64.dmg` | M1, M2, M3 Macs |
-| macOS (Intel) | `Hotseat-AI_x.x.x_x64.dmg` | Older Intel Macs |
-| Windows | `Hotseat-AI_x.x.x_x64-setup.msi` | Windows 10/11 64-bit |
+| macOS (Apple Silicon) | `HotSeatAI_x.x.x_aarch64.dmg` | M1, M2, M3 Macs |
+| macOS (Intel) | `HotSeatAI_x.x.x_x64.dmg` | Older Intel Macs |
+| Windows | `HotSeatAI_x.x.x_x64-setup.msi` | Windows 10/11 64-bit |
 | Linux (Debian/Ubuntu) | `hotseat-ai_x.x.x_amd64.deb` | Ubuntu, Debian, Mint |
-| Linux (Universal) | `Hotseat-AI_x.x.x_amd64.AppImage` | Any Linux distribution |
+| Linux (Universal) | `HotSeatAI_x.x.x_amd64.AppImage` | Any Linux distribution |
 
 ### macOS Installation
 
@@ -189,9 +189,39 @@ cargo install tauri-cli
 
 ### Development Mode
 
-Run the app in development mode with hot reloading:
+There are two ways to run the app in development:
+
+#### Option A: Web Browser Mode (Frontend + Backend separately)
+
+This is useful for frontend-only development:
 
 ```bash
+# Terminal 1: Start Ollama (required for LLM inference)
+ollama serve
+
+# Terminal 2: Start the Python backend
+cd backend
+source venv/bin/activate  # Windows: venv\Scripts\activate
+python run_server.py
+# Backend runs on http://localhost:8000
+
+# Terminal 3: Start the frontend dev server
+cd frontend
+npm run dev
+# Frontend runs on http://localhost:5173
+```
+
+Open `http://localhost:5173` in your browser.
+
+#### Option B: Tauri Desktop Mode (Full App)
+
+This runs the complete desktop application with hot reloading:
+
+```bash
+# First, ensure Ollama is running (in a separate terminal)
+ollama serve
+
+# Then start Tauri dev mode
 cd frontend
 npm run tauri dev
 ```
@@ -199,8 +229,10 @@ npm run tauri dev
 This will:
 
 1. Start the Vite dev server for the frontend
-2. Start the Python backend
-3. Launch the Tauri window
+2. Build and start the Tauri desktop wrapper
+3. The backend is bundled and started by Tauri
+
+> **Note:** The first Tauri build takes longer as it compiles the Rust code. Subsequent builds are faster.
 
 ### Production Build
 
@@ -260,40 +292,55 @@ Cross-compilation for Windows requires additional setup and is not fully support
 
 ### First Launch
 
-1. **System Requirements Check**
-   - The app verifies your system meets requirements
-   - Grant microphone permissions when prompted
+1. **Welcome & Storage Setup**
+   - Choose where to store your data (default: `~/HotSeatAI/`)
+   - The app starts the AI engine (Ollama) and backend services
 
-2. **AI Model Download**
-   - Required models are downloaded automatically
-   - This may take several minutes depending on your connection
-   - Total download size: approximately 3-5 GB
+2. **Grant Permissions**
+   - Allow microphone access when prompted (required for voice interviews)
+   - Optionally allow camera access for body language analysis
 
 3. **Profile Creation**
    - Enter your name
-   - Specify your target role
+   - Specify your target role and experience level
 
-### Model Management
+4. **AI Model Download** (On-Demand)
+   - Models are downloaded when you first start an interview
+   - You can choose between:
+     - **Recommended**: Gemma 2 9B (~5 GB) - Best quality, requires 16GB+ RAM
+     - **Lightweight**: Gemma 3 4B (~3 GB) - Faster, works with 8GB RAM
+   - Additional models can be downloaded from Settings → AI Models
 
-Models are stored in the application data directory:
+### Data Storage
 
-- **macOS**: `~/Library/Application Support/hotseat-ai/models/`
-- **Windows**: `%APPDATA%\hotseat-ai\models\`
-- **Linux**: `~/.config/hotseat-ai/models/`
+All application data is stored in a single directory (default: `~/HotSeatAI/`):
 
-To manage models:
+```
+~/HotSeatAI/
+├── models/                     # Whisper, TTS models
+├── ollama-models/              # LLM models (managed by Ollama)
+├── profiles/                   # User profiles and session data
+├── hotseat.db                  # Application database
+└── logs/                       # Application logs
+```
 
-1. Open Settings
-2. Go to "AI Models"
-3. Download, update, or remove models
+You can change the storage location during first-time setup or later in Settings → Storage.
 
 ### Configuration Files
 
-Application settings are stored in:
+Application configuration is stored separately from user data:
 
 - **macOS**: `~/Library/Application Support/hotseat-ai/config.json`
-- **Windows**: `%APPDATA%\hotseat-ai\config.json`
+- **Windows**: `%LOCALAPPDATA%\hotseat-ai\config.json`
 - **Linux**: `~/.config/hotseat-ai/config.json`
+
+### Model Management
+
+To manage AI models:
+
+1. Open Settings → AI Models
+2. Download additional models as needed
+3. Set your preferred default model
 
 ## Troubleshooting Installation
 

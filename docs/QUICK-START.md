@@ -96,6 +96,7 @@ ollama serve  # Start Ollama server (runs on port 11434)
 ```
 
 **Note:** You can download AI models either:
+
 - **In-app:** Settings → AI Models → click Download button (recommended)
 - **Terminal:** Pre-download before launching the app (optional)
 
@@ -150,31 +151,26 @@ Navigate to `http://localhost:5173` in your browser.
 
 When you first launch HotSeatAI, you'll go through a quick setup process:
 
-### Step 1: System Requirements Check
+### Step 1: Welcome & Storage Setup
 
-The app automatically verifies your system meets requirements:
+Choose where to store your data:
 
-- Memory availability
-- Disk space
-- Microphone access
+- **Default location:** `~/HotSeatAI/`
+- All models, profiles, and session data are stored here
+- You can change this location or use the default
+
+### Step 2: Service Startup
+
+The app automatically starts necessary services:
+
+- **Ollama** (AI inference engine) - started automatically
+- **Backend server** - started automatically
 
 Grant microphone permissions when prompted.
 
-### Step 2: AI Model Download
-
-Required AI models will be downloaded automatically:
-
-| Model | Size | Purpose |
-|-------|------|---------|
-| Gemma 2 (9B) | ~5 GB | Question generation, evaluation |
-| Whisper (base) | ~150 MB | Speech-to-text |
-| Kokoro TTS | ~80 MB | Text-to-speech |
-
-**Download time:** 5-15 minutes depending on your connection.
-
 ### Step 3: Create Your Profile
 
-Enter your basic information:
+Navigate to your profile and enter your information:
 
 - **Name**: How the interviewer will address you
 - **Target Role**: Your desired job title (e.g., "Software Engineer")
@@ -187,6 +183,17 @@ Upload your resume for personalized practice:
 - Supported formats: PDF, DOCX, TXT
 - Enables resume-tailored questions
 - Powers skill gap analysis
+
+### AI Model Download (On-Demand)
+
+Models are downloaded when you start your first interview:
+
+| Model | Size | Purpose |
+|-------|------|---------|
+| Gemma 2 (9B) | ~5 GB | Question generation, evaluation (recommended) |
+| Gemma 3 (4B) | ~3 GB | Lightweight option for 8GB RAM |
+
+**Note:** You can also pre-download models via Settings → AI Models.
 
 ---
 
