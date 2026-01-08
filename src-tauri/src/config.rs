@@ -121,41 +121,11 @@ pub fn mark_setup_complete() -> Result<(), String> {
 
 /// Check if setup is required
 ///
-/// Returns true if:
-/// - Config doesn't exist or setup_complete is false
-/// - Required models are missing at the configured data directory
+/// Returns true if config doesn't exist or setup_complete is false.
+/// Note: Models are downloaded on-demand, not during initial setup.
 pub fn is_setup_required() -> Result<bool, String> {
     let config = load_config()?;
-
-    // If setup hasn't been marked complete, it's required
-    if !config.setup_complete {
-        return Ok(true);
-    }
-
-    // Check if required models exist at the data directory
-    let data_dir = get_data_dir()?;
-    let models_dir = data_dir.join("models");
-    let ollama_models_dir = data_dir.join("ollama-models");
-
-    // Check for whisper model
-    let whisper_exists = models_dir.join("whisper-small.bin").exists();
-
-    // Check for Ollama models (gemma3 or qwen)
-    let gemma_path = ollama_models_dir
-        .join("manifests")
-        .join("registry.ollama.ai")
-        .join("library")
-        .join("gemma3");
-    let qwen_path = ollama_models_dir
-        .join("manifests")
-        .join("registry.ollama.ai")
-        .join("library")
-        .join("qwen2.5");
-
-    let llm_exists = gemma_path.exists() || qwen_path.exists();
-
-    // Setup required if any required model is missing
-    Ok(!whisper_exists || !llm_exists)
+    Ok(!config.setup_complete)
 }
 
 /// Validate a storage path

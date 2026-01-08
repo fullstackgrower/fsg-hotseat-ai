@@ -1,12 +1,12 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { sessions, targetRoles } from '@/services/api';
+import { sessions, targetRoles, llmModels } from '@/services/api';
 import { useProfileStore, useSessionStore } from '@/services/store';
 import { InterviewModeSelector } from '@/components/session/InterviewModeSelector';
 import { DurationSelector } from '@/components/session/DurationSelector';
 import { DeviceSelector } from '@/components/session/DeviceSelector';
 import { JobSelector } from '@/components/setup';
-import { Button, Card } from '@/components/ui';
+import { Button, Card, Modal } from '@/components/ui';
 import { PageContainer } from '@/components/layout';
 import type {
   InterviewerPersona,
@@ -115,6 +115,11 @@ export default function SessionConfigPage() {
   const [isStarting, setIsStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // LLM availability check
+  const [showLLMModal, setShowLLMModal] = useState(false);
+  const [isDownloadingLLM, setIsDownloadingLLM] = useState(false);
+  const [llmDownloadProgress, setLLMDownloadProgress] = useState<string>('');
+
   // Initialize from profile preferences
   useEffect(() => {
     if (currentProfile?.preferences?.default_grading_scale) {
@@ -163,6 +168,15 @@ export default function SessionConfigPage() {
     try {
       setIsStarting(true);
       setError(null);
+
+      // Check if an LLM is available
+      const models = await llmModels.list();
+      const availableModel = models.find(m => m.available);
+      if (!availableModel) {
+        setIsStarting(false);
+        setShowLLMModal(true);
+        return;
+      }
 
       // For random mode, generate random settings
       let finalGapTone = gapQuestionTone;
@@ -220,6 +234,45 @@ export default function SessionConfigPage() {
     const title = selectedJob.title || 'Selected Job';
     const company = selectedJob.company ? ` @ ${selectedJob.company}` : '';
     return `Prepare Interview: ${title}${company}`;
+  };
+
+  // Handle LLM download
+  const handleDownloadLLM = async (modelId: string) => {
+    try {
+      setIsDownloadingLLM(true);
+      setLLMDownloadProgress('Starting download...');
+
+      // Start the pull
+      await llmModels.pull(modelId);
+
+      // Poll for completion
+      const startTime = Date.now();
+      for (let i = 0; i < 600; i++) { // 10 minute timeout
+        await new Promise(r => setTimeout(r, 2000));
+
+        const models = await llmModels.list();
+        const model = models.find(m => m.id === modelId);
+
+        if (model?.available) {
+          setLLMDownloadProgress('Download complete!');
+          setShowLLMModal(false);
+          setIsDownloadingLLM(false);
+          // Now try to start the session again
+          handleStartSession();
+          return;
+        }
+
+        const elapsed = Math.floor((Date.now() - startTime) / 1000);
+        const mins = Math.floor(elapsed / 60);
+        const secs = elapsed % 60;
+        setLLMDownloadProgress(`Downloading... (${mins}m ${secs}s elapsed)`);
+      }
+
+      throw new Error('Download timed out');
+    } catch (err) {
+      setLLMDownloadProgress(`Error: ${err instanceof Error ? err.message : 'Download failed'}`);
+      setIsDownloadingLLM(false);
+    }
   };
 
   return (
@@ -1009,6 +1062,77 @@ export default function SessionConfigPage() {
           </div>
         </Card>
       </div>
+
+      {/* LLM Download Modal */}
+      <Modal
+        isOpen={showLLMModal}
+        onClose={() => !isDownloadingLLM && setShowLLMModal(false)}
+        title="AI Model Required"
+      >
+        <div className="space-y-4">
+          <p className="text-gray-600 dark:text-gray-400">
+            To start an interview, you need to download an AI language model. This is a one-time download that enables local AI processing.
+          </p>
+
+          {isDownloadingLLM ? (
+            <div className="p-4 bg-blue-50 dark:bg-blue-900/20 rounded-lg">
+              <div className="flex items-center gap-3">
+                <svg className="w-5 h-5 animate-spin text-blue-500" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                </svg>
+                <span className="text-blue-700 dark:text-blue-300">{llmDownloadProgress}</span>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <p className="text-sm font-medium text-gray-700 dark:text-gray-300">Choose a model:</p>
+
+              {/* Recommended option */}
+              <button
+                onClick={() => handleDownloadLLM('gemma2:9b')}
+                className="w-full p-4 text-left border-2 border-primary-500 bg-primary-50 dark:bg-primary-900/20 rounded-lg hover:bg-primary-100 dark:hover:bg-primary-900/30 transition-colors"
+              >
+                <div className="flex items-center justify-between">
+                  <div>
+                    <span className="font-medium text-primary-900 dark:text-primary-100">Gemma 2 9B</span>
+                    <span className="ml-2 text-xs px-2 py-0.5 bg-primary-200 dark:bg-primary-800 text-primary-800 dark:text-primary-200 rounded">Recommended</span>
+                  </div>
+                  <span className="text-sm text-primary-600 dark:text-primary-400">~5 GB</span>
+                </div>
+                <p className="text-sm text-primary-700 dark:text-primary-300 mt-1">Best quality responses, requires 16GB+ RAM</p>
+              </button>
+
+              {/* Lightweight option */}
+              <button
+                onClick={() => handleDownloadLLM('gemma3:4b')}
+                className="w-full p-4 text-left border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+              >
+                <div className="flex items-center justify-between">
+                  <div>
+                    <span className="font-medium text-gray-900 dark:text-white">Gemma 3 4B</span>
+                    <span className="ml-2 text-xs px-2 py-0.5 bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300 rounded">Lightweight</span>
+                  </div>
+                  <span className="text-sm text-gray-500 dark:text-gray-400">~3 GB</span>
+                </div>
+                <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Faster responses, works with 8GB RAM</p>
+              </button>
+
+              <p className="text-xs text-gray-500 dark:text-gray-400 mt-2">
+                You can download additional models later from Settings → AI Models.
+              </p>
+            </div>
+          )}
+
+          {!isDownloadingLLM && (
+            <div className="flex justify-end pt-2">
+              <Button variant="secondary" onClick={() => setShowLLMModal(false)}>
+                Cancel
+              </Button>
+            </div>
+          )}
+        </div>
+      </Modal>
     </PageContainer>
   );
 }
