@@ -186,6 +186,51 @@ MIT License - See [LICENSE](LICENSE) for details.
 - [Discussions](../../discussions) - Questions and community help
 - [Documentation](docs/) - Detailed guides and references
 
+## App Cleanup
+
+To completely remove HotSeat AI and all its data:
+
+### macOS
+
+```bash
+# Remove the application
+rm -rf /Applications/HotSeatAI.app
+
+# Remove user data and models
+rm -rf ~/HotSeatAI
+
+# Remove app configuration
+rm -rf ~/Library/Application\ Support/HotSeatAI
+```
+
+### Windows
+
+```powershell
+# Uninstall via Settings > Apps > HotSeatAI
+
+# Remove user data and models
+Remove-Item -Recurse -Force "$env:USERPROFILE\HotSeatAI"
+
+# Remove app configuration
+Remove-Item -Recurse -Force "$env:LOCALAPPDATA\HotSeatAI"
+```
+
+### Linux
+
+```bash
+# Remove the application (if installed via .deb)
+sudo apt remove hotseat-ai
+
+# Or remove AppImage
+rm ~/Applications/HotSeatAI*.AppImage
+
+# Remove user data and models
+rm -rf ~/HotSeatAI
+
+# Remove app configuration
+rm -rf ~/.config/HotSeatAI
+```
+
 ---
 
 <p align="center">

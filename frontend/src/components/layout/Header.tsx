@@ -46,9 +46,11 @@ export function Header({ showNav = true }: HeaderProps) {
         <div className="flex items-center justify-between h-16">
           {/* Logo */}
           <Link to="/" className="flex items-center gap-2">
-            <div className="w-8 h-8 bg-primary-500 rounded-lg flex items-center justify-center">
-              <span className="text-white font-bold text-lg">H</span>
-            </div>
+            <img
+              src="/icon.png"
+              alt="HotSeatAI"
+              className="w-12 h-12 rounded-lg"
+            />
             <span className="text-xl font-bold text-gray-900 dark:text-white">
               HotSeatAI
             </span>
