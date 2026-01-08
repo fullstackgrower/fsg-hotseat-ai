@@ -37,8 +37,21 @@ class ModelType(str, Enum):
 class LLMModel(str, Enum):
     """Available LLM models."""
 
-    GEMMA_4B = "gemma3:4b"  # Preferred default
-    QWEN_3B = "qwen2.5:3b"  # Fallback
+    # Higher quality models (recommended for 16GB+ RAM)
+    GEMMA2_9B = "gemma2:9b"
+    QWEN_7B = "qwen2.5:7b"
+    # Lightweight models (for 8GB RAM)
+    GEMMA3_4B = "gemma3:4b"
+    QWEN_3B = "qwen2.5:3b"
+
+
+# Model metadata for display
+LLM_MODEL_INFO = {
+    LLMModel.GEMMA2_9B: {"name": "Gemma 2 9B", "size_gb": 5.0, "tier": "recommended"},
+    LLMModel.QWEN_7B: {"name": "Qwen 2.5 7B", "size_gb": 4.0, "tier": "recommended"},
+    LLMModel.GEMMA3_4B: {"name": "Gemma 3 4B", "size_gb": 3.0, "tier": "lightweight"},
+    LLMModel.QWEN_3B: {"name": "Qwen 2.5 3B", "size_gb": 2.0, "tier": "lightweight"},
+}
 
 
 @dataclass
@@ -177,13 +190,17 @@ class ModelManager:
         self._download_progress: dict[ModelType, DownloadProgress] = {}
         self._is_downloading: bool = False
         self._cancel_events: dict[ModelType, asyncio.Event] = {}
-        # Current LLM model selection - prefer Gemma 3 4B, fallback to env var or Qwen
+        # Current LLM model selection - prefer higher quality models, fallback to lightweight
         env_model = os.getenv("LLM_MODEL")
         if env_model:
-            self._current_llm = LLMModel(env_model)
+            try:
+                self._current_llm = LLMModel(env_model)
+            except ValueError:
+                # Invalid model in env var, use default
+                self._current_llm = LLMModel.GEMMA2_9B
         else:
-            # Default to Gemma 3 4B (will be verified on first availability check)
-            self._current_llm = LLMModel.GEMMA_4B
+            # Default to Gemma 2 9B (will be verified on first availability check)
+            self._current_llm = LLMModel.GEMMA2_9B
         self._llm_auto_selected = (
             False  # Track if we've auto-selected based on availability
         )
@@ -202,7 +219,7 @@ class ModelManager:
         """
         Auto-select the best available LLM model.
 
-        Prefers Gemma 3 4B if available, otherwise falls back to Qwen 3B.
+        Preference order: Gemma 2 9B > Qwen 2.5 7B > Gemma 3 4B > Qwen 2.5 3B.
         Only runs once unless forced.
         """
         if self._llm_auto_selected:
@@ -303,17 +320,15 @@ class ModelManager:
         for llm_model in LLMModel:
             is_available = await self.check_ollama_model(llm_model.value)
             logger.info(f"LLM model {llm_model.value}: available={is_available}")
+            info = LLM_MODEL_INFO.get(llm_model, {})
             models.append(
                 {
                     "id": llm_model.value,
-                    "name": (
-                        "Gemma 3 4B"
-                        if llm_model == LLMModel.GEMMA_4B
-                        else "Qwen 2.5 3B"
-                    ),
+                    "name": info.get("name", llm_model.value),
                     "available": is_available,
                     "selected": llm_model == self._current_llm,
-                    "size_gb": 3.0 if llm_model == LLMModel.GEMMA_4B else 2.0,
+                    "size_gb": info.get("size_gb", 0),
+                    "tier": info.get("tier", "unknown"),
                 }
             )
         return models
