@@ -7,6 +7,7 @@ interface ATSOptimizationModalProps {
   isOpen: boolean;
   onClose: () => void;
   profileId: string;
+  onVersionSaved?: () => void;
 }
 
 interface ATSIssue {
@@ -24,6 +25,7 @@ interface ATSResult {
   keyword_coverage: number;
   positive_findings: string[];
   optimized_text?: string;
+  saved_version_id?: string;
 }
 
 function ScoreGauge({ score }: { score: number }) {
@@ -92,13 +94,15 @@ function SeverityBadge({ severity }: { severity: 'high' | 'medium' | 'low' }) {
   );
 }
 
-export function ATSOptimizationModal({ isOpen, onClose, profileId }: ATSOptimizationModalProps) {
+export function ATSOptimizationModal({ isOpen, onClose, profileId, onVersionSaved }: ATSOptimizationModalProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [isOptimizing, setIsOptimizing] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ATSResult | null>(null);
   const [showOptimized, setShowOptimized] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [saved, setSaved] = useState(false);
 
   useEffect(() => {
     if (isOpen && !result) {
@@ -145,10 +149,31 @@ export function ATSOptimizationModal({ isOpen, onClose, profileId }: ATSOptimiza
     }
   };
 
+  const handleSaveVersion = async () => {
+    setIsSaving(true);
+    setError(null);
+
+    try {
+      const data = await resume.atsAnalyze(profileId, {
+        generate_optimized: true,
+        save_as_version: true
+      });
+      if (data.saved_version_id) {
+        setSaved(true);
+        onVersionSaved?.();
+      }
+    } catch (err: any) {
+      setError(err.message || 'Failed to save optimized version');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   const handleClose = () => {
     setResult(null);
     setError(null);
     setShowOptimized(false);
+    setSaved(false);
     onClose();
   };
 
@@ -290,11 +315,28 @@ export function ATSOptimizationModal({ isOpen, onClose, profileId }: ATSOptimiza
                   View Issues
                 </Button>
                 <Button
-                  variant="primary"
+                  variant="secondary"
                   size="sm"
                   onClick={handleCopy}
                 >
-                  {copied ? 'Copied!' : 'Copy to Clipboard'}
+                  {copied ? 'Copied!' : 'Copy'}
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={handleSaveVersion}
+                  disabled={isSaving || saved}
+                >
+                  {isSaving ? (
+                    <span className="flex items-center gap-2">
+                      <span className="animate-spin h-4 w-4 border-2 border-current border-t-transparent rounded-full" />
+                      Saving...
+                    </span>
+                  ) : saved ? (
+                    'Saved!'
+                  ) : (
+                    'Save as Version'
+                  )}
                 </Button>
               </div>
             </div>
@@ -303,9 +345,15 @@ export function ATSOptimizationModal({ isOpen, onClose, profileId }: ATSOptimiza
                 {result.optimized_text}
               </pre>
             </div>
-            <p className="text-xs text-gray-500 dark:text-gray-400 text-center">
-              Review the optimized version and copy the parts that work for your resume.
-            </p>
+            {saved ? (
+              <p className="text-xs text-green-600 dark:text-green-400 text-center">
+                Optimized version saved! View it in your Resume Versions.
+              </p>
+            ) : (
+              <p className="text-xs text-gray-500 dark:text-gray-400 text-center">
+                Save as a new resume version or copy the parts you need.
+              </p>
+            )}
           </div>
         )}
       </div>

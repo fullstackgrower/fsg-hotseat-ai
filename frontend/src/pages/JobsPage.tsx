@@ -235,27 +235,34 @@ export default function JobsPage() {
     if (!profileId) return { extracted_skills: [] };
     try {
       setIsUploadingResume(true);
-      const result = await resume.upload(profileId, file);
+      // Use resumeVersionsApi to save file to disk and create version record
+      const version = await resumeVersionsApi.upload(profileId, file, file.name, true);
+      const parsed = version.parsed_data;
       const data: ResumeData = {
-        name: result.name,
-        email: result.email,
-        extracted_skills: result.extracted_skills,
-        enhanced_skills: result.enhanced_skills,
-        key_achievements: result.key_achievements,
-        detected_industry: result.detected_industry,
-        experience_level: result.experience_level,
-        version: `v${resumeVersions.length + 1}`,
-        created_at: new Date().toISOString(),
+        id: version.id,
+        name: parsed?.name,
+        email: parsed?.email,
+        extracted_skills: version.extracted_skills || parsed?.extracted_skills || [],
+        enhanced_skills: parsed?.enhanced_skills,
+        key_achievements: parsed?.key_achievements,
+        detected_industry: parsed?.detected_industry,
+        experience_level: parsed?.experience_level,
+        version: version.name,
+        created_at: version.created_at,
       };
       setResumeData(data);
-      setResumeVersions(prev => [...prev, data]);
+      // Refresh version list
+      await loadVersions();
 
       // Update profile in store to persist resume skills
       if (currentProfile) {
-        updateProfile(profileId, { resume_skills: result.extracted_skills });
+        updateProfile(profileId, { resume_skills: data.extracted_skills });
       }
 
-      return result;
+      return {
+        ...parsed,
+        extracted_skills: data.extracted_skills,
+      };
     } finally {
       setIsUploadingResume(false);
     }
@@ -265,27 +272,39 @@ export default function JobsPage() {
     if (!profileId) return { extracted_skills: [] };
     try {
       setIsUploadingResume(true);
-      const result = await resume.parseText(profileId, text);
+      // Use resumeVersionsApi to save file to disk and create version record
+      const version = await resumeVersionsApi.create(profileId, {
+        name: 'Pasted Resume',
+        text,
+        source: 'pasted',
+        set_as_default: true,
+      });
+      const parsed = version.parsed_data;
       const data: ResumeData = {
-        name: result.name,
-        email: result.email,
-        extracted_skills: result.extracted_skills,
-        enhanced_skills: result.enhanced_skills,
-        key_achievements: result.key_achievements,
-        detected_industry: result.detected_industry,
-        experience_level: result.experience_level,
-        version: `v${resumeVersions.length + 1}`,
-        created_at: new Date().toISOString(),
+        id: version.id,
+        name: parsed?.name,
+        email: parsed?.email,
+        extracted_skills: version.extracted_skills || parsed?.extracted_skills || [],
+        enhanced_skills: parsed?.enhanced_skills,
+        key_achievements: parsed?.key_achievements,
+        detected_industry: parsed?.detected_industry,
+        experience_level: parsed?.experience_level,
+        version: version.name,
+        created_at: version.created_at,
       };
       setResumeData(data);
-      setResumeVersions(prev => [...prev, data]);
+      // Refresh version list
+      await loadVersions();
 
       // Update profile in store to persist resume skills
       if (currentProfile) {
-        updateProfile(profileId, { resume_skills: result.extracted_skills });
+        updateProfile(profileId, { resume_skills: data.extracted_skills });
       }
 
-      return result;
+      return {
+        ...parsed,
+        extracted_skills: data.extracted_skills,
+      };
     } finally {
       setIsUploadingResume(false);
     }
