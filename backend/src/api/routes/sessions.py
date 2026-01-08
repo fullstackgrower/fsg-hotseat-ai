@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import re
 from collections.abc import AsyncGenerator
 from datetime import datetime
 from typing import Optional
@@ -64,6 +65,36 @@ def strip_quotes(text: str) -> str:
                 changed = True
                 break
     return result
+
+
+def clean_company_placeholders(text: str, company_name: str | None) -> str:
+    """Replace [Company Name] and similar placeholders with actual company name."""
+    if not text:
+        return text
+
+    # Use a generic fallback if no company name provided
+    final_company = company_name or "our company"
+    if final_company.lower() == "acme":
+        final_company = "this company"
+
+    # Common placeholder patterns LLMs might generate
+    placeholders = [
+        r"\[Company Name\]",
+        r"\[Company\]",
+        r"\[Organization\]",
+        r"\{Company Name\}",
+        r"\{Company\}",
+        r"\(Company Name\)",
+        r"\(Company\)",
+        r"<Company Name>",
+        r"<Company>",
+    ]
+
+    cleaned = text
+    for pattern in placeholders:
+        cleaned = re.sub(pattern, final_company, cleaned, flags=re.IGNORECASE)
+
+    return cleaned
 
 
 # In-memory cache for prepared session content
@@ -831,6 +862,8 @@ async def prepare_session(
                 candidate_title=candidate_title,
                 candidate_name=candidate_name,
             )
+            # Clean up any [Company Name] placeholders the LLM might have generated
+            greeting = clean_company_placeholders(greeting, effective_company)
             prepared_content["greeting"] = greeting
 
             # Step 1.2: Generate interviewer self-introduction (25% of progress)
@@ -864,6 +897,8 @@ Your self-introduction:"""
             # If LLM still returned options, extract first meaningful content
             if "Option" in interviewer_intro or "**" in interviewer_intro:
                 interviewer_intro = f"Great to meet you! I'm {persona.name}, and I work as a {persona.role}{company_phrase}. Today we'll go through some questions about your experience and skills, and you'll also have a chance to ask me any questions at the end."
+            # Clean up any [Company Name] placeholders the LLM might have generated
+            interviewer_intro = clean_company_placeholders(interviewer_intro, effective_company)
             prepared_content["interviewer_intro"] = interviewer_intro
 
             # Step 1.5: Generate intro question "Tell me about yourself" (25% of progress)
@@ -892,14 +927,14 @@ Your question:"""
             # If LLM still returned options, extract just the first question
             if "Option" in intro_question or "**" in intro_question:
                 # Try to extract first quoted question
-                import re
-
                 match = re.search(r'"([^"]+\?)"', intro_question)
                 if match:
                     intro_question = match.group(1)
                 else:
                     # Fallback to default
                     intro_question = "So, tell me a little about yourself and what brings you here today."
+            # Clean up any [Company Name] placeholders
+            intro_question = clean_company_placeholders(intro_question, effective_company)
             prepared_content["intro_question"] = intro_question
 
             # Step 2: Analyze JD and generate questions (35-80% of progress)
@@ -1080,6 +1115,8 @@ Be conversational and encouraging."""
 
             transition_response = await llm.generate(transition_prompt)
             transition_text = strip_quotes(transition_response.text)
+            # Clean up any [Company Name] placeholders
+            transition_text = clean_company_placeholders(transition_text, effective_company)
             prepared_content["candidate_questions_transition"] = transition_text
 
             # Step 4: Generate closing (90% of progress)
@@ -1091,6 +1128,8 @@ Be conversational and encouraging."""
                 questions_asked=len(questions),
                 company_name=effective_company,
             )
+            # Clean up any [Company Name] placeholders
+            closing = clean_company_placeholders(closing, effective_company)
             prepared_content["closing"] = closing
 
             # Store prepared content
