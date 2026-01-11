@@ -26,8 +26,8 @@ jobs:
   # HYBRID CI STRATEGY
   # =============================================================================
   # - macOS ARM64: Self-hosted runner [self-hosted, macOS, ARM64]
-  # - macOS x64:   Self-hosted runner [self-hosted, macOS, X64]
   # - Linux/Win:   GitHub-hosted runners
+  # - macOS x64:   (disabled - can be re-enabled when Intel runner is available)
   # =============================================================================
 
   # Get version from tag or input
@@ -59,49 +59,71 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # macOS Intel - Self-hosted runner
-          - platform: macos-x64
-            runner: [self-hosted, macOS, X64]
-            target: x86_64-apple-darwin
-            binary_ext: ""
-          # macOS ARM64 - Self-hosted runner (faster, no GitHub minutes)
+          # macOS ARM64 - Self-hosted runner
           - platform: macos-arm64
             runner: [self-hosted, macOS, ARM64]
             target: aarch64-apple-darwin
             binary_ext: ""
+            self_hosted: true
           # Linux - GitHub-hosted runner
           - platform: linux-x64
             runner: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
             binary_ext: ""
+            self_hosted: false
           # Windows - GitHub-hosted runner
           - platform: windows-x64
             runner: windows-latest
             target: x86_64-pc-windows-msvc
             binary_ext: ".exe"
+            self_hosted: false
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Python
+      # GitHub-hosted runners: use setup-python action
+      - name: Setup Python (GitHub-hosted)
+        if: ${{ !matrix.self_hosted }}
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
           cache: 'pip'
           cache-dependency-path: 'backend/requirements.txt'
 
+      # Self-hosted macOS: use Homebrew Python (must be pre-installed via: brew install python@3.11)
+      - name: Setup Python (Self-hosted macOS)
+        if: ${{ matrix.self_hosted }}
+        shell: bash
+        run: |
+          # Add Homebrew paths for ARM64 and Intel Macs
+          if [[ "$(uname -m)" == "arm64" ]]; then
+            BREW_PREFIX="/opt/homebrew"
+          else
+            BREW_PREFIX="/usr/local"
+          fi
+
+          # Add Homebrew Python and bin to PATH
+          echo "${BREW_PREFIX}/opt/python@3.11/libexec/bin" >> $GITHUB_PATH
+          echo "${BREW_PREFIX}/bin" >> $GITHUB_PATH
+
+          # Verify Python is available
+          export PATH="${BREW_PREFIX}/opt/python@3.11/libexec/bin:${BREW_PREFIX}/bin:$PATH"
+          echo "Python location: $(which python3)"
+          python3 --version
+          pip3 --version
+
       - name: Install Python Dependencies
         working-directory: backend
         shell: bash
         run: |
-          python -m pip install --upgrade pip
+          python3 -m pip install --upgrade pip
           # Install pywhispercpp from source to avoid pre-built dylib issues on macOS
           if [ "${{ runner.os }}" == "macOS" ]; then
-            pip install --no-binary pywhispercpp pywhispercpp
+            pip3 install --no-binary pywhispercpp pywhispercpp
           fi
-          pip install -r requirements.txt
-          pip install pyinstaller
+          pip3 install -r requirements.txt
+          pip3 install pyinstaller
 
       - name: Clear PyInstaller cache and fix dylibs (macOS)
         if: runner.os == 'macOS'
@@ -183,30 +205,27 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # macOS Intel - Self-hosted runner
-          - platform: macos-x64
-            runner: [self-hosted, macOS, X64]
-            target: x86_64-apple-darwin
-            backend_artifact: backend-macos-x64
-            backend_binary: hotseat-backend-x86_64-apple-darwin
           # macOS ARM64 - Self-hosted runner
           - platform: macos-arm64
             runner: [self-hosted, macOS, ARM64]
             target: aarch64-apple-darwin
             backend_artifact: backend-macos-arm64
             backend_binary: hotseat-backend-aarch64-apple-darwin
+            self_hosted: true
           # Linux - GitHub-hosted runner
           - platform: linux-x64
             runner: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
             backend_artifact: backend-linux-x64
             backend_binary: hotseat-backend-x86_64-unknown-linux-gnu
+            self_hosted: false
           # Windows - GitHub-hosted runner
           - platform: windows-x64
             runner: windows-latest
             target: x86_64-pc-windows-msvc
             backend_artifact: backend-windows-x64
             backend_binary: hotseat-backend-x86_64-pc-windows-msvc.exe
+            self_hosted: false
 
     steps:
       - name: Checkout
@@ -426,7 +445,6 @@ jobs:
             | Platform | Download |
             |----------|----------|
             | macOS (Apple Silicon) | `HotSeatAI_*_aarch64.dmg` |
-            | macOS (Intel) | `HotSeatAI_*_x64.dmg` |
             | Windows | `HotSeatAI_*_x64-setup.exe` or `.msi` |
             | Linux (Debian/Ubuntu) | `hotseat-ai_*_amd64.deb` |
             | Linux (AppImage) | `HotSeatAI_*_amd64.AppImage` |
