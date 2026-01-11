@@ -36,20 +36,20 @@ class ModelType(str, Enum):
 class LLMModel(str, Enum):
     """Available LLM models."""
 
-    # Higher quality models (recommended for 16GB+ RAM)
-    GEMMA2_9B = "gemma2:9b"
-    QWEN_7B = "qwen2.5:7b"
-    # Lightweight models (for 8GB RAM)
+    # Recommended models (work on 8GB+ RAM)
     GEMMA3_4B = "gemma3:4b"
     QWEN_3B = "qwen2.5:3b"
+    # Performance models (require 16GB+ RAM)
+    GEMMA2_9B = "gemma2:9b"
+    QWEN_7B = "qwen2.5:7b"
 
 
 # Model metadata for display
 LLM_MODEL_INFO = {
-    LLMModel.GEMMA2_9B: {"name": "Gemma 2 9B", "size_gb": 5.0, "tier": "recommended"},
-    LLMModel.QWEN_7B: {"name": "Qwen 2.5 7B", "size_gb": 4.0, "tier": "recommended"},
-    LLMModel.GEMMA3_4B: {"name": "Gemma 3 4B", "size_gb": 3.0, "tier": "lightweight"},
+    LLMModel.GEMMA3_4B: {"name": "Gemma 3 4B", "size_gb": 3.0, "tier": "recommended"},
     LLMModel.QWEN_3B: {"name": "Qwen 2.5 3B", "size_gb": 2.0, "tier": "lightweight"},
+    LLMModel.GEMMA2_9B: {"name": "Gemma 2 9B", "size_gb": 5.0, "tier": "performance"},
+    LLMModel.QWEN_7B: {"name": "Qwen 2.5 7B", "size_gb": 4.0, "tier": "performance"},
 }
 
 
@@ -182,10 +182,10 @@ class ModelManager:
                 self._current_llm = LLMModel(env_model)
             except ValueError:
                 # Invalid model in env var, use default
-                self._current_llm = LLMModel.GEMMA2_9B
+                self._current_llm = LLMModel.GEMMA3_4B
         else:
-            # Default to Gemma 2 9B (will be verified on first availability check)
-            self._current_llm = LLMModel.GEMMA2_9B
+            # Default to Gemma 3 4B (works on 8GB+ RAM, will be verified on first availability check)
+            self._current_llm = LLMModel.GEMMA3_4B
         self._llm_auto_selected = (
             False  # Track if we've auto-selected based on availability
         )
@@ -204,8 +204,8 @@ class ModelManager:
         """
         Auto-select the best available LLM model.
 
-        Preference order: Gemma 2 9B > Qwen 2.5 7B > Gemma 3 4B > Qwen 2.5 3B.
-        Only runs once unless forced.
+        Preference order: Gemma 3 4B > Qwen 2.5 3B > Gemma 2 9B > Qwen 2.5 7B.
+        Prioritizes models that work on 8GB+ RAM. Only runs once unless forced.
         """
         if self._llm_auto_selected:
             return self._current_llm

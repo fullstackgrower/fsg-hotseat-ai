@@ -180,6 +180,12 @@ HotSeatAI is designed with privacy as a core principle:
 - **No Telemetry**: We don't collect any usage data
 - **Your Data, Your Control**: Export or delete your data anytime
 
+## Disclaimer
+
+> **Educational Use Only**
+>
+> HotSeatAI is provided for educational and personal development purposes only. The AI-generated interview questions, feedback, and assessments are simulations intended to help users practice and improve their interview skills. This software does not guarantee employment outcomes and should not be considered as professional career counseling or coaching services. Users acknowledge that AI responses may contain inaccuracies and should exercise their own judgment. The creators assume no liability for decisions made based on information provided by this application.
+
 ## Contributing
 
 Contributions are welcome! Please open an issue or submit a pull request via the [Issue Tracker](../../issues).
@@ -242,6 +248,28 @@ rm -rf ~/.config/HotSeatAI
 ---
 
 <p align="center">
-  <b>Built for job seekers who value their privacy.</b><br>
-  <sub>v1.1.0</sub>
+  <b>Built for job seekers who value their privacy.</b>
+</p>
+
+<table align="center">
+<tr>
+<td align="left">
+
+🪴 **Planted by [FullStackGrower](https://github.com/fullstackgrower/)**
+
+Conceived, architected, and curated by a human developer.
+
+</td>
+<td align="right">
+
+🤖 **Grown via AI Collective**
+
+Nurtured through the orchestrated intelligence of Claude, Gemini, and GPT.
+
+</td>
+</tr>
+</table>
+
+<p align="center">
+  <sub>© 2025 FullStackGrower. MIT License.</sub>
 </p>

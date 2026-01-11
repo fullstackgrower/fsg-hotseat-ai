@@ -117,7 +117,7 @@ async def list_models():
 
     return [
         ModelStatusResponse(
-            name=m.name,
+            name=m.type.value,  # Use type value (e.g., "whisper", "tts_amy") for API consistency
             downloaded=m.downloaded,
             size_bytes=m.size_bytes,
             version=m.version,
@@ -126,10 +126,16 @@ async def list_models():
     ]
 
 
+class DownloadModelsRequest(BaseModel):
+    """Request body for downloading models."""
+
+    models: Optional[list[str]] = None
+
+
 @router.post("/models")
 async def download_models(
     background_tasks: BackgroundTasks,
-    models: Optional[list[str]] = None,
+    request: Optional[DownloadModelsRequest] = None,
 ):
     """
     Trigger download of AI models.
@@ -143,6 +149,7 @@ async def download_models(
             "message": "A download is already in progress",
         }
 
+    models = request.models if request else None
     if models:
         # Download specific models
         model_types = []
@@ -185,10 +192,12 @@ async def get_download_progress():
     models = []
     for model_status in model_statuses:
         progress = progress_dict.get(model_status.type.value)
+        # Use type value (e.g., "whisper", "tts_amy") for API consistency
+        model_id = model_status.type.value
 
         if progress:
             models.append(DownloadProgressResponse(
-                model=model_status.name,
+                model=model_id,
                 status=progress.status,
                 progress_percentage=progress.percentage,
                 downloaded_bytes=progress.downloaded_bytes,
@@ -201,7 +210,7 @@ async def get_download_progress():
         else:
             # No active progress - check if already downloaded
             models.append(DownloadProgressResponse(
-                model=model_status.name,
+                model=model_id,
                 status="completed" if model_status.downloaded else "pending",
                 progress_percentage=100.0 if model_status.downloaded else 0.0,
                 downloaded_bytes=model_status.size_bytes if model_status.downloaded else 0,

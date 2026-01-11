@@ -42,6 +42,17 @@ export default function ProfileSelectionPage() {
       const data = await profiles.list();
       setProfileList(data);
       setProfiles(data);
+
+      // Validate that persisted currentProfile still exists in backend
+      const { currentProfile } = useProfileStore.getState();
+      if (currentProfile) {
+        const profileExists = data.some(p => p.id === currentProfile.id);
+        if (!profileExists) {
+          // Clear stale profile reference
+          setCurrentProfile(null);
+          console.log('[ProfileSelection] Cleared stale profile reference:', currentProfile.name);
+        }
+      }
     } catch (err) {
       setError('Failed to load profiles');
       console.error(err);

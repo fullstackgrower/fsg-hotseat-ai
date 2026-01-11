@@ -146,8 +146,8 @@ export default function AboutPage() {
     >
       {/* Hero Section */}
       <Card className="p-8 mb-8 text-center bg-gradient-to-br from-primary-50 to-primary-100 dark:from-primary-900/20 dark:to-primary-800/20 border-primary-200 dark:border-primary-800">
-        <div className="inline-flex items-center justify-center w-20 h-20 bg-primary-500 rounded-2xl mb-6">
-          <span className="text-white font-bold text-4xl">H</span>
+        <div className="inline-flex items-center justify-center w-20 h-20 rounded-2xl mb-6 overflow-hidden shadow-lg">
+          <img src="/icon.png" alt="HotSeatAI" className="w-full h-full object-cover" />
         </div>
         <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-4">
           Your Complete Interview Preparation Suite
@@ -237,7 +237,7 @@ export default function AboutPage() {
       </section>
 
       {/* Privacy Note */}
-      <Card className="p-6 bg-gray-50 dark:bg-gray-800/50 border-gray-200 dark:border-gray-700">
+      <Card className="p-6 mb-6 bg-gray-50 dark:bg-gray-800/50 border-gray-200 dark:border-gray-700">
         <div className="flex items-start gap-4">
           <div className="flex-shrink-0 w-12 h-12 rounded-lg bg-green-100 dark:bg-green-900/30 flex items-center justify-center">
             <FileText className="w-6 h-6 text-green-600 dark:text-green-400" />
@@ -253,11 +253,64 @@ export default function AboutPage() {
         </div>
       </Card>
 
-      {/* Version */}
-      <div className="mt-8 text-center">
-        <p className="text-sm text-gray-500 dark:text-gray-400">
-          HotSeatAI {version ? `v${version}` : ''}
-        </p>
+      {/* Educational Disclaimer */}
+      <Card className="p-6 mb-8 bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800">
+        <div className="flex items-start gap-4">
+          <div className="flex-shrink-0 w-12 h-12 rounded-lg bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center">
+            <svg className="w-6 h-6 text-amber-600 dark:text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+            </svg>
+          </div>
+          <div>
+            <h4 className="font-semibold text-gray-900 dark:text-white mb-2">
+              Educational Use Disclaimer
+            </h4>
+            <p className="text-sm text-gray-600 dark:text-gray-400">
+              HotSeatAI is provided for educational and personal development purposes only. The AI-generated interview questions, feedback, and assessments are simulations intended to help users practice and improve their interview skills. This software does not guarantee employment outcomes and should not be considered as professional career counseling or coaching services. Users acknowledge that AI responses may contain inaccuracies and should exercise their own judgment. The creators assume no liability for decisions made based on information provided by this application.
+            </p>
+          </div>
+        </div>
+      </Card>
+
+      {/* Footer */}
+      <div className="border-t border-gray-200 dark:border-gray-700 pt-8 mt-4">
+        {/* Attribution */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+          <div className="text-center md:text-left">
+            <p className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              <span className="mr-1">🪴</span> Planted by{' '}
+              <a
+                href="https://github.com/fullstackgrower/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-primary-600 dark:text-primary-400 hover:underline font-semibold"
+              >
+                FullStackGrower
+              </a>
+            </p>
+            <p className="text-xs text-gray-500 dark:text-gray-400">
+              Conceived, architected, and curated by a human developer.
+            </p>
+          </div>
+          <div className="text-center md:text-right">
+            <p className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              <span className="mr-1">🤖</span> Grown via AI Collective
+            </p>
+            <p className="text-xs text-gray-500 dark:text-gray-400">
+              Nurtured through the orchestrated intelligence of Claude, Gemini, and GPT.
+            </p>
+          </div>
+        </div>
+
+        {/* Version & License */}
+        <div className="text-center pt-4 border-t border-gray-100 dark:border-gray-800">
+          <p className="text-sm text-gray-500 dark:text-gray-400">
+            HotSeatAI {version ? `v${version}` : ''} • Open Source (MIT License)
+          </p>
+          <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
+            © {new Date().getFullYear()} FullStackGrower. All rights reserved.
+          </p>
+        </div>
       </div>
     </PageContainer>
   );

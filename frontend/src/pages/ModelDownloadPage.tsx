@@ -489,8 +489,10 @@ const MODEL_DESCRIPTIONS: Record<string, string> = {
 
 // LLM model descriptions
 const LLM_DESCRIPTIONS: Record<string, string> = {
-  'gemma3:4b': 'Google\'s Gemma 3 model. Recommended for better question quality and natural conversation.',
-  'qwen2.5:3b': 'Alibaba\'s Qwen model. Lightweight alternative with faster response times.',
+  'gemma3:4b': 'Google\'s Gemma 3 4B model. Recommended - works on 8GB+ RAM machines.',
+  'qwen2.5:3b': 'Alibaba\'s Qwen model. Lightweight option with fastest response times.',
+  'gemma2:9b': 'Google\'s Gemma 2 9B model. Higher quality, requires 16GB+ RAM.',
+  'qwen2.5:7b': 'Alibaba\'s Qwen 7B model. Better quality, requires 16GB+ RAM.',
 };
 
 function ModelCard({ model }: { model: ModelProgress }) {

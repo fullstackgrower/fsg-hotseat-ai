@@ -12,6 +12,9 @@ import type {
   GradingScale,
 } from '../../shared/types/api';
 
+// Profile store version - increment to clear stale localStorage data
+const PROFILE_STORE_VERSION = 1;
+
 // Profile store
 interface ProfileState {
   profiles: UserProfile[];
@@ -59,9 +62,19 @@ export const useProfileStore = create<ProfileState>()(
     }),
     {
       name: 'hotseat-profiles',
+      version: PROFILE_STORE_VERSION,
       partialize: (state) => ({
         currentProfile: state.currentProfile,
       }),
+      migrate: (persistedState: unknown, version: number) => {
+        // If no version or old version, clear the profile selection
+        // This handles stale profile data from previous installations
+        if (version < PROFILE_STORE_VERSION) {
+          console.log('[ProfileStore] Migrating from version', version, 'to', PROFILE_STORE_VERSION);
+          return { currentProfile: null };
+        }
+        return persistedState as { currentProfile: UserProfile | null };
+      },
     }
   )
 );

@@ -121,11 +121,48 @@ pub fn mark_setup_complete() -> Result<(), String> {
 
 /// Check if setup is required
 ///
-/// Returns true if config doesn't exist or setup_complete is false.
-/// Note: Models are downloaded on-demand, not during initial setup.
+/// Returns true if:
+/// - Config doesn't exist or setup_complete is false
+/// - No LLM model is available (catches interrupted setup or cleared data)
 pub fn is_setup_required() -> Result<bool, String> {
     let config = load_config()?;
-    Ok(!config.setup_complete)
+
+    // If config says setup not complete, definitely need setup
+    if !config.setup_complete {
+        return Ok(true);
+    }
+
+    // Setup was marked complete, but verify LLM is actually available
+    // This catches cases where setup was interrupted or data was cleared
+    let llm_available = check_llm_available()?;
+
+    Ok(!llm_available)
+}
+
+/// Check if any LLM model is available in Ollama
+///
+/// Checks the ollama-models/manifests directory for supported model folders
+fn check_llm_available() -> Result<bool, String> {
+    let data_dir = get_data_dir()?;
+    let manifests_dir = data_dir
+        .join("ollama-models")
+        .join("manifests")
+        .join("registry.ollama.ai")
+        .join("library");
+
+    if !manifests_dir.exists() {
+        return Ok(false);
+    }
+
+    // Check for any of our supported models
+    let supported_models = ["gemma3", "gemma2", "qwen2.5"];
+    for model in &supported_models {
+        if manifests_dir.join(model).exists() {
+            return Ok(true);
+        }
+    }
+
+    Ok(false)
 }
 
 /// Validate a storage path

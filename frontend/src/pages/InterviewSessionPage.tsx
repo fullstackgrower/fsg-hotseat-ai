@@ -226,21 +226,42 @@ export default function InterviewSessionPage() {
     // ============= PREPARATION PHASE =============
     if (pagePhase === 'preparing') {
         return (
-            <div className="min-h-screen bg-gray-100 dark:bg-gray-900 text-gray-900 dark:text-white flex flex-col">
-                {/* Header at top */}
-                <div className="pt-16 pb-8 text-center">
-                    <h1 className="text-3xl font-bold mb-2 text-gray-900 dark:text-white">Preparing Your Session</h1>
-                    <p className="text-gray-500 dark:text-gray-400 text-sm mb-4">with</p>
+            <div className="min-h-screen bg-gradient-to-b from-gray-50 to-gray-100 dark:from-gray-900 dark:to-gray-950 text-gray-900 dark:text-white flex flex-col">
+                {/* Header Section */}
+                <div className="pt-12 pb-6 text-center px-6">
+                    <h1 className="text-3xl font-bold mb-8 text-gray-900 dark:text-white">Preparing Your Session</h1>
 
-                    {/* Interviewer Details */}
-                    <div className="text-center">
-                        <h2 className="text-xl font-semibold text-gray-800 dark:text-white">{persona?.name || 'Interviewer'}</h2>
-                        <p className="text-gray-500 dark:text-gray-400">{persona?.role || 'AI Interviewer'}</p>
-                        <p className="text-gray-400 dark:text-gray-500 text-sm">{persona?.company || defaultCompanyName || 'Interview Practice'}</p>
-                        {currentSession?.target_role && (
-                            <p className="text-blue-500 dark:text-blue-400 text-sm mt-1">{formatTargetRole(currentSession.target_role)}</p>
-                        )}
+                    {/* Interviewer Card */}
+                    <div className="max-w-md mx-auto mb-6">
+                        <p className="text-gray-400 dark:text-gray-500 text-sm mb-3 uppercase tracking-wide">with</p>
+                        <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-5 shadow-sm">
+                            <div className="flex items-center gap-4">
+                                <div className="w-14 h-14 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white font-bold text-xl flex-shrink-0">
+                                    {(persona?.name || 'I').charAt(0)}
+                                </div>
+                                <div className="text-left">
+                                    <h2 className="text-lg font-semibold text-gray-900 dark:text-white">{persona?.name || 'Interviewer'}</h2>
+                                    <p className="text-gray-500 dark:text-gray-400 text-sm">{persona?.role || 'AI Interviewer'}</p>
+                                    <p className="text-gray-400 dark:text-gray-500 text-xs">{persona?.company || defaultCompanyName || 'Interview Practice'}</p>
+                                </div>
+                            </div>
+                        </div>
                     </div>
+
+                    {/* Target Role Card */}
+                    {currentSession?.target_role && (
+                        <div className="max-w-md mx-auto">
+                            <p className="text-gray-400 dark:text-gray-500 text-sm mb-3 uppercase tracking-wide">for</p>
+                            <div className="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 border border-blue-200 dark:border-blue-800 rounded-xl p-4">
+                                <div className="flex items-center justify-center gap-3">
+                                    <svg className="w-5 h-5 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                                    </svg>
+                                    <span className="text-blue-700 dark:text-blue-300 font-medium">{formatTargetRole(currentSession.target_role)}</span>
+                                </div>
+                            </div>
+                        </div>
+                    )}
                 </div>
 
                 {/* Main content - centered */}

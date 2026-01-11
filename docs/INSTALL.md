@@ -234,27 +234,88 @@ This will:
 
 > **Note:** The first Tauri build takes longer as it compiles the Rust code. Subsequent builds are faster.
 
-### Production Build
+### Local Build (Current Platform)
 
-Build a production release:
+Build a production app for your current platform for testing. The Tauri app requires sidecar binaries (bundled Python backend and Ollama) which must be built first.
+
+#### Initial Build (First Time)
+
+Run all steps to create the sidecar binaries and build the app:
 
 ```bash
-# Full build (backend + frontend + Tauri)
+# From project root directory
+
+# 1. Build the Python backend sidecar (uses PyInstaller)
+./scripts/package-backend.sh
+
+# 2. Download Ollama binary for your platform
+./scripts/download-ollama.sh --current
+
+# 3. Build the frontend
+npm run build --prefix frontend
+
+# 4. Build the Tauri app
+cargo tauri build
+```
+
+The first build takes several minutes due to Rust compilation and PyInstaller bundling.
+
+#### Subsequent Builds
+
+Once sidecars exist in `src-tauri/binaries/`, you only need to rebuild what changed:
+
+```bash
+# Frontend changes only - rebuild frontend and Tauri
+npm run build --prefix frontend && cargo tauri build
+
+# Backend code changes - rebuild backend sidecar, then Tauri
+./scripts/package-backend.sh && cargo tauri build
+
+# Tauri/Rust changes only
+cargo tauri build
+```
+
+#### Quick Full Build
+
+Use the package script to run all steps automatically:
+
+```bash
+# Full build (backend + ollama + frontend + Tauri)
 ./scripts/package.sh --release
 
-# Skip specific steps if needed
+# Skip backend if sidecar already exists
 ./scripts/package.sh --release --skip-backend
+```
+
+#### Clean Build
+
+To clear cached build artifacts and force a fresh build:
+
+```bash
+# Clear Rust/Tauri build cache
+cargo clean
+
+# Clear sidecar binaries (forces rebuild of backend and Ollama download)
+rm -rf src-tauri/binaries
+
+# Full clean (both Tauri cache and sidecars)
+cargo clean && rm -rf src-tauri/binaries
+```
+
+After cleaning, run the full build process again:
+
+```bash
+./scripts/package.sh --release
 ```
 
 #### Build Output Locations
 
-| Platform | Output Directory | Files |
-|----------|------------------|-------|
-| macOS | `src-tauri/target/release/bundle/dmg/` | `.dmg` installer |
-| macOS | `src-tauri/target/release/bundle/macos/` | `.app` bundle |
-| Windows | `src-tauri/target/release/bundle/msi/` | `.msi` installer |
-| Linux | `src-tauri/target/release/bundle/deb/` | `.deb` package |
-| Linux | `src-tauri/target/release/bundle/appimage/` | `.AppImage` |
+| Platform | Output |
+|----------|--------|
+| macOS | `src-tauri/target/release/bundle/macos/HotSeatAI.app` |
+| Windows | `src-tauri/target/release/bundle/msi/*.msi` |
+| Linux | `src-tauri/target/release/bundle/deb/*.deb` |
+| Linux | `src-tauri/target/release/bundle/appimage/*.AppImage` |
 
 ### Build Scripts
 
@@ -262,8 +323,9 @@ The `scripts/` directory contains build automation:
 
 | Script | Purpose |
 |--------|---------|
-| `package.sh` | Full application build |
-| `package-backend.sh` | Python backend bundling with PyInstaller |
+| `package.sh` | Full application build (runs all steps) |
+| `package-backend.sh` | Bundle Python backend with PyInstaller |
+| `download-ollama.sh` | Download Ollama binary for target platform |
 | `build-frontend.sh` | Frontend production build |
 
 ### Cross-Compilation
@@ -277,11 +339,10 @@ Build for both Intel and Apple Silicon:
 rustup target add x86_64-apple-darwin
 rustup target add aarch64-apple-darwin
 
-# Build for Intel
-npm run tauri build -- --target x86_64-apple-darwin
-
-# Build for Apple Silicon
-npm run tauri build -- --target aarch64-apple-darwin
+# Build sidecars for each architecture (requires running on each platform)
+# Then build Tauri for specific target
+cargo tauri build --target x86_64-apple-darwin
+cargo tauri build --target aarch64-apple-darwin
 ```
 
 #### Windows from Linux (Experimental)
