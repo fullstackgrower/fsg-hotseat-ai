@@ -1,6 +1,6 @@
 [package]
 name = "hotseat-ai"
-version = "0.1.2"
+version = "0.9.0"
 description = "AI-powered interview practice simulator"
 authors = ["HotSeatAI"]
 license = "MIT"

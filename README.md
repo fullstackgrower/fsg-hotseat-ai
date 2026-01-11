@@ -8,6 +8,10 @@ Practice job interviews with realistic AI interviewers, get instant feedback, op
   <img src="docs/screenshots/hero-dashboard.png" alt="HotSeatAI Dashboard" width="800">
 </p>
 
+<p align="center">
+  <img src="docs/screenshots/session-active.png" alt="Active Interview Session" width="800">
+</p>
+
 ## Why HotSeatAI?
 
 - **Complete Privacy**: All AI processing happens locally. Your interview recordings, transcripts, and personal data never leave your computer.
@@ -68,13 +72,7 @@ Practice job interviews with realistic AI interviewers, get instant feedback, op
 ## Screenshots
 
 <details>
-<summary><b>Click to view screenshots</b></summary>
-
-### Interview Session
-
-<p align="center">
-  <img src="docs/screenshots/session-active.png" alt="Active Interview Session" width="700">
-</p>
+<summary><b>Click to view more screenshots</b></summary>
 
 ### Performance Report
 
