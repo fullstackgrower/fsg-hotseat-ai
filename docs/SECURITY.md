@@ -18,9 +18,36 @@ This document covers security-related information for HotSeatAI, including platf
 
 ### macOS - Gatekeeper
 
-When you first open HotSeatAI on macOS, you may see a warning that the app "cannot be opened because the developer cannot be verified." This is because we distribute the app independently, not through the Mac App Store.
+> **Important for macOS Users**: Because HotSeatAI is not code-signed or notarized by Apple, you will encounter security warnings when opening the app. This is normal for independently distributed software and does not indicate the app is harmful.
 
-#### Opening the App for the First Time
+When you first open HotSeatAI on macOS, you may encounter one of these warnings:
+
+1. **"Cannot be opened because the developer cannot be verified"** - Standard Gatekeeper warning
+2. **"HotSeatAI is damaged and can't be opened"** - Occurs when downloading from the internet (GitHub Releases)
+
+#### "Damaged and Can't Be Opened" Error (Downloaded Apps)
+
+If you downloaded HotSeatAI from GitHub Releases and see the **"damaged and can't be opened"** error, this is because macOS applies a quarantine flag to files downloaded from the internet. Since the app is not code-signed, Gatekeeper blocks it entirely.
+
+**Fix: Remove the quarantine attribute**
+
+Open Terminal and run:
+
+```bash
+# If the app is in your Applications folder:
+xattr -cr /Applications/HotSeatAI.app
+
+# Or if you're running it from the mounted DMG or another location:
+xattr -cr /path/to/HotSeatAI.app
+```
+
+After running this command, the app will open normally.
+
+> **Why this happens**: When you download a file from the internet, macOS adds a `com.apple.quarantine` extended attribute. Combined with no code signature, Gatekeeper reports the app as "damaged" rather than just "unverified."
+
+#### "Developer Cannot Be Verified" Warning
+
+If you see the standard verification warning instead of the "damaged" error:
 
 **Method 1: Right-Click to Open (Recommended)**
 
@@ -31,10 +58,10 @@ When you first open HotSeatAI on macOS, you may see a warning that the app "cann
 
 This only needs to be done once. Future launches will work normally.
 
-**Method 2: System Preferences**
+**Method 2: System Settings**
 
 1. Try to open the app normally (it will be blocked)
-2. Open **System Preferences** (or System Settings on macOS Ventura+)
+2. Open **System Settings** (or System Preferences on older macOS)
 3. Go to **Privacy & Security**
 4. Scroll down to the Security section
 5. You'll see a message about HotSeatAI being blocked
@@ -45,14 +72,15 @@ This only needs to be done once. Future launches will work normally.
 
 macOS Gatekeeper protects your Mac by only allowing apps from identified developers or the App Store by default. Since HotSeatAI is distributed independently:
 
-- We haven't paid Apple's $99/year developer fee for code signing
-- The app hasn't gone through Apple's notarization process
-- Gatekeeper treats it as an unidentified app
+- The app is not code-signed with an Apple Developer certificate
+- The app has not gone through Apple's notarization process
+- Gatekeeper treats it as an unidentified (or "damaged") app
 
 **The app is safe to use.** You can verify this by:
 
-- Checking our source code on GitHub
-- Building from source yourself
+- Checking our [source code on GitHub](https://github.com/fullstackgrower/fsg-hotseat-ai)
+- Building from source yourself (see [INSTALL.md](./INSTALL.md))
+- Verifying checksums from the release page
 - Scanning the app with antivirus software
 
 ### Windows - SmartScreen

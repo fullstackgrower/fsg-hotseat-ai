@@ -116,6 +116,8 @@ Practice job interviews with realistic AI interviewers, get instant feedback, op
    - **Linux**: Install `.deb` or run `.AppImage`
 3. Launch and follow the setup wizard
 
+> **Platform Security Notes**: See below for important information about security warnings on [macOS](#macos-security), [Windows](#windows-security), and [Linux](#linux-security).
+
 **Option 2: Run from Source**
 
 Prerequisites: Python 3.11+, Node.js 18+, [Ollama](https://ollama.com)
@@ -199,6 +201,50 @@ MIT License - See [LICENSE.md](LICENSE.md) for details.
 - [Issue Tracker](../../issues) - Bug reports and feature requests
 - [Discussions](../../discussions) - Questions and community help
 - [Documentation](docs/) - Detailed guides and references
+
+## Platform Security Notes
+
+Since HotSeatAI is distributed independently (not through app stores), you may encounter security warnings on first launch. **This is normal for open-source software and does not indicate the app is harmful.**
+
+### macOS Security
+
+> **Most macOS users downloading from GitHub Releases will encounter this issue.**
+
+If you see **"HotSeatAI is damaged and can't be opened"** after downloading:
+
+```bash
+# Remove the quarantine attribute (run in Terminal):
+xattr -cr /Applications/HotSeatAI.app
+```
+
+This happens because macOS quarantines files downloaded from the internet. Without Apple code signing, Gatekeeper blocks the app entirely.
+
+If you see **"Cannot be opened because the developer cannot be verified"** instead:
+1. Right-click the app and select "Open"
+2. Click "Open" in the dialog
+
+See [SECURITY.md](docs/SECURITY.md#macos---gatekeeper) for detailed instructions.
+
+### Windows Security
+
+You may see **"Windows protected your PC"** (SmartScreen warning):
+1. Click **"More info"**
+2. Click **"Run anyway"**
+
+This occurs because the app isn't signed with an Extended Validation certificate. See [SECURITY.md](docs/SECURITY.md#windows---smartscreen) for details.
+
+### Linux Security
+
+Linux typically doesn't block unsigned apps. For AppImage:
+
+```bash
+chmod +x HotSeatAI-*.AppImage
+./HotSeatAI-*.AppImage
+```
+
+See [SECURITY.md](docs/SECURITY.md#linux) for details.
+
+---
 
 ## App Cleanup
 
