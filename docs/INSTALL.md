@@ -11,16 +11,13 @@ Download the latest release for your platform from the [Releases page](../../rel
 | Platform | File | Notes |
 |----------|------|-------|
 | macOS (Apple Silicon) | `HotSeatAI_x.x.x_aarch64.dmg` | M1, M2, M3 Macs |
-| macOS (Intel) | `HotSeatAI_x.x.x_x64.dmg` | Older Intel Macs |
 | Windows | `HotSeatAI_x.x.x_x64-setup.msi` | Windows 10/11 64-bit |
 | Linux (Debian/Ubuntu) | `hotseat-ai_x.x.x_amd64.deb` | Ubuntu, Debian, Mint |
 | Linux (Universal) | `HotSeatAI_x.x.x_amd64.AppImage` | Any Linux distribution |
 
 ### macOS Installation
 
-1. Download the `.dmg` file for your Mac type:
-   - **Apple Silicon** (M1/M2/M3): Download the `aarch64` version
-   - **Intel Mac**: Download the `x64` version
+1. Download the `.dmg` file for your Mac (Apple Silicon M1/M2/M3)
 
 2. Open the downloaded `.dmg` file
 
@@ -183,8 +180,8 @@ cd frontend
 npm install
 cd ..
 
-# Install Tauri CLI
-cargo install tauri-cli
+# Install Tauri CLI (v1 - required for this project)
+cargo install tauri-cli --version "^1"
 ```
 
 ### Development Mode
