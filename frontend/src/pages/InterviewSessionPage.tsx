@@ -382,8 +382,12 @@ export default function InterviewSessionPage() {
                         {/* Interview Role Info */}
                         {currentSession?.target_role && (
                             <div className="bg-gray-100 dark:bg-gray-800/50 rounded-xl p-3 mb-4 border border-gray-200 dark:border-gray-700/50">
-                                <div className="text-[10px] font-bold text-gray-500 dark:text-gray-500 uppercase tracking-widest mb-1">Interviewing For</div>
-                                <p className="text-sm text-gray-700 dark:text-gray-300">{formatTargetRole(currentSession.target_role)}</p>
+                                <div className="text-[10px] font-bold text-gray-500 dark:text-gray-500 uppercase tracking-widest mb-1">Candidate Interview</div>
+                                <p className="text-sm text-gray-700 dark:text-gray-300">
+                                    <span className="font-semibold">{defaultCandidateName || 'Candidate'}</span>
+                                    <span className="text-gray-500 dark:text-gray-400"> for </span>
+                                    <span className="font-semibold">{formatTargetRole(currentSession.target_role)}</span>
+                                </p>
                             </div>
                         )}
 
@@ -440,10 +444,17 @@ export default function InterviewSessionPage() {
                             onVideoReady={handleVideoReady}
                             onError={(err) => console.error('Video error:', err)}
                         />
+                        {/* YOUR LIVE VIDEO indicator */}
                         <div className="absolute top-3 left-3 flex items-center gap-2 bg-black/50 backdrop-blur-md px-3 py-1.5 rounded-full border border-white/10">
                             <div className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
-                            <span className="text-[10px] font-bold tracking-widest text-white/80 uppercase">Live Video</span>
+                            <span className="text-[10px] font-bold tracking-widest text-white/80 uppercase">Your Live Video</span>
                         </div>
+                        {/* User name */}
+                        {defaultCandidateName && (
+                            <div className="absolute bottom-3 right-3 bg-black/50 backdrop-blur-md px-3 py-1.5 rounded-full border border-white/10">
+                                <span className="text-xs font-medium text-white/90">{defaultCandidateName}</span>
+                            </div>
+                        )}
                     </div>
 
                     {/* Candidate Session Controls (Right - 3 cols) */}

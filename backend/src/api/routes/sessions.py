@@ -192,6 +192,8 @@ class SessionResponse(BaseModel):
     grading_scale: Optional[str] = "normal"
     # Score from performance report (if available)
     score: Optional[int] = None
+    # Report status: 'none' | 'generating' | 'ready'
+    report_status: Optional[str] = None
 
     class Config:
         from_attributes = True
@@ -354,6 +356,17 @@ async def list_sessions(
     result = await db.execute(query)
     sessions = result.scalars().all()
 
+    # Import here to avoid circular imports
+    from .reports import _is_generation_in_progress
+
+    def get_report_status(session) -> str:
+        """Determine report status for a session."""
+        if session.report:
+            return "ready"
+        if _is_generation_in_progress(session.id):
+            return "generating"
+        return "none"
+
     return PaginatedSessionsResponse(
         items=[
             SessionResponse(
@@ -375,6 +388,7 @@ async def list_sessions(
                 question_distribution=s.question_distribution,
                 target_role=s.target_role,
                 score=s.report.overall_score if s.report else None,
+                report_status=get_report_status(s),
             )
             for s in sessions
         ],
@@ -1475,6 +1489,17 @@ async def upload_snapshot(
             detail="Can only upload snapshots for active or paused sessions",
         )
 
+    # Get profile name for storage path
+    profile_result = await db.execute(
+        select(UserProfile.name).where(UserProfile.id == profile_id)
+    )
+    profile_name = profile_result.scalar_one_or_none()
+    if not profile_name:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Profile not found: {profile_id}",
+        )
+
     try:
         # Read frame data
         frame_data = await frame.read()
@@ -1484,19 +1509,13 @@ async def upload_snapshot(
                 detail="Empty frame data",
             )
 
-        # Create snapshots directory
-        from ...storage.filesystem import get_storage_path
+        # Save frame using profile-based storage path
+        from ...storage.filesystem import storage
 
-        storage_path = get_storage_path()
-        snapshot_dir = storage_path / "snapshots" / session_id
-        snapshot_dir.mkdir(parents=True, exist_ok=True)
-
-        # Save frame to file
-        file_name = f"frame_{frame_number:04d}.jpg"
-        file_path = snapshot_dir / file_name
-
-        with open(file_path, "wb") as f:
-            f.write(frame_data)
+        snapshot_name = f"frame_{frame_number:04d}"
+        file_path = storage.save_session_snapshot(
+            profile_name, session_id, snapshot_name, frame_data
+        )
 
         # Create database record
         # Calculate timestamp_ms from frame_number (assuming 5 second intervals)

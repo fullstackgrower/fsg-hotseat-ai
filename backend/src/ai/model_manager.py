@@ -252,11 +252,25 @@ class ModelManager:
 
             logger.debug(f"Ollama models found: {model_names}")
 
-            # Check both exact match and base name match (without tag)
-            target_base = model_name.split(":")[0]
+            # Parse target model name
+            target_parts = model_name.split(":")
+            target_base = target_parts[0]
+            target_tag = target_parts[1] if len(target_parts) > 1 else "latest"
+
             for name in model_names:
-                if name == model_name or name.split(":")[0] == target_base:
+                # Parse installed model name
+                name_parts = name.split(":")
+                name_base = name_parts[0]
+                name_tag = name_parts[1] if len(name_parts) > 1 else "latest"
+
+                # Exact match (including tag)
+                if name == model_name:
                     return True
+
+                # Match base name + tag (handles variations like :latest vs no tag)
+                if name_base == target_base and name_tag == target_tag:
+                    return True
+
             return False
         except Exception as e:
             logger.error(f"Error checking Ollama model: {e}")

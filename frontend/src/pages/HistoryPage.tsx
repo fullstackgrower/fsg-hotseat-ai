@@ -43,6 +43,7 @@ interface SessionWithMeta extends Session {
   jobTitle?: string | null;
   jobCompany?: string | null;
   score?: number;
+  report_status?: 'none' | 'generating' | 'ready' | null;
 }
 
 // Use the same type that ProgressChart and BehavioralSummary expect
@@ -196,6 +197,7 @@ export default function HistoryPage() {
           jobTitle: job?.title,
           jobCompany: job?.company,
           score: session.score, // Score from performance report (included in API response)
+          report_status: session.report_status, // Report generation status
         };
       }) as SessionWithMeta[];
 
@@ -277,6 +279,19 @@ export default function HistoryPage() {
       loadSessions(1, statusFilter);
     }
   }, [statusFilter]);
+
+  // Auto-refresh when reports are generating (poll every 3 seconds)
+  useEffect(() => {
+    const hasGenerating = sessionList.some(s => s.report_status === 'generating');
+    if (!hasGenerating) return;
+
+    const interval = setInterval(() => {
+      // Silently reload first page to check for status updates
+      loadSessions(1, statusFilter);
+    }, 3000);
+
+    return () => clearInterval(interval);
+  }, [sessionList, statusFilter, loadSessions]);
 
   const handleStatusChange = (status: string | undefined) => {
     setStatusFilter(status);

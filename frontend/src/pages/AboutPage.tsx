@@ -27,7 +27,7 @@ const features = [
   {
     icon: Mic,
     title: 'Natural Voice Conversations',
-    description: 'Engage in realistic dialogue with speech recognition (whisper.cpp) and natural voice synthesis (Kokoro TTS).',
+    description: 'Engage in realistic dialogue with speech recognition (whisper.cpp) and natural voice synthesis (Piper TTS).',
     color: 'bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400',
   },
   {
@@ -112,7 +112,7 @@ const technologies = [
   { name: 'Qwen 2.5 (3B)', description: 'Lightweight fallback LLM option with faster response times', category: 'ai' },
   { name: 'Ollama', description: 'Local LLM runtime - all AI processing happens privately on your device', category: 'core' },
   { name: 'whisper.cpp', description: 'Fast, accurate speech-to-text transcription', category: 'core' },
-  { name: 'Kokoro TTS', description: 'Natural voice synthesis for realistic interviewer speech', category: 'core' },
+  { name: 'Piper TTS', description: 'Natural voice synthesis for realistic interviewer speech', category: 'core' },
   { name: 'MediaPipe', description: 'Real-time body language, facial expression, and posture analysis', category: 'core' },
   { name: 'React + Vite', description: 'Modern, responsive user interface with dark mode', category: 'framework' },
   { name: 'FastAPI', description: 'High-performance Python backend with WebSocket support', category: 'framework' },

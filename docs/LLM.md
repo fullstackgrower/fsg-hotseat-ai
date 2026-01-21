@@ -16,15 +16,13 @@ This document details how HotSeatAI uses Large Language Models (LLMs) to power t
 
 ## Overview
 
-HotSeatAI uses locally-running LLMs via Ollama to power all AI features:
+HotSeatAI uses a locally-running LLM via Ollama to power all AI features. You select **one model** from the available options, which handles all tasks:
 
-| Feature | Model | Purpose |
-|---------|-------|---------|
-| Question Generation | Gemma 2 (9B) | Create interview questions |
-| Response Analysis | Gemma 2 (9B) | Evaluate answer quality |
-| Real-time Conversation | Qwen 2.5 (7B) | Follow-up questions, acknowledgments |
-| Resume Optimization | Gemma 2 (9B) | ATS analysis, tailoring |
-| STAR Analysis | Gemma 2 (9B) | Behavioral answer evaluation |
+- Question generation
+- Response analysis and scoring
+- Real-time acknowledgments and follow-ups
+- Resume optimization
+- STAR method evaluation
 
 All AI processing happens locally. No data is sent to external services.
 
@@ -34,42 +32,30 @@ All AI processing happens locally. No data is sent to external services.
 
 ### Model Selection
 
-HotSeatAI uses two LLM models optimized for different tasks. Choose based on your hardware:
+HotSeatAI supports four LLM models. Choose **one** based on your hardware and quality preferences:
 
-#### Recommended Configuration (16GB+ RAM)
+| Model | Maintainer | Size | RAM Required | Best For |
+|-------|------------|------|--------------|----------|
+| **Gemma 3 4B** | Google DeepMind | ~3 GB | 8GB+ | Default/Recommended |
+| **Qwen 2.5 3B** | Alibaba Cloud | ~2 GB | 8GB+ | Fastest responses |
+| **Gemma 2 9B** | Google DeepMind | ~5 GB | 16GB+ | Higher quality |
+| **Qwen 2.5 7B** | Alibaba Cloud | ~4 GB | 16GB+ | Better quality |
 
-| Role | Model | Size | Response Time |
-|------|-------|------|---------------|
-| **Primary** | Gemma 2 (9B) | ~5 GB | ~3-5s |
-| **Fast** | Qwen 2.5 (7B) | ~4 GB | ~1-2s |
+#### Recommended: Gemma 3 4B (8GB+ RAM)
 
-```bash
-ollama pull gemma2:9b && ollama pull qwen2.5:7b
-```
-
-#### Lightweight Configuration (8GB RAM)
-
-| Role | Model | Size | Response Time |
-|------|-------|------|---------------|
-| **Primary** | Gemma 3 (4B) | ~3 GB | ~1-3s |
-| **Fast** | Qwen 2.5 (3B) | ~2 GB | ~0.5-1s |
+The default model balances quality and speed for most machines:
 
 ```bash
-ollama pull gemma3:4b && ollama pull qwen2.5:3b
+ollama pull gemma3:4b
 ```
 
-### Model Roles
+#### Alternative Options
 
-#### Primary Model (Gemma)
-- Question generation
-- Answer evaluation
-- Report generation
-- Resume analysis
+- **Qwen 2.5 3B** - Fastest responses, good for lower-end hardware
+- **Gemma 2 9B** - Higher quality responses, requires 16GB+ RAM
+- **Qwen 2.5 7B** - Better quality than 3B, requires 16GB+ RAM
 
-#### Fast Model (Qwen)
-- Real-time acknowledgments
-- Follow-up questions
-- Quick conversation turns
+You can download additional models and switch between them in **Settings > AI Models**.
 
 ### Model Configuration
 
@@ -529,17 +515,16 @@ async def generate_stream(self, prompt: str) -> AsyncGenerator[str, None]:
                     yield data["response"]
 ```
 
-### Model Switching
+### Model Selection at Runtime
 
-For time-sensitive operations, the fast model is used:
+Users can switch models in the Settings page. The selected model is used for all operations:
 
 ```python
-async def generate_acknowledgment(self, answer: str) -> str:
-    # Use fast model for quick responses
-    with model_manager.use_fast_model():
-        return await self.llm.generate(
-            prompt=f"Acknowledge this answer briefly: {answer}"
-        )
+# Get current model from model_manager
+model_name = model_manager.current_llm.value  # e.g., "gemma3:4b"
+
+# All LLM operations use this model
+response = await llm.generate(prompt, system_prompt)
 ```
 
 ---

@@ -477,25 +477,41 @@ export default function ModelDownloadPage() {
   );
 }
 
-// Model descriptions for user clarity (keyed by model name from backend)
+// Model display names (keyed by backend model key)
+const MODEL_DISPLAY_NAMES: Record<string, string> = {
+  'whisper': 'Whisper Small',
+  'tts_amy': 'Piper Amy (Female Voice)',
+  'tts_joe': 'Piper Joe (Male Voice)',
+  'mediapipe': 'MediaPipe',
+  'Whisper Small': 'Whisper Small',
+  'Piper Amy (Female)': 'Piper Amy (Female Voice)',
+  'Piper Joe (Male)': 'Piper Joe (Male Voice)',
+  'MediaPipe': 'MediaPipe',
+};
+
+// Model descriptions for user clarity (keyed by backend model key)
 const MODEL_DESCRIPTIONS: Record<string, string> = {
+  'whisper': 'Speech-to-text model that transcribes your spoken responses in real-time.',
+  'tts_amy': 'Female voice for the AI interviewer to speak questions naturally.',
+  'tts_joe': 'Male voice for the AI interviewer to speak questions naturally.',
+  'mediapipe': 'Analyzes body language, eye contact, and facial expressions via webcam.',
+  // Legacy keys (for backwards compatibility)
   'Whisper Small': 'Speech-to-text model that transcribes your spoken responses in real-time.',
   'Piper Amy (Female)': 'Female voice for the AI interviewer to speak questions naturally.',
   'Piper Joe (Male)': 'Male voice for the AI interviewer to speak questions naturally.',
   'MediaPipe': 'Analyzes body language, eye contact, and facial expressions via webcam.',
-  'Qwen2.5-3B Instruct': 'Alibaba\'s language model for generating interview questions and responses.',
-  'Gemma 3 4B': 'Google\'s language model. Recommended for better question quality and conversation.',
 };
 
-// LLM model descriptions
+// LLM model descriptions with maintainer credits
 const LLM_DESCRIPTIONS: Record<string, string> = {
-  'gemma3:4b': 'Google\'s Gemma 3 4B model. Recommended - works on 8GB+ RAM machines.',
-  'qwen2.5:3b': 'Alibaba\'s Qwen model. Lightweight option with fastest response times.',
-  'gemma2:9b': 'Google\'s Gemma 2 9B model. Higher quality, requires 16GB+ RAM.',
-  'qwen2.5:7b': 'Alibaba\'s Qwen 7B model. Better quality, requires 16GB+ RAM.',
+  'gemma3:4b': 'By Google DeepMind. Recommended - works on 8GB+ RAM machines.',
+  'qwen2.5:3b': 'By Alibaba Cloud. Lightweight option with fastest response times.',
+  'gemma2:9b': 'By Google DeepMind. Higher quality, requires 16GB+ RAM.',
+  'qwen2.5:7b': 'By Alibaba Cloud. Better quality, requires 16GB+ RAM.',
 };
 
 function ModelCard({ model }: { model: ModelProgress }) {
+  const displayName = MODEL_DISPLAY_NAMES[model.model] || model.model;
   const description = MODEL_DESCRIPTIONS[model.model] || 'Required for interview practice functionality.';
 
   return (
@@ -503,7 +519,7 @@ function ModelCard({ model }: { model: ModelProgress }) {
       <div className="flex items-center justify-between mb-1">
         <div className="flex items-center gap-2">
           <h3 className="font-medium text-gray-900 dark:text-white">
-            {model.model}
+            {displayName}
           </h3>
           <span className="text-xs text-gray-500 dark:text-gray-400">
             ({formatBytes(model.total_bytes)})

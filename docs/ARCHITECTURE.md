@@ -36,7 +36,7 @@ HotSeatAI is a desktop application that provides AI-powered interview practice. 
 |-----------|------------|---------|
 | **Frontend** | React 18 + TypeScript | User interface, state management |
 | **Backend** | FastAPI (Python) | Business logic, API endpoints |
-| **AI Services** | Ollama, whisper.cpp, Kokoro | LLM, speech processing |
+| **AI Services** | Ollama, whisper.cpp, Piper | LLM, speech processing |
 | **Storage** | SQLite + File System | Persistent data storage |
 | **Desktop Shell** | Tauri (Rust) | Native window, system integration |
 
@@ -65,7 +65,7 @@ HotSeatAI is a desktop application that provides AI-powered interview practice. 
 
 - **Ollama**: Local LLM runtime (Gemma 2, Qwen 2.5)
 - **whisper.cpp**: Speech-to-text transcription
-- **Kokoro TTS**: Text-to-speech synthesis
+- **Piper TTS**: Text-to-speech synthesis
 - **MediaPipe**: Body language and eye contact analysis (runs in browser)
 
 ---
@@ -250,7 +250,7 @@ flowchart LR
     D --> E[InterviewEngine]
     E --> F[QuestionGenerator - LLM]
     F --> G[Response Text]
-    G --> H[Kokoro TTS]
+    G --> H[Piper TTS]
     H --> I[Audio]
     I --> J[Speakers]
 ```
@@ -310,7 +310,7 @@ flowchart TB
 | Gemma 2 (9B) | Primary LLM for analysis |
 | Qwen 2.5 (7B) | Fast LLM for conversation |
 | whisper.cpp | Speech-to-text |
-| Kokoro TTS | Text-to-speech |
+| Piper TTS | Text-to-speech |
 | MediaPipe | Vision analysis |
 
 ### Desktop & Build

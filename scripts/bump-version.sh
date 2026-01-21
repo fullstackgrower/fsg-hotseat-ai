@@ -55,7 +55,19 @@ else
     sed -i "s/^version = \"[^\"]*\"/version = \"$VERSION\"/" "$PROJECT_ROOT/backend/pyproject.toml"
 fi
 
-# 5. Update Cargo.lock (by running cargo check)
+# 5. backend/src/main.py (FastAPI version and health check)
+echo "  Updating backend/src/main.py..."
+if [[ "$OSTYPE" == "darwin"* ]]; then
+    # Update FastAPI app version parameter
+    sed -i '' "s/version=\"[0-9]*\.[0-9]*\.[0-9]*\"/version=\"$VERSION\"/" "$PROJECT_ROOT/backend/src/main.py"
+    # Update health check version
+    sed -i '' "s/\"version\": \"[0-9]*\.[0-9]*\.[0-9]*\"/\"version\": \"$VERSION\"/" "$PROJECT_ROOT/backend/src/main.py"
+else
+    sed -i "s/version=\"[0-9]*\.[0-9]*\.[0-9]*\"/version=\"$VERSION\"/" "$PROJECT_ROOT/backend/src/main.py"
+    sed -i "s/\"version\": \"[0-9]*\.[0-9]*\.[0-9]*\"/\"version\": \"$VERSION\"/" "$PROJECT_ROOT/backend/src/main.py"
+fi
+
+# 6. Update Cargo.lock (by running cargo check)
 echo "  Updating Cargo.lock..."
 cd "$PROJECT_ROOT/src-tauri" && cargo check --quiet 2>/dev/null || true
 
@@ -65,6 +77,7 @@ echo "  - src-tauri/tauri.conf.json"
 echo "  - src-tauri/Cargo.toml"
 echo "  - frontend/package.json"
 echo "  - backend/pyproject.toml"
+echo "  - backend/src/main.py"
 echo ""
 echo "Next steps:"
 echo "  1. Review changes: git diff"

@@ -1,0 +1,104 @@
+HotSeatAI
+Copyright 2025 FullStackGrower
+
+This product includes software developed by third parties under various
+open source licenses. The following notices are provided for compliance
+with the respective license terms.
+
+================================================================================
+Apache License 2.0 Components
+================================================================================
+
+The following components are licensed under the Apache License, Version 2.0.
+You may obtain a copy of the License at:
+https://www.apache.org/licenses/LICENSE-2.0
+
+--------------------------------------------------------------------------------
+MediaPipe
+--------------------------------------------------------------------------------
+Copyright 2019-2024 The MediaPipe Authors
+
+MediaPipe is used for real-time body language analysis including pose
+estimation, face detection, and hand tracking.
+
+Repository: https://github.com/google/mediapipe
+License: Apache License 2.0
+
+This product includes pre-trained model files from MediaPipe:
+- face_landmarker.task
+- hand_landmarker.task
+- pose_landmarker.task
+
+--------------------------------------------------------------------------------
+Recharts
+--------------------------------------------------------------------------------
+Copyright 2015-2024 Recharts Group
+
+Recharts is used for data visualization and charting in the frontend.
+
+Repository: https://github.com/recharts/recharts
+License: Apache License 2.0
+
+--------------------------------------------------------------------------------
+Tauri
+--------------------------------------------------------------------------------
+Copyright 2019-2024 Tauri Programme within The Commons Conservancy
+
+Tauri is the desktop application framework providing the native shell.
+
+Repository: https://github.com/tauri-apps/tauri
+License: Apache License 2.0 OR MIT License (dual-licensed)
+
+--------------------------------------------------------------------------------
+Qwen Models (via Ollama)
+--------------------------------------------------------------------------------
+Copyright 2023-2024 Alibaba Cloud
+
+Qwen language models may be used via Ollama for AI inference.
+Models are downloaded separately by users and are not bundled with this software.
+
+Repository: https://github.com/QwenLM/Qwen
+License: Apache License 2.0
+
+================================================================================
+MIT License Components
+================================================================================
+
+The following major components are licensed under the MIT License:
+
+- React (Meta Platforms, Inc.)
+- FastAPI (Sebastián Ramírez)
+- Vite (Evan You)
+- Tailwind CSS (Tailwind Labs)
+- Ollama (Ollama, Inc.)
+- whisper.cpp (Georgi Gerganov)
+- Piper TTS (Rhasspy)
+- SQLAlchemy (Michael Bayer)
+- Zustand (Daishi Kato)
+
+For complete license texts, refer to the respective project repositories.
+
+================================================================================
+Public Domain
+================================================================================
+
+- SQLite (Public Domain) - https://sqlite.org/copyright.html
+
+================================================================================
+AI Models - Separate Terms
+================================================================================
+
+The following AI models may be used with HotSeatAI. These models are NOT
+bundled with this software and are downloaded separately by users via Ollama.
+Users must agree to the respective model licenses when downloading.
+
+- Gemma (Google): https://ai.google.dev/gemma/terms
+- Qwen (Alibaba): Apache License 2.0
+- Whisper (OpenAI): MIT License
+
+================================================================================
+
+For the full text of the Apache License 2.0, see:
+https://www.apache.org/licenses/LICENSE-2.0
+
+For the full text of the MIT License, see the LICENSE.md file in this repository.

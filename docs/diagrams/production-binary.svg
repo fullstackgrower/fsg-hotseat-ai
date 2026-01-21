@@ -56,10 +56,12 @@
 
   <!-- Sidecar Process -->
   <rect x="580" y="180" width="200" height="110" rx="8" fill="url(#prodPython)" filter="url(#prodShadow)"/>
-  <text x="680" y="210" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="600" fill="white">Sidecar Process</text>
-  <text x="680" y="235" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" fill="#BFDBFE">Python Backend</text>
-  <text x="680" y="252" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" fill="#BFDBFE">(PyInstaller Bundle)</text>
-  <text x="680" y="269" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" fill="#BFDBFE">FastAPI + Dependencies</text>
+  <text x="680" y="205" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="600" fill="white">Sidecar Process</text>
+  <text x="680" y="225" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" fill="#BFDBFE">Python Backend</text>
+  <text x="680" y="242" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" fill="#BFDBFE">(PyInstaller Bundle)</text>
+  <text x="680" y="259" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" fill="#BFDBFE">FastAPI + Dependencies</text>
+  <rect x="620" y="268" width="120" height="18" rx="4" fill="#60A5FA"/>
+  <text x="680" y="281" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" font-weight="600" fill="white">localhost:8000</text>
 
   <!-- Connections inside Tauri -->
   <path d="M320 235 L350 235" stroke="#1E293B" stroke-width="2"/>
@@ -91,16 +93,18 @@
   <text x="375" y="499" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" fill="#B45309">AI Models</text>
 
   <!-- Ollama Runtime -->
-  <rect x="480" y="400" width="150" height="110" rx="8" fill="#F3E8FF" stroke="#8B5CF6" stroke-width="1"/>
-  <text x="555" y="425" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="500" fill="#6B21A8">Ollama Runtime</text>
-  <text x="555" y="448" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" fill="#7C3AED">Gemma 2 (9B)</text>
-  <text x="555" y="465" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" fill="#7C3AED">Qwen 2.5 (7B)</text>
-  <text x="555" y="482" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" fill="#7C3AED">localhost:11434</text>
+  <rect x="480" y="400" width="150" height="110" rx="8" fill="#F3E8FF" stroke="#8B5CF6" stroke-width="2"/>
+  <text x="555" y="420" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="600" fill="#6B21A8">Ollama Runtime</text>
+  <text x="555" y="440" text-anchor="middle" font-family="system-ui, sans-serif" font-size="8" fill="#7C3AED">Gemma 2 9B • Gemma 3 4B</text>
+  <text x="555" y="455" text-anchor="middle" font-family="system-ui, sans-serif" font-size="8" fill="#7C3AED">Qwen 2.5 7B • Qwen 2.5 3B</text>
+  <text x="555" y="472" text-anchor="middle" font-family="system-ui, sans-serif" font-size="8" fill="#7C3AED">LLM Inference API</text>
+  <rect x="495" y="482" width="120" height="20" rx="4" fill="#8B5CF6"/>
+  <text x="555" y="496" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" font-weight="600" fill="white">localhost:11434</text>
 
   <!-- Native Libraries -->
   <rect x="660" y="400" width="120" height="110" rx="8" fill="#DCFCE7" stroke="#22C55E" stroke-width="1"/>
   <text x="720" y="425" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="500" fill="#166534">Native Libs</text>
   <text x="720" y="448" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" fill="#16A34A">whisper.cpp</text>
-  <text x="720" y="465" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" fill="#16A34A">Kokoro TTS</text>
+  <text x="720" y="465" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" fill="#16A34A">Piper TTS</text>
   <text x="720" y="482" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" fill="#16A34A">MediaPipe</text>
 </svg>

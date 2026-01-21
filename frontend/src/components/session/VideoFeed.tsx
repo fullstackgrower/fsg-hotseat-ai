@@ -5,6 +5,7 @@ export interface VideoFeedProps {
   isActive?: boolean;
   isMirrored?: boolean;
   showOverlay?: boolean;
+  userName?: string;
   onStreamReady?: (stream: MediaStream) => void;
   onVideoReady?: (video: HTMLVideoElement) => void;
   onError?: (error: Error) => void;
@@ -16,6 +17,7 @@ export function VideoFeed({
   isActive = true,
   isMirrored = true,
   showOverlay = true,
+  userName,
   onStreamReady,
   onVideoReady,
   onError,
@@ -137,12 +139,19 @@ export function VideoFeed({
 
           {/* Recording indicator */}
           {isActive && (
-            <div className="absolute top-4 left-4 flex items-center gap-2">
-              <span className="relative flex h-3 w-3">
+            <div className="absolute top-3 left-3 flex items-center gap-2 bg-black/40 px-2 py-1 rounded">
+              <span className="relative flex h-2 w-2">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-3 w-3 bg-red-500"></span>
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500"></span>
               </span>
-              <span className="text-xs text-white font-medium">LIVE</span>
+              <span className="text-[10px] text-white font-medium tracking-wide">YOUR LIVE VIDEO</span>
+            </div>
+          )}
+
+          {/* User name */}
+          {userName && (
+            <div className="absolute bottom-3 right-3 bg-black/40 px-2 py-1 rounded">
+              <span className="text-xs text-white font-medium">{userName}</span>
             </div>
           )}
         </>

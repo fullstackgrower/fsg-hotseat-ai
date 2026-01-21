@@ -391,14 +391,19 @@ cd fsg-hotseat-ai
 If you discover a security vulnerability:
 
 1. **Do NOT** create a public GitHub issue
-2. Email security concerns to [security contact]
+2. Use **GitHub's Private Vulnerability Reporting**:
+   - Go to the [Security tab](../../security) of this repository
+   - Click "Report a vulnerability"
+   - Fill out the form with details
 3. Include:
    - Description of the vulnerability
    - Steps to reproduce
    - Potential impact
    - Any suggested fixes
 
-We take security seriously and will respond promptly.
+We take security seriously and will respond within 48 hours.
+
+For our full security policy, see [SECURITY.md](../SECURITY.md) in the repository root.
 
 ## Third-Party Dependencies
 

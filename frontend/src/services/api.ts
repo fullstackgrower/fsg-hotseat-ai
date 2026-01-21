@@ -880,6 +880,15 @@ export const reports = {
   downloadPdf: (profileId: string, sessionId: string) =>
     `${API_BASE}/profiles/${profileId}/sessions/${sessionId}/report/pdf`,
 
+  /**
+   * Get lightweight report status without triggering generation.
+   * Returns: { status: 'none' | 'generating' | 'ready', report_id?, overall_score? }
+   */
+  getStatus: (profileId: string, sessionId: string) =>
+    request<{ session_id: string; status: 'none' | 'generating' | 'ready'; report_id?: string; overall_score?: number }>(
+      `/profiles/${profileId}/sessions/${sessionId}/report/status`
+    ),
+
   getProgress: (profileId: string, days = 30) =>
     request<ProgressResponse>(`/profiles/${profileId}/progress?days=${days}`),
 

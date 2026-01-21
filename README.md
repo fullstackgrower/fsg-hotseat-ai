@@ -162,8 +162,8 @@ Open `http://localhost:5173` in your browser. See [QUICK-START.md](docs/QUICK-ST
 
 | Layer | Technologies |
 |-------|--------------|
-| **AI Models** | Gemma 2 (9B), Qwen 2.5 (7B) via Ollama |
-| **Speech** | whisper.cpp (STT), Kokoro TTS |
+| **LLM** | Gemma 2 (9B), Gemma 3 (4B), Qwen 2.5 (7B), Qwen 2.5 (3B) via Ollama |
+| **Speech** | whisper.cpp (STT), Piper TTS |
 | **Vision** | MediaPipe (body language, eye contact) |
 | **Frontend** | React 18, TypeScript, Vite, Tailwind CSS |
 | **Backend** | FastAPI, SQLite, WebSockets |
@@ -186,11 +186,13 @@ HotSeatAI is designed with privacy as a core principle:
 
 ## Contributing
 
-Contributions are welcome! Please open an issue or submit a pull request via the [Issue Tracker](../../issues).
+Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup and guidelines.
+
+This project follows the [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## License
 
-MIT License - See [LICENSE](LICENSE) for details.
+MIT License - See [LICENSE.md](LICENSE.md) for details.
 
 ## Support
 

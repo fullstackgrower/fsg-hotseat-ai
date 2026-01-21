@@ -7,13 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.9.0] - 2025-01-10
+## [0.9.0] - 2026-01-21
 
 ### Added
 
 - **Interview Practice**: Voice-based conversations with 20+ AI interviewer personas
 - **Speech Recognition**: Real-time transcription using whisper.cpp
-- **Text-to-Speech**: Natural voice responses with Kokoro TTS
+- **Text-to-Speech**: Natural voice responses with Piper TTS
 - **Body Language Analysis**: Webcam-based posture and eye contact feedback via MediaPipe
 - **Performance Reports**: Detailed scoring on clarity, confidence, technical accuracy, and STAR method
 - **Resume Optimization**: ATS compatibility scoring, job-specific tailoring, and keyword analysis

@@ -110,31 +110,42 @@
   <text x="635" y="455" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" fill="#6D28D9">+ Resume Deep Dive (experiences)</text>
 
   <!-- Arrow down -->
-  <path d="M425 480 L425 505" stroke="#64748B" stroke-width="2"/>
-  <polygon points="425,515 420,505 430,505" fill="#64748B"/>
+  <path d="M425 480 L425 495" stroke="#64748B" stroke-width="2"/>
+  <polygon points="425,505 420,495 430,495" fill="#64748B"/>
 
   <!-- LLM Generation -->
-  <rect x="200" y="525" width="450" height="80" rx="10" fill="#FFF7ED" stroke="#F59E0B" stroke-width="2"/>
-  <text x="230" y="550" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#B45309">LLM QUESTION GENERATION</text>
+  <rect x="200" y="510" width="450" height="95" rx="10" fill="#FFF7ED" stroke="#F59E0B" stroke-width="2"/>
+  <text x="230" y="532" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#B45309">LLM QUESTION GENERATION</text>
+  <text x="475" y="532" font-family="system-ui, sans-serif" font-size="9" font-style="italic" fill="#92400E">(via Ollama)</text>
 
-  <rect x="220" y="565" width="180" height="30" rx="6" fill="url(#qgOrange)"/>
-  <text x="310" y="585" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" font-weight="500" fill="white">Gemma 2 / Qwen 2.5</text>
+  <!-- Model options row -->
+  <rect x="220" y="545" width="95" height="26" rx="5" fill="url(#qgOrange)"/>
+  <text x="267" y="562" text-anchor="middle" font-family="system-ui, sans-serif" font-size="8" font-weight="500" fill="white">Gemma 2 9B</text>
 
-  <rect x="420" y="565" width="210" height="30" rx="6" fill="#FEF3C7" stroke="#F59E0B" stroke-width="1"/>
-  <text x="525" y="585" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" fill="#92400E">Structured JSON Output</text>
+  <rect x="325" y="545" width="95" height="26" rx="5" fill="url(#qgOrange)"/>
+  <text x="372" y="562" text-anchor="middle" font-family="system-ui, sans-serif" font-size="8" font-weight="500" fill="white">Gemma 3 4B</text>
+
+  <rect x="430" y="545" width="95" height="26" rx="5" fill="url(#qgOrange)"/>
+  <text x="477" y="562" text-anchor="middle" font-family="system-ui, sans-serif" font-size="8" font-weight="500" fill="white">Qwen 2.5 7B</text>
+
+  <rect x="535" y="545" width="95" height="26" rx="5" fill="url(#qgOrange)"/>
+  <text x="582" y="562" text-anchor="middle" font-family="system-ui, sans-serif" font-size="8" font-weight="500" fill="white">Qwen 2.5 3B</text>
+
+  <rect x="320" y="578" width="210" height="22" rx="6" fill="#FEF3C7" stroke="#F59E0B" stroke-width="1"/>
+  <text x="425" y="593" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" fill="#92400E">Structured JSON Output</text>
 
   <!-- Arrow down -->
-  <path d="M425 605 L425 625" stroke="#64748B" stroke-width="2"/>
-  <polygon points="425,635 420,625 430,625" fill="#64748B"/>
+  <path d="M425 605 L425 620" stroke="#64748B" stroke-width="2"/>
+  <polygon points="425,630 420,620 430,620" fill="#64748B"/>
 
   <!-- Output -->
-  <rect x="100" y="645" width="650" height="45" rx="10" fill="#DCFCE7" stroke="#22C55E" stroke-width="2"/>
-  <text x="130" y="665" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#166534">OUTPUT: InterviewQuestion</text>
+  <rect x="100" y="640" width="650" height="45" rx="10" fill="#DCFCE7" stroke="#22C55E" stroke-width="2"/>
+  <text x="130" y="660" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#166534">OUTPUT: InterviewQuestion</text>
 
-  <text x="130" y="683" font-family="system-ui, sans-serif" font-size="9" fill="#15803D">• question</text>
-  <text x="210" y="683" font-family="system-ui, sans-serif" font-size="9" fill="#15803D">• question_type</text>
-  <text x="320" y="683" font-family="system-ui, sans-serif" font-size="9" fill="#15803D">• difficulty</text>
-  <text x="410" y="683" font-family="system-ui, sans-serif" font-size="9" fill="#15803D">• topic</text>
-  <text x="480" y="683" font-family="system-ui, sans-serif" font-size="9" fill="#15803D">• follow_ups[]</text>
-  <text x="580" y="683" font-family="system-ui, sans-serif" font-size="9" fill="#15803D">• eval_criteria[]</text>
+  <text x="150" y="678" font-family="system-ui, sans-serif" font-size="9" fill="#15803D">• question</text>
+  <text x="240" y="678" font-family="system-ui, sans-serif" font-size="9" fill="#15803D">• question_type</text>
+  <text x="355" y="678" font-family="system-ui, sans-serif" font-size="9" fill="#15803D">• difficulty</text>
+  <text x="450" y="678" font-family="system-ui, sans-serif" font-size="9" fill="#15803D">• topic</text>
+  <text x="520" y="678" font-family="system-ui, sans-serif" font-size="9" fill="#15803D">• follow_ups[]</text>
+  <text x="620" y="678" font-family="system-ui, sans-serif" font-size="9" fill="#15803D">• eval_criteria[]</text>
 </svg>

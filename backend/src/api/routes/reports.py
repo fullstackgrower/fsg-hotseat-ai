@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import time
 from typing import Optional, AsyncGenerator
 
 logger = logging.getLogger(__name__)
@@ -21,8 +22,40 @@ from ..utils import to_utc_isoformat
 
 router = APIRouter()
 
-# Track sessions with report generation in progress to prevent duplicate generations
-_report_generation_in_progress: set[str] = set()
+# Track sessions with report generation in progress (with timestamp for auto-expiry)
+# Format: {session_id: start_timestamp}
+_report_generation_in_progress: dict[str, float] = {}
+_GENERATION_LOCK_TIMEOUT_SECONDS = 120  # Auto-expire locks after 2 minutes
+
+
+def _is_generation_in_progress(session_id: str) -> bool:
+    """Check if generation is in progress, cleaning up stale locks."""
+    if session_id not in _report_generation_in_progress:
+        return False
+
+    start_time = _report_generation_in_progress[session_id]
+    elapsed = time.time() - start_time
+
+    if elapsed > _GENERATION_LOCK_TIMEOUT_SECONDS:
+        # Lock expired, clean it up
+        logger.warning(f"Report generation lock expired for session {session_id} (elapsed: {elapsed:.1f}s)")
+        _report_generation_in_progress.pop(session_id, None)
+        return False
+
+    return True
+
+
+def _start_generation(session_id: str) -> bool:
+    """Try to acquire generation lock. Returns True if acquired."""
+    if _is_generation_in_progress(session_id):
+        return False
+    _report_generation_in_progress[session_id] = time.time()
+    return True
+
+
+def _end_generation(session_id: str) -> None:
+    """Release generation lock."""
+    _report_generation_in_progress.pop(session_id, None)
 
 
 class FeedbackItemResponse(BaseModel):
@@ -103,6 +136,70 @@ class ProgressResponse(BaseModel):
     worst_score: Optional[float] = None
 
 
+class ReportStatusResponse(BaseModel):
+    """Lightweight report status response."""
+
+    session_id: str
+    status: str  # 'none' | 'generating' | 'ready'
+    report_id: Optional[str] = None
+    overall_score: Optional[int] = None
+
+
+@router.get("/profiles/{profile_id}/sessions/{session_id}/report/status")
+async def get_report_status(
+    profile_id: str,
+    session_id: str,
+    db: AsyncSession = Depends(get_db),
+) -> ReportStatusResponse:
+    """
+    Get lightweight report status without triggering generation.
+
+    Returns:
+    - status: 'none' if no report and not generating
+    - status: 'generating' if report generation is in progress
+    - status: 'ready' if report exists
+    """
+    # Verify session exists
+    session_result = await db.execute(
+        select(InterviewSession).where(
+            InterviewSession.id == session_id,
+            InterviewSession.profile_id == profile_id,
+        )
+    )
+    session = session_result.scalar_one_or_none()
+    if not session:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Session not found: {session_id}",
+        )
+
+    # Check if report exists
+    report_result = await db.execute(
+        select(PerformanceReport).where(PerformanceReport.session_id == session_id)
+    )
+    report = report_result.scalar_one_or_none()
+
+    if report:
+        return ReportStatusResponse(
+            session_id=session_id,
+            status="ready",
+            report_id=report.id,
+            overall_score=report.overall_score,
+        )
+
+    # Check if generation is in progress
+    if _is_generation_in_progress(session_id):
+        return ReportStatusResponse(
+            session_id=session_id,
+            status="generating",
+        )
+
+    return ReportStatusResponse(
+        session_id=session_id,
+        status="none",
+    )
+
+
 @router.get("/profiles/{profile_id}/sessions/{session_id}/report", response_model=ReportResponse)
 async def get_session_report(
     profile_id: str,
@@ -133,8 +230,8 @@ async def get_session_report(
     if not report:
         # If session is completed, trigger report generation in background
         if session.status in [SessionStatus.COMPLETED.value, "completed", "abandoned"]:
-            # Check if generation is already in progress for this session
-            if session_id in _report_generation_in_progress:
+            # Try to acquire generation lock
+            if not _start_generation(session_id):
                 logger.debug(f"Report generation already in progress for session {session_id}")
                 # Return 202 Accepted to indicate processing is ongoing
                 return JSONResponse(
@@ -146,8 +243,6 @@ async def get_session_report(
                     }
                 )
 
-            # Mark as in progress before starting
-            _report_generation_in_progress.add(session_id)
             logger.info(f"Starting report generation for session {session_id}")
 
             # Trigger generation in background
@@ -176,9 +271,9 @@ async def get_session_report(
                     import traceback
                     traceback.print_exc()
                 finally:
-                    # Always remove from in-progress set when done (success or failure)
-                    _report_generation_in_progress.discard(session_id)
-                    logger.debug(f"Removed session {session_id} from in-progress set")
+                    # Always release lock when done (success or failure)
+                    _end_generation(session_id)
+                    logger.debug(f"Released generation lock for session {session_id}")
 
             asyncio.create_task(generate_report_background())
             # Return 202 Accepted to indicate processing has started

@@ -23,6 +23,7 @@ interface SessionWithMeta extends Session {
   jobTitle?: string | null;
   jobCompany?: string | null;
   score?: number;
+  report_status?: 'none' | 'generating' | 'ready' | null;
 }
 
 interface SessionFeedbackTableProps {
@@ -413,10 +414,27 @@ function SessionRow({ session, isExpanded, onToggle, onView, onDelete }: Session
                       e.stopPropagation();
                       onView();
                     }}
-                    className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary-900/20 rounded-lg hover:bg-primary-100 dark:hover:bg-primary-900/30 transition-colors"
+                    disabled={session.report_status === 'generating'}
+                    className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-colors ${
+                      session.report_status === 'generating'
+                        ? 'text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 cursor-wait'
+                        : 'text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary-900/20 hover:bg-primary-100 dark:hover:bg-primary-900/30'
+                    }`}
                   >
-                    <ExternalLink className="w-4 h-4" />
-                    View Full Report
+                    {session.report_status === 'generating' ? (
+                      <>
+                        <svg className="animate-spin w-4 h-4" viewBox="0 0 24 24">
+                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                        </svg>
+                        Generating Report...
+                      </>
+                    ) : (
+                      <>
+                        <ExternalLink className="w-4 h-4" />
+                        View Full Report
+                      </>
+                    )}
                   </button>
                 )}
                 {onView && (session.status === 'active' || session.status === 'paused') && (

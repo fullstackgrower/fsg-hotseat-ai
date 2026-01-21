@@ -26,29 +26,57 @@ Before creating a release, ensure:
 
 - [ ] All tests pass locally
 - [ ] No high/critical security vulnerabilities (`npm audit`, `pip-audit`)
-- [ ] Version numbers updated in:
-  - [ ] `src-tauri/tauri.conf.json` (`package.version`)
-  - [ ] `src-tauri/Cargo.toml` (`version`)
-  - [ ] `frontend/package.json` (`version`)
-  - [ ] `backend/src/__init__.py` (if applicable)
 - [ ] Changelog is up to date (or will be auto-generated)
 - [ ] All PRs for this release are merged to `main`
+- [ ] **Self-hosted macOS runner is online** (start with `./run.sh` in runner directory)
 
 ## Creating a Release
 
-### Method 1: Git Tag (Recommended)
+### Method 1: Using release-it (Recommended)
+
+The easiest way to create a release is using `release-it`, which automatically:
+- Updates version numbers in all files
+- Creates a git commit and tag
+- Pushes to GitHub
+- Creates a draft GitHub release
+
+```bash
+# From the frontend directory
+cd frontend
+
+# Interactive release (prompts for version)
+npm run release
+
+# Dry run (preview what will happen)
+npm run release:dry
+
+# Release specific version types
+npm run release:minor    # 0.9.0 → 0.10.0
+npm run release:major    # 0.9.0 → 1.0.0
+```
+
+**Version files updated automatically:**
+- `frontend/package.json`
+- `src-tauri/tauri.conf.json`
+- `src-tauri/Cargo.toml`
+- `backend/pyproject.toml`
+- `backend/src/main.py`
+
+### Method 2: Manual Version Bump + Git Tag
+
+If you prefer manual control:
 
 ```bash
 # 1. Ensure you're on main and up to date
 git checkout main
 git pull origin main
 
-# 2. Update version numbers (see files above)
-# Edit the version in tauri.conf.json, Cargo.toml, package.json
+# 2. Run the version bump script
+./scripts/bump-version.sh 1.2.0
 
 # 3. Commit version bump
 git add -A
-git commit -m "chore(release): bump version to 1.2.0"
+git commit -m "chore(release): v1.2.0"
 git push origin main
 
 # 4. Create and push tag
@@ -58,7 +86,7 @@ git push origin v1.2.0
 
 This triggers the release workflow automatically.
 
-### Method 2: Manual Workflow Dispatch
+### Method 3: Manual Workflow Dispatch
 
 1. Go to **Actions** → **Release Build**
 2. Click **Run workflow**
@@ -79,6 +107,18 @@ This triggers the release workflow automatically.
    - Generates SHA256 checksums
    - Creates changelog from commits
    - Creates draft GitHub release
+
+## Self-Hosted Runner (macOS)
+
+The release workflow uses a **hybrid CI strategy**:
+
+| Platform | Runner Type | Notes |
+|----------|-------------|-------|
+| macOS ARM64 | **Self-hosted** | Runs on maintainer's Mac |
+| Linux x64 | GitHub-hosted | `ubuntu-22.04` |
+| Windows x64 | GitHub-hosted | `windows-latest` |
+
+macOS builds require a self-hosted runner because GitHub-hosted macOS runners are expensive and slow. The self-hosted runner must be online when triggering a release.
 
 ## Release Artifacts
 

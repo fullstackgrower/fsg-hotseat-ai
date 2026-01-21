@@ -132,7 +132,7 @@
   <text x="215" y="622" text-anchor="middle" font-family="system-ui, sans-serif" font-size="8" fill="#EDE9FE">Speech-to-Text</text>
 
   <rect x="270" y="580" width="90" height="60" rx="6" fill="url(#purpleGrad)" filter="url(#shadow)"/>
-  <text x="315" y="605" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" font-weight="600" fill="white">Kokoro</text>
+  <text x="315" y="605" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" font-weight="600" fill="white">Piper</text>
   <text x="315" y="622" text-anchor="middle" font-family="system-ui, sans-serif" font-size="8" fill="#EDE9FE">Text-to-Speech</text>
 
   <!-- Storage Box -->

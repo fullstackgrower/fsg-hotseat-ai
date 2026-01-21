@@ -15,7 +15,11 @@
     "test": "vitest",
     "test:ui": "vitest --ui",
     "test:coverage": "vitest run --coverage",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "release": "release-it --config ../.release-it.json",
+    "release:dry": "release-it --config ../.release-it.json --dry-run",
+    "release:minor": "release-it minor --config ../.release-it.json",
+    "release:major": "release-it major --config ../.release-it.json"
   },
   "dependencies": {
     "clsx": "^2.1.0",
@@ -46,6 +50,7 @@
     "jsdom": "^23.0.0",
     "postcss": "^8.4.32",
     "prettier": "^3.1.0",
+    "release-it": "^19.2.4",
     "tailwindcss": "^3.4.0",
     "terser": "^5.44.1",
     "typescript": "^5.2.2",

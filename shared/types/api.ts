@@ -135,6 +135,8 @@ export interface InterviewSession {
   grading_scale?: GradingScale | null;
   // Score from performance report (if completed)
   score?: number | null;
+  // Report generation status: 'none' | 'generating' | 'ready'
+  report_status?: 'none' | 'generating' | 'ready' | null;
 }
 
 // Question type weights for customizing interview question distribution

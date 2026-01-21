@@ -56,8 +56,6 @@ Welcome to the HotSeatAI documentation. For the main project overview, see the [
 
 Application screenshots for documentation are stored in [`screenshots/`](screenshots/).
 
-See [screenshots/README.md](screenshots/README.md) for the list of required screenshots.
-
 ## Contributing to Documentation
 
 When updating documentation:
