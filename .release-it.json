@@ -11,18 +11,13 @@
     "publish": false
   },
   "github": {
-    "release": true,
-    "draft": true,
-    "releaseName": "HotSeatAI v${version}",
-    "comments": {
-      "submit": false
-    }
+    "release": false
   },
   "hooks": {
     "before:init": ["cd frontend && npm run lint || true"],
     "before:bump": [],
     "after:bump": ["./scripts/bump-version.sh ${version}"],
     "after:git:release": ["echo 'Git release created'"],
-    "after:release": ["echo '✅ Release v${version} complete! Review the draft release on GitHub.'"]
+    "after:release": ["echo '✅ Tag v${version} pushed! GitHub Actions will build and create the release.'"]
   }
 }
