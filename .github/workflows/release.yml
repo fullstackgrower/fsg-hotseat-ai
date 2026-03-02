@@ -190,7 +190,7 @@ jobs:
           fi
 
       - name: Upload Backend Artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: backend-${{ matrix.platform }}
           path: dist/hotseat-backend-${{ matrix.target }}${{ matrix.binary_ext }}
@@ -351,7 +351,7 @@ jobs:
           ./frontend/node_modules/.bin/tauri build --target ${{ matrix.target }}
 
       - name: Upload Tauri Artifacts
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: tauri-${{ matrix.platform }}
           path: |
